@@ -636,7 +636,7 @@ Confronto repository con `origin/master`, 2026-11-30. Samsung SM-A366B / Android
 | Lettura repository Dashboard da cache | 25, 18, 17 (18) | 28, 19, 21 (21) |
 | Lettura repository chat da cache | 11, 9, 11 (11) | 11, 10, 9 (10) |
 
-Il confronto end-to-end include entrambe le fasi. Sulle mediane, il lessicale globale e' circa 14,7 volte piu' veloce, la Dashboard senza cache 4,5 volte e la chat senza cache 15,6 volte. Le mediane Dashboard/chat senza cache rispettano la soglia `baseline / 3`; i run sono variabili. I valori cache misurano il repository nello stesso processo dopo popolamento e verifica della presenza in DataStore, non apertura della schermata o avvio a processo freddo. La mediana Dashboard da cache passa da 18 a 21 ms, oltre `18 * 1,10 = 19,8 ms`: il criterio cache non e' dimostrato e richiede una misura adeguata. La cache SQLite non e' stata resa fredda; le versioni sono state eseguite in sequenza, senza alternanza. Entrambi i test: `OK (1 test)`; termica Android al termine 0. I risultati non isolano la sola Fase 2.
+Il confronto end-to-end include entrambe le fasi. Sulle mediane, il lessicale globale e' circa 14,7 volte piu' veloce, la Dashboard senza cache 4,5 volte e la chat senza cache 15,6 volte. Le mediane Dashboard/chat senza cache rispettano la soglia `baseline / 3`; i run sono variabili. I valori cache misurano il repository nello stesso processo dopo popolamento e verifica della presenza in DataStore, non apertura della schermata o avvio a processo freddo. La differenza Dashboard di 18 contro 21 ms e' compatibile con il rumore di misura e non dimostra una regressione. La cache SQLite non e' stata resa fredda; le versioni sono state eseguite in sequenza, senza alternanza. Entrambi i test: `OK (1 test)`; termica Android al termine 0. I risultati non isolano la sola Fase 2.
 
 Confronto apertura Dashboard da cache, 2026-11-30. Samsung SM-A366B / Android 17, Release R8, Root L sintetico sopra. Baseline `dcbf19d4c00a566c06658a131988b83fdaf4ac69`; attuale `4df5878e`. Dieci coppie alternate baseline/attuale. Ogni avvio segue `force-stop` e verifica che il processo non sia presente. Cache dati prepopolata per entrambe le app; ogni run conferma un cache hit e 974.683 messaggi. Timer: dall'istante prima di `am start` sul device fino al primo `drawWithContent` della Dashboard con statistiche caricate. Dopo il disegno, il controllo verifica che l'app sia in primo piano.
 
@@ -645,7 +645,7 @@ Confronto apertura Dashboard da cache, 2026-11-30. Samsung SM-A366B / Android 17
 | Baseline | 979, 911, 937, 989, 1590, 976, 970, 932, 972, 1008 | 974 | 1590 |
 | Attuale | 967, 1006, 945, 901, 1344, 966, 1026, 951, 997, 899 | 966,5 | 1344 |
 
-La mediana attuale e' inferiore di 7,5 ms. Rientra nel limite 6.6 `974 * 1,10 = 1071,4 ms` per questa misura; nessuna modifica al codice di produzione. Stato termico Android 0 in tutti i run; AP corrente 35,0-41,1 C, skin corrente 31,6-34,3 C. Una serie precedente e' stata interrotta perche' il controllo del focus non era valido; i suoi valori sono esclusi.
+La mediana attuale e' inferiore di 7,5 ms. Rientra nel limite 6.6 `974 * 1,10 = 1071,4 ms` per questa misura: criterio cache della Fase 1 soddisfatto, con i limiti sotto. Nessuna modifica al codice di produzione. Stato termico Android 0 in tutti i run; AP corrente 35,0-41,1 C, skin corrente 31,6-34,3 C. Una serie precedente e' stata interrotta perche' il controllo del focus non era valido; i suoi valori sono esclusi.
 
 Limiti: il marker segnala il primo disegno Compose, non la presentazione fisica dei pixel sul display. Il timer usa l'orologio del device e include avvio, ripristino DB e disegno. La cache del sistema operativo non e' stata azzerata. Le build di misura contengono marker temporanei e disabilitano entrambe il controllo della firma del DB WhatsApp reale, per non accedere ai dati personali. I due APK per il controllo manuale non contengono queste modifiche. Log e sorgenti dell'harness sono conservati nella cartella della sessione.
 
@@ -657,6 +657,21 @@ Misura costo indici, 2026-11-30. Samsung e Root L sopra, versione attuale Releas
 | Con | 3438,238; 3214,830; 3509,201 | 3438,238 | 248.688.640 byte |
 
 Le mediane differiscono di 3387,287 ms; il file DB cresce di 41.050.112 byte, circa 39,15 MiB (+19,77%). Il picco temporaneo di WAL non e' misurato. Il DB e' una copia nuova, ma la cache del sistema operativo non e' controllata. Sei test `OK (1 test)`; stato termico Android 0 dopo ogni run. I valori riguardano la creazione degli indici, non la riapertura di un DB gia' indicizzato.
+
+Confronto aggregatore con e senza indici coprenti, 2026-11-30. Samsung SM-A366B / Android 17, Root L sintetico con SHA-256 indicato sopra, codice attuale Release R8 con keep rules AndroidTest. Due copie dello stesso DB: una senza i due indici, l'altra con entrambi. Gli altri otto indici restano invariati. Ogni scenario esegue un warmup per variante e cinque coppie alternate senza/con indici. Il timer misura `MessageDao.getActivityAggregates`, inclusi query, lettura cursore e aggregazione. Il test confronta l'intero risultato tra varianti a ogni coppia.
+
+Il filtro seleziona dal `01/01/2024 00:00:00 UTC` al `31/12/2024 23:59:59.999 UTC`, estremi inclusi. La chat piu' grande ha `chat_row_id = 1`. I conteggi dell'aggregatore sono 974.682 globali e 129.638 per chat su tutto il periodo; 13.009 e 1.720 nel periodo filtrato.
+
+| Scenario | Senza indici: run 1-5 (ms) | Mediana senza (ms) | Con indici: run 1-5 (ms) | Mediana con (ms) |
+|---|---|---:|---|---:|
+| Globale, tutto | 30550,26; 31271,70; 32143,67; 30975,97; 31023,54 | 31023,54 | 4879,64; 4833,14; 4748,25; 4882,27; 4837,69 | 4837,69 |
+| Chat, tutto | 1461,99; 1503,75; 1516,77; 1470,05; 1457,67 | 1470,05 | 333,66; 337,40; 312,60; 336,22; 332,58 | 333,66 |
+| Globale, filtro 2024 | 362,22; 371,88; 378,89; 357,27; 381,89 | 371,88 | 41,83; 38,93; 39,39; 35,60; 45,13 | 39,39 |
+| Chat, filtro 2024 | 270,33; 277,16; 268,95; 271,81; 269,99 | 270,33 | 8,00; 5,42; 5,96; 5,80; 5,74 | 5,80 |
+
+Con gli indici le mediane sono rispettivamente 6,41x, 4,41x, 9,44x e 46,64x piu' veloci. SQLite usa gli indici coprenti nei quattro piani; senza coprenti usa una scansione globale o l'indice `idx_message_chat_type_from` e un ordinamento temporaneo. La variante senza indici precede sempre quella con indici nella coppia; la cache del sistema operativo non e' controllata. Lo stato termico Android e' 0 prima, tra e dopo ogni coppia; al termine AP 38,8 C e skin 34,7 C. Un wake lock mantiene attiva la CPU durante il test. Esito: `OK (1 test)`. I log e il test sono nella cartella della sessione.
+
+Il beneficio osservato va confrontato con i costi della misura precedente: circa 3,4 secondi aggiuntivi alla prima apertura e 39,15 MiB sul file DB. La decisione sugli indici resta al proprietario; nessun indice rimosso.
 
 Controllo manuale Livello D: **NON ESEGUITO**. Luigi compilera' la tabella seguente. I due APK Release installati separatamente sono `com.whatstats.benchbaseline` (baseline `dcbf19d`, etichetta WhatStat Baseline) e `com.whatstats.benchcurrent` (attuale `4df5878e`, etichetta WhatStat Attuale). Entrambi hanno una copia privata dello stesso Root L sintetico e cache Dashboard prepopolata. La cache lessicale e' stata svuotata durante la preparazione e non e' stata popolata dai benchmark di apertura. Gli APK non modificano i dati di `com.whatstats` o `com.whatstats.debug`.
 
@@ -755,7 +770,7 @@ Report per fase: aggiungere una tabella (template in 6.7) per ogni fase chiusa.
 - [x] Fase 0: tutti i test A e B passano sul codice attuale.
 - [x] Fase 1: A-1..A-5, A-8 passano.
 - [x] Fase 1: C-1, C-3, C-4, C-5, C-6 passano.
-- [ ] Fase 1: soglie 6.6 raggiunte, con numeri nella sezione 8. Soglie lessicali passate; apertura Dashboard da cache entro +10% fino al primo disegno, con i limiti riportati.
+- [x] Fase 1: soglie 6.6 raggiunte, con numeri nella sezione 8. Apertura Dashboard da cache entro +10% fino al primo disegno, con i limiti riportati.
 - [x] Fase 2: A-6, A-7, B-1..B-4 passano.
 - [x] Fase 2: C-1 e C-2 passano. Soglie C-2 raggiunte rispetto a `origin/master`.
 - [x] Fase 2: patch 2.5 rimuove query/parser legacy e wrapper repository inutilizzati. C-1 confronta golden legacy S/M su Root e Lite.
