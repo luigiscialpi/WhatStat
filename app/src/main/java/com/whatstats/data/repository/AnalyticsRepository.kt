@@ -11,11 +11,14 @@ import com.whatstats.data.db.dao.MessageDao
 import com.whatstats.data.db.model.CallStat
 import com.whatstats.data.db.model.DateRange
 import com.whatstats.data.db.model.DayCount
+import com.whatstats.data.db.model.DayOfMonthCount
 import com.whatstats.data.db.model.DomainStat
 import com.whatstats.data.db.model.EmojiStat
 import com.whatstats.data.db.model.HourlyCount
 import com.whatstats.data.db.model.LinkStat
 import com.whatstats.data.db.model.MediaStat
+import com.whatstats.data.db.model.MonthOfYearCount
+import com.whatstats.data.db.model.MonthlyCount
 import com.whatstats.data.db.model.SenderStat
 import com.whatstats.data.db.model.StickerStat
 import com.whatstats.data.db.model.TimeRange
@@ -24,7 +27,12 @@ import com.whatstats.data.db.model.UserEmojiStat
 import com.whatstats.data.db.model.WordFrequency
 import com.whatstats.data.db.model.WordMessageResult
 import com.whatstats.data.db.model.WordSearchResult
+import com.whatstats.data.db.model.YearTrendCount
 import com.whatstats.data.lite.LiteModeManager
+import com.whatstats.domain.activity.ActivityAggregates
+import com.whatstats.domain.activity.ActivitySenderCount
+import com.whatstats.domain.lexical.LexicalRanking
+import com.whatstats.domain.lexical.MonthlyFrequencyIndexMerger
 import com.whatstats.domain.model.ChatStats
 import com.whatstats.domain.model.GlobalStats
 import com.whatstats.domain.model.SlowChatStats
@@ -33,6 +41,8 @@ import com.whatstats.ui.state.FilterStateHolder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -259,11 +269,7 @@ class AnalyticsRepository
                             }
                         }
                     val dTotalChats = async { chatDao.getChatCount() }
-                    val dHourly = async { messageDao.getGlobalHourlyDistribution(startTime, endTime) }
-                    val dWeekly = async { messageDao.getGlobalWeeklyDistribution(startTime, endTime) }
-                    val dDayOfMonth = async { messageDao.getGlobalDayOfMonthDistribution(startTime, endTime) }
-                    val dMonthOfYear = async { messageDao.getGlobalMonthOfYearDistribution(startTime, endTime) }
-                    val dYearTrend = async { messageDao.getGlobalYearTrendDistribution(startTime, endTime) }
+                    val dActivity = async { messageDao.getActivityAggregates(startTime = startTime, endTime = endTime) }
                     val dStreak = async { calculateLongestStreak(startTime) }
                     val dOldestTs = async { if (startTime != null) startTime else messageDao.getOldestTimestamp() }
                     val dMediaCount =
@@ -279,11 +285,12 @@ class AnalyticsRepository
                         telemetryRepository.trackEmptyStateShown("dashboard", "no_messages")
                     }
                     onProgress(30)
-                    val rawHourly = dHourly.await()
-                    val rawWeekly = dWeekly.await()
-                    val rawDayOfMonth = dDayOfMonth.await()
-                    val rawMonthOfYear = dMonthOfYear.await()
-                    val rawYearTrend = dYearTrend.await()
+                    val activity = dActivity.await()
+                    val rawHourly = activity.toHourlyCounts()
+                    val rawWeekly = activity.toWeeklyCounts()
+                    val rawDayOfMonth = activity.toDayOfMonthCounts()
+                    val rawMonthOfYear = activity.toMonthOfYearCounts()
+                    val rawYearTrend = activity.toYearTrendCounts()
 
                     // Risoluzione nomi per i breakdown
                     val allJids = mutableSetOf<String>()
@@ -441,12 +448,18 @@ class AnalyticsRepository
                     onProgress(5)
                     val currentMsgCount = messageDao.getGlobalTextMessageCount()
                     onProgress(10)
-                    val (wordFreqs, emojiFreqs) = buildOrUpdateGlobalWordIndex(currentMsgCount)
+                    val scanContext = currentCoroutineContext()
+                    val (wordFreqs, emojiFreqs) =
+                        buildOrUpdateGlobalWordIndex(
+                            currentMsgCount = currentMsgCount,
+                            onProgress = { progress -> onProgress(10 + progress * 70 / 100) },
+                            checkCancellation = { scanContext.ensureActive() },
+                        )
                     onProgress(80)
 
                     val limit = if (activeDatabaseProvider.isLiteMode) 50 else 20
-                    val topWords = wordFreqs.entries.sortedByDescending { it.value }.take(limit).map { WordFrequency(it.key, it.value) }
-                    val topEmojis = emojiFreqs.entries.sortedByDescending { it.value }.take(limit).map { EmojiStat(it.key, it.value) }
+                    val topWords = LexicalRanking.orderedEntries(wordFreqs).take(limit).map { WordFrequency(it.key, it.value) }
+                    val topEmojis = LexicalRanking.orderedEntries(emojiFreqs).take(limit).map { EmojiStat(it.key, it.value) }
 
                     val topStickers =
                         try {
@@ -566,12 +579,7 @@ class AnalyticsRepository
 
                 coroutineScope {
                     val dMsgCount = async { messageDao.getMessageCountForChat(chatId, startTime, endTime) }
-                    val dHourly = async { messageDao.getHourlyDistribution(chatId, startTime, endTime) }
-                    val dWeekly = async { messageDao.getDayOfWeekDistribution(chatId, startTime, endTime) }
-                    val dDayOfMonth = async { messageDao.getDayOfMonthDistribution(chatId, startTime, endTime) }
-                    val dMonthOfYear = async { messageDao.getMonthOfYearDistribution(chatId, startTime, endTime) }
-                    val dYearTrend = async { messageDao.getYearTrendDistribution(chatId, startTime, endTime) }
-                    val dMonthly = async { messageDao.getMonthlyTrend(chatId, startTime, endTime) }
+                    val dActivity = async { messageDao.getActivityAggregates(chatId, startTime, endTime) }
                     val dMediaStats =
                         async { messageDao.getMediaStats(chatId, startTime, endTime, includeStickers = activeDatabaseProvider.isLiteMode) }
                     val dFirstTs = async { messageDao.getFirstMessageTimestamp(chatId, startTime, endTime) }
@@ -612,12 +620,13 @@ class AnalyticsRepository
                     val mediaStats = dMediaStats.await()
                     onProgress(60)
 
-                    val rawHourly = dHourly.await()
-                    val rawWeekly = dWeekly.await()
-                    val rawDayOfMonth = dDayOfMonth.await()
-                    val rawMonthOfYear = dMonthOfYear.await()
-                    val rawYearTrend = dYearTrend.await()
-                    val rawMonthly = dMonthly.await()
+                    val activity = dActivity.await()
+                    val rawHourly = activity.toHourlyCounts()
+                    val rawWeekly = activity.toWeeklyCounts()
+                    val rawDayOfMonth = activity.toDayOfMonthCounts()
+                    val rawMonthOfYear = activity.toMonthOfYearCounts()
+                    val rawYearTrend = activity.toYearTrendCounts()
+                    val rawMonthly = activity.toMonthlyCounts()
 
                     // Risoluzione nomi per i breakdown
                     val allJids = mutableSetOf<String>()
@@ -746,15 +755,34 @@ class AnalyticsRepository
                 val basicInfo = chatDao.getChatBasicInfo(chatId)
 
                 coroutineScope {
+                    var highestProgress = 0
+                    val progressLock = Any()
+
+                    fun reportProgress(progress: Int) {
+                        synchronized(progressLock) {
+                            if (progress > highestProgress) {
+                                highestProgress = progress
+                                onProgress(progress)
+                            }
+                        }
+                    }
+
                     // Parole/emoji: usa l'indice incrementale per ALL_TIME, SQL per filtri
                     val dWordsAndEmojis: kotlinx.coroutines.Deferred<Pair<List<WordFrequency>, List<EmojiStat>>>
                     if (startTime == null && endTime == null) {
                         dWordsAndEmojis =
                             async {
                                 val count = messageDao.getChatTextMessageCount(chatId)
-                                val (wf, ef) = buildOrUpdateChatWordIndex(chatId, count)
-                                val words = wf.entries.sortedByDescending { it.value }.take(50).map { WordFrequency(it.key, it.value) }
-                                val emojis = ef.entries.sortedByDescending { it.value }.take(50).map { EmojiStat(it.key, it.value) }
+                                val scanContext = currentCoroutineContext()
+                                val (wf, ef) =
+                                    buildOrUpdateChatWordIndex(
+                                        chatId = chatId,
+                                        currentMsgCount = count,
+                                        onProgress = { progress -> reportProgress(20 + progress * 45 / 100) },
+                                        checkCancellation = { scanContext.ensureActive() },
+                                    )
+                                val words = LexicalRanking.orderedEntries(wf).take(50).map { WordFrequency(it.key, it.value) }
+                                val emojis = LexicalRanking.orderedEntries(ef).take(50).map { EmojiStat(it.key, it.value) }
                                 words to emojis
                             }
                     } else {
@@ -777,18 +805,18 @@ class AnalyticsRepository
                     val dLongest = async { messageDao.getLongestMessage(chatId) }
                     val dSenderEmojis = async { getEmojiStatsBySender(chatId, startTime, endTime, 50) }
 
-                    onProgress(20)
+                    reportProgress(20)
                     val rawSenders = dSenders.await()
-                    onProgress(50)
+                    reportProgress(50)
                     val rawStarters = dStartersBySender.await()
-                    onProgress(65)
+                    reportProgress(65)
                     val (topWords, topEmojis) = dWordsAndEmojis.await()
                     val topStickers = dStickers.await()
-                    onProgress(95)
+                    reportProgress(95)
                     val avgResp = dAvgResp.await()
                     val longest = dLongest.await()
                     val senderEmojis = dSenderEmojis.await()
-                    onProgress(100)
+                    reportProgress(100)
 
                     val sentEmojisCount = senderEmojis.find { it.jid == "me@s.whatsapp.net" }?.totalEmojiCount ?: 0
                     val receivedEmojisCount = senderEmojis.filter { it.jid != "me@s.whatsapp.net" }.sumOf { it.totalEmojiCount }
@@ -826,7 +854,7 @@ class AnalyticsRepository
                             stat.copy(displayName = name)
                         }
 
-                    onProgress(100)
+                    reportProgress(100)
                     val result =
                         SlowChatStats(
                             topWords = topWords,
@@ -849,28 +877,6 @@ class AnalyticsRepository
 
                     result
                 }
-            }
-
-        /**
-         * Ritorna la distribuzione oraria globale (per la heatmap della dashboard).
-         */
-        suspend fun getGlobalHourlyDistribution(
-            startTime: Long? = null,
-            endTime: Long? = null,
-        ): List<HourlyCount> =
-            withContext(Dispatchers.IO) {
-                messageDao.getGlobalHourlyDistribution(startTime, endTime)
-            }
-
-        /**
-         * Ritorna la distribuzione settimanale globale (per il grafico della dashboard).
-         */
-        suspend fun getGlobalWeeklyDistribution(
-            startTime: Long? = null,
-            endTime: Long? = null,
-        ): List<DayCount> =
-            withContext(Dispatchers.IO) {
-                messageDao.getGlobalWeeklyDistribution(startTime, endTime)
             }
 
         /**
@@ -1652,8 +1658,8 @@ class AnalyticsRepository
             index.monthlyEmojis.entries
                 .filter { (m, _) -> m >= startMonth && m <= endMonth }
                 .forEach { (_, freqs) -> freqs.forEach { (e, c) -> emojiTotals[e] = (emojiTotals[e] ?: 0) + c } }
-            val words = wordTotals.entries.sortedByDescending { it.value }.take(limit).map { WordFrequency(it.key, it.value) }
-            val emojis = emojiTotals.entries.sortedByDescending { it.value }.take(limit).map { EmojiStat(it.key, it.value) }
+            val words = LexicalRanking.orderedEntries(wordTotals).take(limit).map { WordFrequency(it.key, it.value) }
+            val emojis = LexicalRanking.orderedEntries(emojiTotals).take(limit).map { EmojiStat(it.key, it.value) }
             return words to emojis
         }
 
@@ -1662,7 +1668,11 @@ class AnalyticsRepository
          * Ritorna la coppia (wordFreqMap, emojiFreqMap) aggiornata.
          * Se [existingIndex] è null o obsoleto, esegue full rebuild.
          */
-        private fun buildOrUpdateGlobalWordIndex(currentMsgCount: Int): Pair<Map<String, Int>, Map<String, Int>> {
+        private fun buildOrUpdateGlobalWordIndex(
+            currentMsgCount: Int,
+            onProgress: (Int) -> Unit,
+            checkCancellation: (Int) -> Unit,
+        ): Pair<Map<String, Int>, Map<String, Int>> {
             val existing = cacheManager.loadGlobalWordIndexFromDisk()
 
             val sinceTs =
@@ -1678,7 +1688,13 @@ class AnalyticsRepository
                 android.util.Log.d("WhatStat", "Word index global: full rebuild (count=$currentMsgCount)")
             }
 
-            val delta = messageDao.buildLexicalDeltaStream(sinceTimestamp = sinceTs)
+            val delta =
+                messageDao.buildLexicalDeltaStream(
+                    sinceTimestamp = sinceTs,
+                    onProgress = onProgress,
+                    checkCancellation = checkCancellation,
+                    rowCountHint = currentMsgCount.takeIf { sinceTs == 0L },
+                )
 
             if (delta.maxTimestamp == 0L && sinceTs > 0L) {
                 android.util.Log.d("WhatStat", "Word index global: no new messages")
@@ -1706,17 +1722,8 @@ class AnalyticsRepository
 
             // Update Monthly Index
             val existingMonthly = if (sinceTs > 0L) cacheManager.loadMonthlyWordIndexFromDisk() else null
-            val mWords = existingMonthly?.monthlyWords?.map { (k, v) -> k to v.toMutableMap() }?.toMap(mutableMapOf()) ?: mutableMapOf()
-            val mEmojis = existingMonthly?.monthlyEmojis?.map { (k, v) -> k to v.toMutableMap() }?.toMap(mutableMapOf()) ?: mutableMapOf()
-
-            delta.monthlyWords.forEach { (month, wDelta) ->
-                val mw = mWords.getOrPut(month) { mutableMapOf() }
-                wDelta.forEach { (w, c) -> mw[w] = (mw[w] ?: 0) + c }
-            }
-            delta.monthlyEmojis.forEach { (month, eDelta) ->
-                val me = mEmojis.getOrPut(month) { mutableMapOf() }
-                eDelta.forEach { (e, c) -> me[e] = (me[e] ?: 0) + c }
-            }
+            val mWords = MonthlyFrequencyIndexMerger.merge(existingMonthly?.monthlyWords.orEmpty(), delta.monthlyWords)
+            val mEmojis = MonthlyFrequencyIndexMerger.merge(existingMonthly?.monthlyEmojis.orEmpty(), delta.monthlyEmojis)
 
             val maxTs = if (delta.maxTimestamp > 0) delta.maxTimestamp else sinceTs
 
@@ -1733,6 +1740,8 @@ class AnalyticsRepository
         private fun buildOrUpdateChatWordIndex(
             chatId: Long,
             currentMsgCount: Int,
+            onProgress: (Int) -> Unit,
+            checkCancellation: (Int) -> Unit,
         ): Pair<Map<String, Int>, Map<String, Int>> {
             val existing = cacheManager.loadChatWordIndexFromDisk(chatId)
 
@@ -1750,7 +1759,14 @@ class AnalyticsRepository
             }
 
             // Streaming: non carica tutti i testi in memoria
-            val delta = messageDao.buildLexicalDeltaStream(chatId = chatId, sinceTimestamp = sinceTs)
+            val delta =
+                messageDao.buildLexicalDeltaStream(
+                    chatId = chatId,
+                    sinceTimestamp = sinceTs,
+                    onProgress = onProgress,
+                    checkCancellation = checkCancellation,
+                    rowCountHint = currentMsgCount.takeIf { sinceTs == 0L },
+                )
 
             if (delta.maxTimestamp == 0L && sinceTs > 0L) {
                 return existing!!.wordFrequencies to existing.emojiFrequencies
@@ -1804,9 +1820,8 @@ class AnalyticsRepository
                     }
 
                 if (index != null) {
-                    return@withContext index.wordFrequencies.entries
+                    return@withContext LexicalRanking.orderedEntries(index.wordFrequencies)
                         .filter { it.key.startsWith(normalizedQuery) }
-                        .sortedByDescending { it.value }
                         .take(10)
                         .map { it.key }
                 }
@@ -1814,6 +1829,27 @@ class AnalyticsRepository
                 // Fallback: scansione DB limitata quando l'indice non esiste
                 getWordSuggestionsFromDb(normalizedQuery, chatId)
             }
+
+        private fun List<ActivitySenderCount>.toSenderStats(): List<SenderStat> =
+            map { SenderStat(jid = it.jid, displayName = "", count = it.count) }
+
+        private fun ActivityAggregates.toHourlyCounts(): List<HourlyCount> =
+            hourly.map { HourlyCount(hour = it.bucket, count = it.count, senderBreakdown = it.senderBreakdown.toSenderStats()) }
+
+        private fun ActivityAggregates.toWeeklyCounts(): List<DayCount> =
+            weekly.map { DayCount(dayOfWeek = it.bucket, count = it.count, senderBreakdown = it.senderBreakdown.toSenderStats()) }
+
+        private fun ActivityAggregates.toDayOfMonthCounts(): List<DayOfMonthCount> =
+            dayOfMonth.map { DayOfMonthCount(day = it.bucket, count = it.count, senderBreakdown = it.senderBreakdown.toSenderStats()) }
+
+        private fun ActivityAggregates.toMonthOfYearCounts(): List<MonthOfYearCount> =
+            monthOfYear.map { MonthOfYearCount(month = it.bucket, count = it.count, senderBreakdown = it.senderBreakdown.toSenderStats()) }
+
+        private fun ActivityAggregates.toYearTrendCounts(): List<YearTrendCount> =
+            yearTrend.map { YearTrendCount(year = it.bucket, count = it.count, senderBreakdown = it.senderBreakdown.toSenderStats()) }
+
+        private fun ActivityAggregates.toMonthlyCounts(): List<MonthlyCount> =
+            monthlyTrend.map { MonthlyCount(month = it.month, count = it.count, senderBreakdown = it.senderBreakdown.toSenderStats()) }
 
         /**
          * Fallback per suggerimenti: cerca messaggi contenenti il prefisso e
@@ -1842,8 +1878,7 @@ class AnalyticsRepository
                     }
                 }
             }
-            return wordCounts.entries
-                .sortedByDescending { it.value }
+            return LexicalRanking.orderedEntries(wordCounts)
                 .take(10)
                 .map { it.key }
         }

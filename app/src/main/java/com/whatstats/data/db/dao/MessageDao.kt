@@ -5,24 +5,34 @@ import com.whatstats.data.db.DatabaseProvider
 import com.whatstats.data.db.model.CallStat
 import com.whatstats.data.db.model.ChatMessageCount
 import com.whatstats.data.db.model.ConversationStarterStats
-import com.whatstats.data.db.model.DayCount
-import com.whatstats.data.db.model.DayOfMonthCount
 import com.whatstats.data.db.model.EmojiStat
 import com.whatstats.data.db.model.GroupNameChangeEntity
 import com.whatstats.data.db.model.GroupParticipantHistoryEntity
-import com.whatstats.data.db.model.HourlyCount
+import com.whatstats.data.db.model.LexicalDelta
 import com.whatstats.data.db.model.LinkStat
 import com.whatstats.data.db.model.MediaStat
 import com.whatstats.data.db.model.MediaTypeStat
-import com.whatstats.data.db.model.MonthOfYearCount
-import com.whatstats.data.db.model.MonthlyCount
 import com.whatstats.data.db.model.SenderStat
 import com.whatstats.data.db.model.StickerStat
 import com.whatstats.data.db.model.UserEmojiStat
 import com.whatstats.data.db.model.WordFrequency
 import com.whatstats.data.db.model.WordSearchResult
-import com.whatstats.data.db.model.YearTrendCount
-import java.util.regex.Pattern
+import com.whatstats.domain.activity.ActivityAggregates
+import com.whatstats.domain.activity.ActivityAggregator
+import com.whatstats.domain.activity.ActivityRow
+import com.whatstats.domain.lexical.EmojiExtractor
+import com.whatstats.domain.lexical.LexicalAccumulator
+import com.whatstats.domain.lexical.LexicalRanking
+import com.whatstats.domain.lexical.LexicalTokenizer
+import com.whatstats.domain.lexical.SenderEmojiAccumulator
+import java.time.ZoneId
+import java.util.TimeZone
+import java.util.concurrent.CancellationException
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -40,29 +50,11 @@ class MessageDao
         private var hasMessageMediaDurationColumn: Boolean? = null
 
         companion object {
-            val STOP_WORDS: Set<String> =
-                setOf(
-                    // Italiano
-                    "il", "lo", "la", "i", "gli", "le", "un", "uno", "una",
-                    "di", "da", "in", "con", "su", "per", "tra", "fra",
-                    "e", "o", "ma", "se", "che", "non", "ho", "hai", "ha",
-                    "a", "al", "del", "della", "dei", "degli", "delle",
-                    "mi", "ti", "ci", "si", "ne", "è", "sono", "sei", "siamo",
-                    "come", "quando", "dove", "perché", "poi", "già", "anche",
-                    "più", "questo", "questa", "quello", "quella", "cosa",
-                    "tutto", "tutti", "molto", "bene", "solo", "ancora",
-                    "ora", "qui", "così", "fare", "fatto", "dire", "detto",
-                    "stato", "stata", "essere", "avere", "dopo", "prima",
-                    // Inglese
-                    "the", "a", "is", "in", "of", "and", "to", "it", "for",
-                    "on", "are", "was", "with", "that", "this", "but", "not",
-                    "you", "all", "can", "had", "her", "one", "our", "out",
-                    // WhatsApp-specifiche
-                    "http", "https", "www", "com", "media", "omitted",
-                )
-            private val WORD_NORMALIZER = Regex("(.)\\1{2,}")
-            private val WORD_SPLITTER = Regex("\\s+")
-            private val WORD_CLEANER = Regex("[^a-zàáâãäåæçèéêëìíîïðñòóôõöøùúûüý\\s]")
+            private const val LEXICAL_PARALLEL_THRESHOLD = 50_000
+            private const val MAX_LEXICAL_WORKERS = 3
+            private const val MAX_PROGRESS_ROWS = 2_000
+
+            val STOP_WORDS: Set<String> = LexicalTokenizer.STOP_WORDS
         }
 
         /** Conta i messaggi totali nel database. */
@@ -167,82 +159,61 @@ class MessageDao
             return cursor.use { parseChatMessageCount(it) }
         }
 
-        /** Distribuzione oraria dei messaggi per una chat specifica (24 valori) con filtro temporale opzionale. */
-        fun getHourlyDistribution(
-            chatId: Long,
+        fun getActivityAggregates(
+            chatId: Long? = null,
             startTime: Long? = null,
             endTime: Long? = null,
-        ): List<HourlyCount> {
-            val queryBuilder =
-                StringBuilder(
-                    """
-                    SELECT
-                        CAST(strftime('%H', datetime(m.timestamp / 1000, 'unixepoch', 'localtime')) AS INTEGER) AS hour,
-                        CASE 
-                            WHEN m.from_me = 1 THEN 'me@s.whatsapp.net'
-                            WHEN m.sender_jid_row_id > 0 THEN j_sender.raw_string
-                            ELSE j_chat.raw_string
-                        END AS jid,
-                        COUNT(*) AS count
-                    FROM message m
-                    LEFT JOIN jid j_sender ON m.sender_jid_row_id = j_sender._id
-                    JOIN chat c ON m.chat_row_id = c._id
-                    JOIN jid j_chat ON c.jid_row_id = j_chat._id
-                    WHERE m.chat_row_id = ? AND m.message_type NOT IN (7, 15, 90)
-                    """.trimIndent(),
-                )
-            val args = mutableListOf(chatId.toString())
-
-            if (startTime != null) {
-                queryBuilder.append(" AND m.timestamp >= ?")
-                args.add(startTime.toString())
+        ): ActivityAggregates {
+            val db = database.getMsgDb()
+            val chatJidRowIds = mutableMapOf<Long, Long>()
+            db.rawQuery(
+                "SELECT c._id, c.jid_row_id FROM chat c JOIN jid j ON c.jid_row_id = j._id",
+                null,
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    chatJidRowIds[cursor.getLong(0)] = cursor.getLong(1)
+                }
             }
-            if (endTime != null) {
-                queryBuilder.append(" AND m.timestamp <= ?")
-                args.add(endTime.toString())
+
+            val jidByRowId = mutableMapOf<Long, String?>()
+            db.rawQuery("SELECT _id, raw_string FROM jid", null).use { cursor ->
+                while (cursor.moveToNext()) {
+                    jidByRowId[cursor.getLong(0)] = cursor.getString(1)
+                }
             }
-            queryBuilder.append(" GROUP BY hour, jid ORDER BY hour")
 
-            val cursor = database.getMsgDb().rawQuery(queryBuilder.toString(), args.toTypedArray())
-            return cursor.use { parseHourlyCount(it) }
-        }
-
-        /** Distribuzione oraria globale (tutte le chat) con filtro temporale opzionale. */
-        fun getGlobalHourlyDistribution(
-            startTime: Long? = null,
-            endTime: Long? = null,
-        ): List<HourlyCount> {
-            val queryBuilder =
-                StringBuilder(
-                    """
-                    SELECT
-                        CAST(strftime('%H', datetime(m.timestamp / 1000, 'unixepoch', 'localtime')) AS INTEGER) AS hour,
-                        CASE 
-                            WHEN m.from_me = 1 THEN 'me@s.whatsapp.net'
-                            WHEN m.sender_jid_row_id > 0 THEN j_sender.raw_string
-                            ELSE j_chat.raw_string
-                        END AS jid,
-                        COUNT(*) AS count
-                    FROM message m
-                    LEFT JOIN jid j_sender ON m.sender_jid_row_id = j_sender._id
-                    JOIN chat c ON m.chat_row_id = c._id
-                    JOIN jid j_chat ON c.jid_row_id = j_chat._id
-                    WHERE m.message_type NOT IN (7, 15, 90)
-                    """.trimIndent(),
-                )
+            val conditions = mutableListOf("message_type NOT IN (7, 15, 90)")
             val args = mutableListOf<String>()
+            if (chatId != null) {
+                conditions.add("chat_row_id = ?")
+                args.add(chatId.toString())
+            }
             if (startTime != null) {
-                queryBuilder.append(" AND m.timestamp >= ?")
+                conditions.add("timestamp >= ?")
                 args.add(startTime.toString())
             }
             if (endTime != null) {
-                queryBuilder.append(" AND m.timestamp <= ?")
+                conditions.add("timestamp <= ?")
                 args.add(endTime.toString())
             }
-            queryBuilder.append(" GROUP BY hour, jid ORDER BY hour")
 
-            val cursor = database.getMsgDb().rawQuery(queryBuilder.toString(), args.toTypedArray())
-            return cursor.use { parseHourlyCount(it) }
+            val query =
+                "SELECT timestamp, from_me, sender_jid_row_id, chat_row_id " +
+                    "FROM message WHERE ${conditions.joinToString(" AND ")} ORDER BY timestamp"
+            val aggregator = ActivityAggregator(ZoneId.systemDefault(), chatJidRowIds)
+            db.rawQuery(query, args.toTypedArray()).use { cursor ->
+                while (cursor.moveToNext()) {
+                    aggregator.add(
+                        ActivityRow(
+                            timestamp = if (cursor.isNull(0)) null else cursor.getLong(0),
+                            fromMe = cursor.getInt(1) == 1,
+                            senderJidRowId = if (cursor.isNull(2)) 0L else cursor.getLong(2),
+                            chatRowId = if (cursor.isNull(3)) null else cursor.getLong(3),
+                        ),
+                    )
+                }
+            }
+            return aggregator.aggregates(jidByRowId)
         }
 
         fun getGlobalTopEmojis(
@@ -270,13 +241,13 @@ class MessageDao
                 while (cursor.moveToNext()) {
                     val text = cursor.getString(0)
                     if (text.isNullOrBlank()) continue
-                    extractEmojis(text).forEach { emoji ->
-                        val base = stripSkinTone(emoji)
+                    EmojiExtractor.extractEmojis(text).forEach { emoji ->
+                        val base = EmojiExtractor.stripSkinTone(emoji)
                         freqEmojis[base] = (freqEmojis[base] ?: 0) + 1
                     }
                 }
             }
-            return freqEmojis.entries.sortedByDescending { it.value }.take(limit).map { EmojiStat(it.key, it.value) }
+            return LexicalRanking.orderedEntries(freqEmojis).take(limit).map { EmojiStat(it.key, it.value) }
         }
 
         /**
@@ -307,384 +278,26 @@ class MessageDao
 
             val freqWords = mutableMapOf<String, Int>()
             val freqEmojis = mutableMapOf<String, Int>()
-            val urlPattern = Pattern.compile("(https?://\\S+|www\\.\\S+|\\S+\\.(com|it|org|net|me)/\\S+)", Pattern.CASE_INSENSITIVE)
 
             database.getMsgDb().rawQuery(queryBuilder.toString(), args.toTypedArray()).use { cursor ->
                 while (cursor.moveToNext()) {
                     val text = cursor.getString(0)
                     if (text.isNullOrBlank()) continue
 
-                    extractEmojis(text).forEach { emoji ->
-                        val base = stripSkinTone(emoji)
+                    EmojiExtractor.extractEmojis(text).forEach { emoji ->
+                        val base = EmojiExtractor.stripSkinTone(emoji)
                         freqEmojis[base] = (freqEmojis[base] ?: 0) + 1
                     }
 
-                    val textWithoutUrls = urlPattern.matcher(text).replaceAll(" ")
-                    textWithoutUrls.lowercase()
-                        .replace(WORD_CLEANER, " ")
-                        .split(WORD_SPLITTER)
-                        .forEach { word ->
-                            if (word.length > 2 && word !in STOP_WORDS) {
-                                val norm = word.replace(WORD_NORMALIZER, "$1$1")
-                                if (norm.isNotBlank()) freqWords[norm] = (freqWords[norm] ?: 0) + 1
-                            }
-                        }
+                    LexicalTokenizer.forEachWord(text) { word ->
+                        freqWords[word] = (freqWords[word] ?: 0) + 1
+                    }
                 }
             }
 
-            val topWords = freqWords.entries.sortedByDescending { it.value }.take(wordsLimit).map { WordFrequency(it.key, it.value) }
-            val topEmojis = freqEmojis.entries.sortedByDescending { it.value }.take(emojisLimit).map { EmojiStat(it.key, it.value) }
+            val topWords = LexicalRanking.orderedEntries(freqWords).take(wordsLimit).map { WordFrequency(it.key, it.value) }
+            val topEmojis = LexicalRanking.orderedEntries(freqEmojis).take(emojisLimit).map { EmojiStat(it.key, it.value) }
             return topWords to topEmojis
-        }
-
-        /** Distribuzione per giorno del mese (1-31) globale. */
-        fun getGlobalDayOfMonthDistribution(
-            startTime: Long? = null,
-            endTime: Long? = null,
-        ): List<DayOfMonthCount> {
-            val queryBuilder =
-                StringBuilder(
-                    """
-                    SELECT
-                        CAST(strftime('%d', datetime(m.timestamp / 1000, 'unixepoch', 'localtime')) AS INTEGER) AS day,
-                        CASE 
-                            WHEN m.from_me = 1 THEN 'me@s.whatsapp.net'
-                            WHEN m.sender_jid_row_id > 0 THEN j_sender.raw_string
-                            ELSE j_chat.raw_string
-                        END AS jid,
-                        COUNT(*) AS count
-                    FROM message m
-                    LEFT JOIN jid j_sender ON m.sender_jid_row_id = j_sender._id
-                    JOIN chat c ON m.chat_row_id = c._id
-                    JOIN jid j_chat ON c.jid_row_id = j_chat._id
-                    WHERE m.message_type NOT IN (7, 15, 90)
-                    """.trimIndent(),
-                )
-            val args = mutableListOf<String>()
-            if (startTime != null) {
-                queryBuilder.append(" AND m.timestamp >= ?")
-                args.add(startTime.toString())
-            }
-            if (endTime != null) {
-                queryBuilder.append(" AND m.timestamp <= ?")
-                args.add(endTime.toString())
-            }
-            queryBuilder.append(" GROUP BY day, jid ORDER BY day")
-
-            val cursor = database.getMsgDb().rawQuery(queryBuilder.toString(), args.toTypedArray())
-            return cursor.use { parseDayOfMonthCount(it) }
-        }
-
-        /** Distribuzione per mese dell'anno (1-12) globale. */
-        fun getGlobalMonthOfYearDistribution(
-            startTime: Long? = null,
-            endTime: Long? = null,
-        ): List<MonthOfYearCount> {
-            val queryBuilder =
-                StringBuilder(
-                    """
-                    SELECT
-                        CAST(strftime('%m', datetime(m.timestamp / 1000, 'unixepoch', 'localtime')) AS INTEGER) AS month,
-                        CASE 
-                            WHEN m.from_me = 1 THEN 'me@s.whatsapp.net'
-                            WHEN m.sender_jid_row_id > 0 THEN j_sender.raw_string
-                            ELSE j_chat.raw_string
-                        END AS jid,
-                        COUNT(*) AS count
-                    FROM message m
-                    LEFT JOIN jid j_sender ON m.sender_jid_row_id = j_sender._id
-                    JOIN chat c ON m.chat_row_id = c._id
-                    JOIN jid j_chat ON c.jid_row_id = j_chat._id
-                    WHERE m.message_type NOT IN (7, 15, 90)
-                    """.trimIndent(),
-                )
-            val args = mutableListOf<String>()
-            if (startTime != null) {
-                queryBuilder.append(" AND m.timestamp >= ?")
-                args.add(startTime.toString())
-            }
-            if (endTime != null) {
-                queryBuilder.append(" AND m.timestamp <= ?")
-                args.add(endTime.toString())
-            }
-            queryBuilder.append(" GROUP BY month, jid ORDER BY month")
-
-            val cursor = database.getMsgDb().rawQuery(queryBuilder.toString(), args.toTypedArray())
-            return cursor.use { parseMonthOfYearCount(it) }
-        }
-
-        /** Distribuzione per anno (Trend) globale. */
-        fun getGlobalYearTrendDistribution(
-            startTime: Long? = null,
-            endTime: Long? = null,
-        ): List<YearTrendCount> {
-            val queryBuilder =
-                StringBuilder(
-                    """
-                    SELECT
-                        CAST(strftime('%Y', datetime(m.timestamp / 1000, 'unixepoch', 'localtime')) AS INTEGER) AS year,
-                        CASE 
-                            WHEN m.from_me = 1 THEN 'me@s.whatsapp.net'
-                            WHEN m.sender_jid_row_id > 0 THEN j_sender.raw_string
-                            ELSE j_chat.raw_string
-                        END AS jid,
-                        COUNT(*) AS count
-                    FROM message m
-                    LEFT JOIN jid j_sender ON m.sender_jid_row_id = j_sender._id
-                    JOIN chat c ON m.chat_row_id = c._id
-                    JOIN jid j_chat ON c.jid_row_id = j_chat._id
-                    WHERE m.message_type NOT IN (7, 15, 90)
-                    """.trimIndent(),
-                )
-            val args = mutableListOf<String>()
-            if (startTime != null) {
-                queryBuilder.append(" AND m.timestamp >= ?")
-                args.add(startTime.toString())
-            }
-            if (endTime != null) {
-                queryBuilder.append(" AND m.timestamp <= ?")
-                args.add(endTime.toString())
-            }
-            queryBuilder.append(" GROUP BY year, jid ORDER BY year")
-
-            val cursor = database.getMsgDb().rawQuery(queryBuilder.toString(), args.toTypedArray())
-            return cursor.use { parseYearTrendCount(it) }
-        }
-
-        /** Distribuzione per giorno della settimana (0=domenica, 6=sabato) con filtro temporale opzionale. */
-        fun getDayOfWeekDistribution(
-            chatId: Long,
-            startTime: Long? = null,
-            endTime: Long? = null,
-        ): List<DayCount> {
-            val queryBuilder =
-                StringBuilder(
-                    """
-                    SELECT
-                        CAST(strftime('%w', datetime(m.timestamp / 1000, 'unixepoch', 'localtime')) AS INTEGER) AS day,
-                        CASE 
-                            WHEN m.from_me = 1 THEN 'me@s.whatsapp.net'
-                            WHEN m.sender_jid_row_id > 0 THEN j_sender.raw_string
-                            ELSE j_chat.raw_string
-                        END AS jid,
-                        COUNT(*) AS count
-                    FROM message m
-                    LEFT JOIN jid j_sender ON m.sender_jid_row_id = j_sender._id
-                    JOIN chat c ON m.chat_row_id = c._id
-                    JOIN jid j_chat ON c.jid_row_id = j_chat._id
-                    WHERE m.chat_row_id = ? AND m.message_type NOT IN (7, 15, 90)
-                    """.trimIndent(),
-                )
-            val args = mutableListOf(chatId.toString())
-
-            if (startTime != null) {
-                queryBuilder.append(" AND m.timestamp >= ?")
-                args.add(startTime.toString())
-            }
-            if (endTime != null) {
-                queryBuilder.append(" AND m.timestamp <= ?")
-                args.add(endTime.toString())
-            }
-            queryBuilder.append(" GROUP BY day, jid ORDER BY day")
-
-            val cursor = database.getMsgDb().rawQuery(queryBuilder.toString(), args.toTypedArray())
-            return cursor.use { parseDayCount(it) }
-        }
-
-        /** Distribuzione settimanale globale con filtro temporale opzionale. */
-        fun getGlobalWeeklyDistribution(
-            startTime: Long? = null,
-            endTime: Long? = null,
-        ): List<DayCount> {
-            val queryBuilder =
-                StringBuilder(
-                    """
-                    SELECT
-                        CAST(strftime('%w', datetime(m.timestamp / 1000, 'unixepoch', 'localtime')) AS INTEGER) AS day,
-                        CASE 
-                            WHEN m.from_me = 1 THEN 'me@s.whatsapp.net'
-                            WHEN m.sender_jid_row_id > 0 THEN j_sender.raw_string
-                            ELSE j_chat.raw_string
-                        END AS jid,
-                        COUNT(*) AS count
-                    FROM message m
-                    LEFT JOIN jid j_sender ON m.sender_jid_row_id = j_sender._id
-                    JOIN chat c ON m.chat_row_id = c._id
-                    JOIN jid j_chat ON c.jid_row_id = j_chat._id
-                    WHERE m.message_type NOT IN (7, 15, 90)
-                    """.trimIndent(),
-                )
-            val args = mutableListOf<String>()
-            if (startTime != null) {
-                queryBuilder.append(" AND m.timestamp >= ?")
-                args.add(startTime.toString())
-            }
-            if (endTime != null) {
-                queryBuilder.append(" AND m.timestamp <= ?")
-                args.add(endTime.toString())
-            }
-            queryBuilder.append(" GROUP BY day, jid ORDER BY day")
-
-            val cursor = database.getMsgDb().rawQuery(queryBuilder.toString(), args.toTypedArray())
-            return cursor.use { parseDayCount(it) }
-        }
-
-        /** Distribuzione per giorno del mese (1-31) per chat. */
-        fun getDayOfMonthDistribution(
-            chatId: Long,
-            startTime: Long? = null,
-            endTime: Long? = null,
-        ): List<DayOfMonthCount> {
-            val queryBuilder =
-                StringBuilder(
-                    """
-                    SELECT
-                        CAST(strftime('%d', datetime(m.timestamp / 1000, 'unixepoch', 'localtime')) AS INTEGER) AS day,
-                        CASE 
-                            WHEN m.from_me = 1 THEN 'me@s.whatsapp.net'
-                            WHEN m.sender_jid_row_id > 0 THEN j_sender.raw_string
-                            ELSE j_chat.raw_string
-                        END AS jid,
-                        COUNT(*) AS count
-                    FROM message m
-                    LEFT JOIN jid j_sender ON m.sender_jid_row_id = j_sender._id
-                    JOIN chat c ON m.chat_row_id = c._id
-                    JOIN jid j_chat ON c.jid_row_id = j_chat._id
-                    WHERE m.chat_row_id = ? AND m.message_type NOT IN (7, 15, 90)
-                    """.trimIndent(),
-                )
-            val args = mutableListOf(chatId.toString())
-            if (startTime != null) {
-                queryBuilder.append(" AND m.timestamp >= ?")
-                args.add(startTime.toString())
-            }
-            if (endTime != null) {
-                queryBuilder.append(" AND m.timestamp <= ?")
-                args.add(endTime.toString())
-            }
-            queryBuilder.append(" GROUP BY day, jid ORDER BY day")
-
-            val cursor = database.getMsgDb().rawQuery(queryBuilder.toString(), args.toTypedArray())
-            return cursor.use { parseDayOfMonthCount(it) }
-        }
-
-        /** Distribuzione per mese dell'anno (1-12) per chat. */
-        fun getMonthOfYearDistribution(
-            chatId: Long,
-            startTime: Long? = null,
-            endTime: Long? = null,
-        ): List<MonthOfYearCount> {
-            val queryBuilder =
-                StringBuilder(
-                    """
-                    SELECT
-                        CAST(strftime('%m', datetime(m.timestamp / 1000, 'unixepoch', 'localtime')) AS INTEGER) AS month,
-                        CASE 
-                            WHEN m.from_me = 1 THEN 'me@s.whatsapp.net'
-                            WHEN m.sender_jid_row_id > 0 THEN j_sender.raw_string
-                            ELSE j_chat.raw_string
-                        END AS jid,
-                        COUNT(*) AS count
-                    FROM message m
-                    LEFT JOIN jid j_sender ON m.sender_jid_row_id = j_sender._id
-                    JOIN chat c ON m.chat_row_id = c._id
-                    JOIN jid j_chat ON c.jid_row_id = j_chat._id
-                    WHERE m.chat_row_id = ? AND m.message_type NOT IN (7, 15, 90)
-                    """.trimIndent(),
-                )
-            val args = mutableListOf(chatId.toString())
-            if (startTime != null) {
-                queryBuilder.append(" AND m.timestamp >= ?")
-                args.add(startTime.toString())
-            }
-            if (endTime != null) {
-                queryBuilder.append(" AND m.timestamp <= ?")
-                args.add(endTime.toString())
-            }
-            queryBuilder.append(" GROUP BY month, jid ORDER BY month")
-
-            val cursor = database.getMsgDb().rawQuery(queryBuilder.toString(), args.toTypedArray())
-            return cursor.use { parseMonthOfYearCount(it) }
-        }
-
-        /** Distribuzione per anno (Trend) per chat. */
-        fun getYearTrendDistribution(
-            chatId: Long,
-            startTime: Long? = null,
-            endTime: Long? = null,
-        ): List<YearTrendCount> {
-            val queryBuilder =
-                StringBuilder(
-                    """
-                    SELECT
-                        CAST(strftime('%Y', datetime(m.timestamp / 1000, 'unixepoch', 'localtime')) AS INTEGER) AS year,
-                        CASE 
-                            WHEN m.from_me = 1 THEN 'me@s.whatsapp.net'
-                            WHEN m.sender_jid_row_id > 0 THEN j_sender.raw_string
-                            ELSE j_chat.raw_string
-                        END AS jid,
-                        COUNT(*) AS count
-                    FROM message m
-                    LEFT JOIN jid j_sender ON m.sender_jid_row_id = j_sender._id
-                    JOIN chat c ON m.chat_row_id = c._id
-                    JOIN jid j_chat ON c.jid_row_id = j_chat._id
-                    WHERE m.chat_row_id = ? AND m.message_type NOT IN (7, 15, 90)
-                    """.trimIndent(),
-                )
-            val args = mutableListOf(chatId.toString())
-            if (startTime != null) {
-                queryBuilder.append(" AND m.timestamp >= ?")
-                args.add(startTime.toString())
-            }
-            if (endTime != null) {
-                queryBuilder.append(" AND m.timestamp <= ?")
-                args.add(endTime.toString())
-            }
-            queryBuilder.append(" GROUP BY year, jid ORDER BY year")
-
-            val cursor = database.getMsgDb().rawQuery(queryBuilder.toString(), args.toTypedArray())
-            return cursor.use { parseYearTrendCount(it) }
-        }
-
-        /** Evoluzione mensile del numero di messaggi con filtro temporale. */
-        fun getMonthlyTrend(
-            chatId: Long,
-            startTime: Long? = null,
-            endTime: Long? = null,
-        ): List<MonthlyCount> {
-            val queryBuilder =
-                StringBuilder(
-                    """
-                    SELECT
-                        strftime('%Y-%m', datetime(m.timestamp / 1000, 'unixepoch')) AS month,
-                        CASE 
-                            WHEN m.from_me = 1 THEN 'me@s.whatsapp.net'
-                            WHEN m.sender_jid_row_id > 0 THEN j_sender.raw_string
-                            ELSE j_chat.raw_string
-                        END AS jid,
-                        COUNT(*) AS count
-                    FROM message m
-                    LEFT JOIN jid j_sender ON m.sender_jid_row_id = j_sender._id
-                    JOIN chat c ON m.chat_row_id = c._id
-                    JOIN jid j_chat ON c.jid_row_id = j_chat._id
-                    WHERE m.chat_row_id = ? AND m.message_type NOT IN (7, 15, 90)
-                    """.trimIndent(),
-                )
-            val args = mutableListOf(chatId.toString())
-
-            if (startTime != null) {
-                queryBuilder.append(" AND m.timestamp >= ?")
-                args.add(startTime.toString())
-            }
-            if (endTime != null) {
-                queryBuilder.append(" AND m.timestamp <= ?")
-                args.add(endTime.toString())
-            }
-
-            queryBuilder.append(" GROUP BY month, jid ORDER BY month")
-
-            val cursor = database.getMsgDb().rawQuery(queryBuilder.toString(), args.toTypedArray())
-            return cursor.use { parseMonthlyCount(it) }
         }
 
         /**
@@ -741,25 +354,17 @@ class MessageDao
                 """.trimIndent()
 
             val freqWords = mutableMapOf<String, Int>()
-            val urlPattern = Pattern.compile("(https?://\\S+|www\\.\\S+|\\S+\\.(com|it|org|net|me)/\\S+)", Pattern.CASE_INSENSITIVE)
 
             database.getMsgDb().rawQuery(query, args.toTypedArray()).use { cursor ->
                 while (cursor.moveToNext()) {
                     val text = cursor.getString(0)
                     if (text.isNullOrBlank()) continue
-                    val textWithoutUrls = urlPattern.matcher(text).replaceAll(" ")
-                    textWithoutUrls.lowercase()
-                        .replace(WORD_CLEANER, " ")
-                        .split(WORD_SPLITTER)
-                        .forEach { word ->
-                            if (word.length > 2 && word !in STOP_WORDS) {
-                                val norm = word.replace(WORD_NORMALIZER, "$1$1")
-                                if (norm.isNotBlank()) freqWords[norm] = (freqWords[norm] ?: 0) + 1
-                            }
-                        }
+                    LexicalTokenizer.forEachWord(text) { word ->
+                        freqWords[word] = (freqWords[word] ?: 0) + 1
+                    }
                 }
             }
-            return freqWords.entries.sortedByDescending { it.value }.take(limit).map { WordFrequency(it.key, it.value) }
+            return LexicalRanking.orderedEntries(freqWords).take(limit).map { WordFrequency(it.key, it.value) }
         }
 
         fun getTopEmojis(
@@ -814,13 +419,13 @@ class MessageDao
                 while (cursor.moveToNext()) {
                     val text = cursor.getString(0)
                     if (text.isNullOrBlank()) continue
-                    extractEmojis(text).forEach { emoji ->
-                        val base = stripSkinTone(emoji)
+                    EmojiExtractor.extractEmojis(text).forEach { emoji ->
+                        val base = EmojiExtractor.stripSkinTone(emoji)
                         freqEmojis[base] = (freqEmojis[base] ?: 0) + 1
                     }
                 }
             }
-            return freqEmojis.entries.sortedByDescending { it.value }.take(limit).map { EmojiStat(it.key, it.value) }
+            return LexicalRanking.orderedEntries(freqEmojis).take(limit).map { EmojiStat(it.key, it.value) }
         }
 
         /**
@@ -875,33 +480,25 @@ class MessageDao
 
             val freqWords = mutableMapOf<String, Int>()
             val freqEmojis = mutableMapOf<String, Int>()
-            val urlPattern = Pattern.compile("(https?://\\S+|www\\.\\S+|\\S+\\.(com|it|org|net|me)/\\S+)", Pattern.CASE_INSENSITIVE)
 
             database.getMsgDb().rawQuery(query, args.toTypedArray()).use { cursor ->
                 while (cursor.moveToNext()) {
                     val text = cursor.getString(0)
                     if (text.isNullOrBlank()) continue
 
-                    extractEmojis(text).forEach { emoji ->
-                        val base = stripSkinTone(emoji)
+                    EmojiExtractor.extractEmojis(text).forEach { emoji ->
+                        val base = EmojiExtractor.stripSkinTone(emoji)
                         freqEmojis[base] = (freqEmojis[base] ?: 0) + 1
                     }
 
-                    val textWithoutUrls = urlPattern.matcher(text).replaceAll(" ")
-                    textWithoutUrls.lowercase()
-                        .replace(WORD_CLEANER, " ")
-                        .split(WORD_SPLITTER)
-                        .forEach { word ->
-                            if (word.length > 2 && word !in STOP_WORDS) {
-                                val norm = word.replace(WORD_NORMALIZER, "$1$1")
-                                if (norm.isNotBlank()) freqWords[norm] = (freqWords[norm] ?: 0) + 1
-                            }
-                        }
+                    LexicalTokenizer.forEachWord(text) { word ->
+                        freqWords[word] = (freqWords[word] ?: 0) + 1
+                    }
                 }
             }
 
-            val topWords = freqWords.entries.sortedByDescending { it.value }.take(wordsLimit).map { WordFrequency(it.key, it.value) }
-            val topEmojis = freqEmojis.entries.sortedByDescending { it.value }.take(emojisLimit).map { EmojiStat(it.key, it.value) }
+            val topWords = LexicalRanking.orderedEntries(freqWords).take(wordsLimit).map { WordFrequency(it.key, it.value) }
+            val topEmojis = LexicalRanking.orderedEntries(freqEmojis).take(emojisLimit).map { EmojiStat(it.key, it.value) }
             return topWords to topEmojis
         }
 
@@ -955,33 +552,30 @@ class MessageDao
 
             val cursor = database.getMsgDb().rawQuery(queryBuilder.toString(), args.toTypedArray())
 
-            val senderTexts = mutableMapOf<String, MutableList<String>>()
+            val accumulator = SenderEmojiAccumulator()
             cursor.use {
                 while (it.moveToNext()) {
                     val jid = it.getString(0)
                     val text = it.getString(1)
                     if (!text.isNullOrBlank()) {
-                        senderTexts.getOrPut(jid) { mutableListOf() }.add(text)
+                        accumulator.add(jid, text)
                     }
                 }
             }
 
-            return senderTexts.map { (jid, texts) ->
-                val emojiFreqs = buildEmojiFrequencyMap(texts)
-                val totalCount = emojiFreqs.values.sum()
+            return accumulator.summaries().map { summary ->
                 val topEmoji =
-                    emojiFreqs.entries
-                        .sortedByDescending { it.value }
+                    LexicalRanking.orderedEntries(summary.emojiFrequencies)
                         .take(5)
                         .map { EmojiStat(it.key, it.value) }
 
                 UserEmojiStat(
-                    jid = jid,
+                    jid = summary.sender,
                     displayName = null,
-                    totalEmojiCount = totalCount,
+                    totalEmojiCount = summary.totalCount,
                     topEmoji = topEmoji,
                 )
-            }.filter { it.totalEmojiCount > 0 }
+            }
         }
 
         fun guessUserJid(): String? {
@@ -1136,113 +730,10 @@ class MessageDao
             texts: List<String>,
             limit: Int,
         ): List<EmojiStat> {
-            return buildEmojiFrequencyMap(texts)
-                .entries
-                .sortedByDescending { it.value }
+            return LexicalRanking.orderedEntries(buildEmojiFrequencyMap(texts))
                 .take(limit)
                 .map { EmojiStat(it.key, it.value) }
         }
-
-        private fun stripSkinTone(emoji: String): String {
-            val sb = StringBuilder()
-            var i = 0
-            while (i < emoji.length) {
-                val cp = emoji.codePointAt(i)
-                if (!isSkinToneModifier(cp)) {
-                    sb.appendCodePoint(cp)
-                }
-                i += Character.charCount(cp)
-            }
-            return sb.toString()
-        }
-
-        private fun extractEmojis(text: String): List<String> {
-            if (text.isEmpty()) return emptyList()
-            val emojis = mutableListOf<String>()
-            var i = 0
-            try {
-                while (i < text.length) {
-                    val codePoint = text.codePointAt(i)
-                    val isKeycapBase = codePoint in 0x30..0x39 || codePoint == 0x23 || codePoint == 0x2A
-
-                    if (isEmoji(codePoint) || isKeycapBase) {
-                        val emojiChar = String(Character.toChars(codePoint))
-                        val nextIndex = i + Character.charCount(codePoint)
-
-                        if (nextIndex < text.length) {
-                            var j = nextIndex
-                            val combined = StringBuilder(emojiChar)
-                            var hasValidModifier = false
-
-                            while (j < text.length) {
-                                val nextCodePoint = text.codePointAt(j)
-                                if (nextCodePoint == 0xFE0F.toInt()) {
-                                    combined.appendCodePoint(nextCodePoint)
-                                    j += Character.charCount(nextCodePoint)
-                                    hasValidModifier = true
-                                } else if (nextCodePoint == 0x200D.toInt()) {
-                                    combined.appendCodePoint(nextCodePoint)
-                                    j += Character.charCount(nextCodePoint)
-                                    if (j < text.length && isEmoji(text.codePointAt(j))) {
-                                        combined.appendCodePoint(text.codePointAt(j))
-                                        j += Character.charCount(text.codePointAt(j))
-                                        hasValidModifier = true
-                                    }
-                                } else if (isSkinToneModifier(nextCodePoint)) {
-                                    combined.appendCodePoint(nextCodePoint)
-                                    j += Character.charCount(nextCodePoint)
-                                    hasValidModifier = true
-                                } else if (isRegionalIndicator(nextCodePoint)) {
-                                    val nextPos = j + Character.charCount(nextCodePoint)
-                                    if (nextPos < text.length && isRegionalIndicator(text.codePointAt(nextPos))) {
-                                        combined.appendCodePoint(nextCodePoint)
-                                        combined.appendCodePoint(text.codePointAt(nextPos))
-                                        j = nextPos + Character.charCount(text.codePointAt(nextPos))
-                                        hasValidModifier = true
-                                    } else {
-                                        break
-                                    }
-                                } else {
-                                    break
-                                }
-                            }
-
-                            if (isKeycapBase && !hasValidModifier) {
-                                i += Character.charCount(codePoint)
-                                continue
-                            }
-                            emojis.add(combined.toString())
-                            i = j
-                            continue
-                        }
-
-                        if (isKeycapBase) {
-                            i += Character.charCount(codePoint)
-                            continue
-                        }
-                        emojis.add(emojiChar)
-                        i = nextIndex
-                    } else {
-                        i += Character.charCount(codePoint)
-                    }
-                }
-                return emojis
-            } catch (e: Exception) {
-                return emptyList()
-            }
-        }
-
-        private fun isEmoji(codePoint: Int): Boolean =
-            when (codePoint) {
-                in 0x1F600..0x1F64F, in 0x1F300..0x1F5FF, in 0x1F680..0x1F6FF, in 0x1F1E0..0x1F1FF,
-                in 0x2700..0x27BF, in 0x2600..0x26FF, in 0x1F0A0..0x1F0FF, in 0x1F900..0x1F9FF, in 0x1FA00..0x1FAFF,
-                -> true
-                else -> false
-            }
-
-        private fun isSkinToneModifier(codePoint: Int): Boolean = codePoint in 0x1F3FB..0x1F3FF
-
-        private fun isRegionalIndicator(codePoint: Int): Boolean = codePoint in 0x1F1E6..0x1F1FF
 
         /**
          * Statistiche sui media per tipo MIME.
@@ -2358,106 +1849,6 @@ class MessageDao
                 }
             }
 
-        private fun parseHourlyCount(cursor: Cursor): List<HourlyCount> {
-            val hourlyMap = mutableMapOf<Int, MutableList<SenderStat>>()
-            while (cursor.moveToNext()) {
-                val hour = cursor.getInt(0)
-                val jid = cursor.getString(1) ?: "unknown"
-                val count = cursor.getInt(2)
-                val stats = hourlyMap.getOrPut(hour) { mutableListOf() }
-                stats.add(SenderStat(jid = jid, displayName = "", count = count))
-            }
-            return hourlyMap.map { (hour, breakdown) ->
-                HourlyCount(hour = hour, count = breakdown.sumOf { it.count }, senderBreakdown = breakdown.sortedByDescending { it.count })
-            }.sortedBy { it.hour }
-        }
-
-        private fun parseDayCount(cursor: Cursor): List<DayCount> {
-            val dailyMap = mutableMapOf<Int, MutableList<SenderStat>>()
-            while (cursor.moveToNext()) {
-                val day = cursor.getInt(0)
-                val jid = cursor.getString(1) ?: "unknown"
-                val count = cursor.getInt(2)
-                val stats = dailyMap.getOrPut(day) { mutableListOf() }
-                stats.add(SenderStat(jid = jid, displayName = "", count = count))
-            }
-            return dailyMap.map { (day, breakdown) ->
-                DayCount(dayOfWeek = day, count = breakdown.sumOf { it.count }, senderBreakdown = breakdown.sortedByDescending { it.count })
-            }.sortedBy { it.dayOfWeek }
-        }
-
-        private fun parseMonthlyCount(cursor: Cursor): List<MonthlyCount> {
-            val monthlyMap = mutableMapOf<String, MutableList<SenderStat>>()
-            while (cursor.moveToNext()) {
-                val month = cursor.getString(0) ?: ""
-                val jid = cursor.getString(1) ?: "unknown"
-                val count = cursor.getInt(2)
-                val stats = monthlyMap.getOrPut(month) { mutableListOf() }
-                stats.add(SenderStat(jid = jid, displayName = "", count = count))
-            }
-            return monthlyMap.map { (month, breakdown) ->
-                MonthlyCount(
-                    month = month,
-                    count = breakdown.sumOf { it.count },
-                    senderBreakdown = breakdown.sortedByDescending { it.count },
-                )
-            }.sortedBy { it.month }
-        }
-
-        private fun parseDayOfMonthCount(cursor: Cursor): List<DayOfMonthCount> {
-            val dailyMap = mutableMapOf<Int, MutableList<SenderStat>>()
-            while (cursor.moveToNext()) {
-                val day = cursor.getInt(0)
-                val jid = cursor.getString(1) ?: "unknown"
-                val count = cursor.getInt(2)
-                val stats = dailyMap.getOrPut(day) { mutableListOf() }
-                stats.add(SenderStat(jid = jid, displayName = "", count = count))
-            }
-            return dailyMap.map { (day, breakdown) ->
-                DayOfMonthCount(
-                    day = day,
-                    count = breakdown.sumOf { it.count },
-                    senderBreakdown = breakdown.sortedByDescending { it.count },
-                )
-            }.sortedBy { it.day }
-        }
-
-        private fun parseMonthOfYearCount(cursor: Cursor): List<MonthOfYearCount> {
-            val monthlyMap = mutableMapOf<Int, MutableList<SenderStat>>()
-            while (cursor.moveToNext()) {
-                val month = cursor.getInt(0)
-                val jid = cursor.getString(1) ?: "unknown"
-                val count = cursor.getInt(2)
-                val stats = monthlyMap.getOrPut(month) { mutableListOf() }
-                stats.add(SenderStat(jid = jid, displayName = "", count = count))
-            }
-            return monthlyMap.map { (month, breakdown) ->
-                MonthOfYearCount(
-                    month = month,
-                    count = breakdown.sumOf { it.count },
-                    senderBreakdown = breakdown.sortedByDescending { it.count },
-                )
-            }.sortedBy { it.month }
-        }
-
-        private fun parseYearTrendCount(cursor: Cursor): List<YearTrendCount> {
-            val yearlyMap = mutableMapOf<Int, MutableList<SenderStat>>()
-            while (cursor.moveToNext()) {
-                val year = cursor.getInt(0)
-                val jid = cursor.getString(1) ?: "unknown"
-                val count = cursor.getInt(2)
-                val stats = yearlyMap.getOrPut(year) { mutableListOf() }
-                stats.add(SenderStat(jid = jid, displayName = "", count = count))
-            }
-            return yearlyMap.map { (year, breakdown) ->
-                YearTrendCount(
-                    year = year,
-                    count = breakdown.sumOf { it.count },
-                    senderBreakdown = breakdown.sortedByDescending { it.count },
-                )
-            }.sortedBy { it.year }
-        }
-
         private fun parseMediaStats(cursor: Cursor): List<MediaTypeStat> =
             buildList {
                 while (cursor.moveToNext()) {
@@ -2521,11 +1912,19 @@ class MessageDao
         /**
          * Calcola in modo efficiente l'indice lessicale scorrendo il cursore
          * senza allocare l'intera lista di testi in memoria.
+         * [rowCountHint] deve corrispondere esattamente ai filtri attivi.
+         * [workerLimit] limita i worker e non supera mai tre thread.
          */
         fun buildLexicalDeltaStream(
             chatId: Long? = null,
             sinceTimestamp: Long? = null,
-        ): com.whatstats.data.db.model.LexicalDelta {
+            onProgress: ((Int) -> Unit)? = null,
+            checkCancellation: (Int) -> Unit = {},
+            rowCountHint: Int? = null,
+            workerLimit: Int = MAX_LEXICAL_WORKERS,
+        ): LexicalDelta {
+            require(workerLimit > 0) { "workerLimit must be positive" }
+            require(rowCountHint == null || rowCountHint >= 0) { "rowCountHint must not be negative" }
             val conditions = mutableListOf("text_data IS NOT NULL", "message_type = 0")
             val args = mutableListOf<String>()
             if (chatId != null) {
@@ -2536,59 +1935,155 @@ class MessageDao
                 conditions.add("timestamp > ?")
                 args.add(sinceTimestamp.toString())
             }
-            val query = "SELECT text_data, timestamp FROM message WHERE ${conditions.joinToString(" AND ")}"
-
-            val urlPattern = Pattern.compile("(https?://\\S+|www\\.\\S+|\\S+\\.(com|it|org|net|me)/\\S+)", Pattern.CASE_INSENSITIVE)
-
-            val globalWords = mutableMapOf<String, Int>()
-            val globalEmojis = mutableMapOf<String, Int>()
-            val monthlyWords = mutableMapOf<String, MutableMap<String, Int>>()
-            val monthlyEmojis = mutableMapOf<String, MutableMap<String, Int>>()
-            var maxTs = 0L
-
-            val cal = java.util.Calendar.getInstance()
-
-            database.getMsgDb().rawQuery(query, args.toTypedArray()).use { cursor ->
-                while (cursor.moveToNext()) {
-                    val text = cursor.getString(0)
-                    if (text.isNullOrBlank()) continue
-                    val ts = cursor.getLong(1)
-                    if (ts > maxTs) maxTs = ts
-
-                    cal.timeInMillis = ts
-                    val month = "${cal.get(java.util.Calendar.YEAR)}-${String.format("%02d", cal.get(java.util.Calendar.MONTH) + 1)}"
-
-                    // EMOJI
-                    extractEmojis(text).forEach { emoji ->
-                        val base = stripSkinTone(emoji)
-                        globalEmojis[base] = (globalEmojis[base] ?: 0) + 1
-                        val me = monthlyEmojis.getOrPut(month) { mutableMapOf() }
-                        me[base] = (me[base] ?: 0) + 1
+            val db = database.getMsgDb()
+            var totalRows = rowCountHint ?: 0
+            var minimumId = 0L
+            var maximumId = -1L
+            if (rowCountHint == null) {
+                db.rawQuery(
+                    "SELECT COUNT(*), MIN(_id), MAX(_id) FROM message WHERE ${conditions.joinToString(" AND ")}",
+                    args.toTypedArray(),
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        totalRows = cursor.getInt(0)
+                        if (!cursor.isNull(1)) minimumId = cursor.getLong(1)
+                        if (!cursor.isNull(2)) maximumId = cursor.getLong(2)
                     }
-
-                    // PAROLE
-                    val textWithoutUrls = urlPattern.matcher(text).replaceAll(" ")
-                    textWithoutUrls.lowercase()
-                        .replace(WORD_CLEANER, " ")
-                        .split(WORD_SPLITTER)
-                        .forEach { word ->
-                            if (word.length > 2 && word !in STOP_WORDS) {
-                                val norm = word.replace(WORD_NORMALIZER, "$1$1")
-                                if (norm.isNotBlank()) {
-                                    globalWords[norm] = (globalWords[norm] ?: 0) + 1
-                                    val mw = monthlyWords.getOrPut(month) { mutableMapOf() }
-                                    mw[norm] = (mw[norm] ?: 0) + 1
-                                }
-                            }
-                        }
+                }
+            } else if (workerLimit > 1 && rowCountHint >= LEXICAL_PARALLEL_THRESHOLD) {
+                db.rawQuery(
+                    "SELECT MIN(_id), MAX(_id) FROM message WHERE ${conditions.joinToString(" AND ")}",
+                    args.toTypedArray(),
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        if (!cursor.isNull(0)) minimumId = cursor.getLong(0)
+                        if (!cursor.isNull(1)) maximumId = cursor.getLong(1)
+                    }
                 }
             }
-            return com.whatstats.data.db.model.LexicalDelta(
-                globalWords,
-                globalEmojis,
-                monthlyWords,
-                monthlyEmojis,
-                maxTs,
+            val idSpan = if (maximumId >= minimumId) maximumId - minimumId + 1L else 0L
+            val rowsForThreshold = totalRows.toLong()
+            val estimatedRows = rowsForThreshold.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            val updateInterval = minOf(MAX_PROGRESS_ROWS, maxOf(1, estimatedRows / 100))
+            val workerCount =
+                if (rowsForThreshold < LEXICAL_PARALLEL_THRESHOLD) {
+                    1
+                } else {
+                    minOf(workerLimit, MAX_LEXICAL_WORKERS, estimatedRows)
+                }
+            val isParallel = workerCount > 1
+            val rowCounter = AtomicInteger()
+            val nextUpdate = AtomicInteger(updateInterval)
+            val cancelled = AtomicBoolean()
+            val progressLock = Any()
+            var lastProgress = 0
+            val scanTimeZone = TimeZone.getDefault()
+            checkCancellation(0)
+            onProgress?.invoke(0)
+
+            fun scanPartition(idRange: Pair<Long, Long>?): LexicalAccumulator {
+                val partitionConditions = conditions.toMutableList()
+                val partitionArgs = args.toMutableList()
+                if (idRange != null) {
+                    partitionConditions.add("_id >= ? AND _id < ?")
+                    partitionArgs.add(idRange.first.toString())
+                    partitionArgs.add(idRange.second.toString())
+                }
+                val query = "SELECT text_data, timestamp FROM message WHERE ${partitionConditions.joinToString(" AND ")}"
+                val accumulator = LexicalAccumulator(scanTimeZone)
+                var localRowsRead = 0
+                try {
+                    db.rawQuery(query, partitionArgs.toTypedArray()).use { cursor ->
+                        while (cursor.moveToNext()) {
+                            if (isParallel && (Thread.currentThread().isInterrupted || cancelled.get())) {
+                                throw CancellationException("Lexical scan cancelled")
+                            }
+                            localRowsRead++
+                            val processedRows = if (isParallel) rowCounter.incrementAndGet() else localRowsRead
+                            if (processedRows >= nextUpdate.get()) {
+                                synchronized(progressLock) {
+                                    val currentRows = if (isParallel) rowCounter.get() else localRowsRead
+                                    while (currentRows >= nextUpdate.get()) {
+                                        if (isParallel && (Thread.currentThread().isInterrupted || cancelled.get())) {
+                                            throw CancellationException("Lexical scan cancelled")
+                                        }
+                                        try {
+                                            checkCancellation(currentRows)
+                                        } catch (error: Throwable) {
+                                            cancelled.set(true)
+                                            throw error
+                                        }
+                                        nextUpdate.addAndGet(updateInterval)
+                                        val progress = (currentRows.toLong() * 100 / totalRows.coerceAtLeast(1)).toInt().coerceAtMost(99)
+                                        if (progress > lastProgress) {
+                                            lastProgress = progress
+                                            onProgress?.invoke(progress)
+                                        }
+                                    }
+                                }
+                            }
+                            val text = cursor.getString(0)
+                            if (text.isNullOrBlank()) continue
+                            accumulator.add(text, cursor.getLong(1))
+                        }
+                    }
+                    if (!isParallel) rowCounter.set(localRowsRead)
+                } catch (error: Throwable) {
+                    cancelled.set(true)
+                    throw error
+                }
+                return accumulator
+            }
+
+            val accumulators =
+                if (workerCount == 1 || totalRows == 0) {
+                    listOf(scanPartition(null))
+                } else {
+                    val baseWidth = idSpan / workerCount
+                    val extraRows = idSpan % workerCount
+                    var lowerBound = minimumId
+                    val partitions =
+                        List(workerCount) { index ->
+                            val width = baseWidth + if (index < extraRows) 1 else 0
+                            val upperBound = lowerBound + width
+                            (lowerBound to upperBound).also { lowerBound = upperBound }
+                        }
+                    val executor = Executors.newFixedThreadPool(workerCount)
+                    val futures = mutableListOf<Future<LexicalAccumulator>>()
+                    try {
+                        partitions.forEach { range ->
+                            futures.add(executor.submit<LexicalAccumulator> { scanPartition(range) })
+                        }
+                        futures.map { future ->
+                            try {
+                                future.get()
+                            } catch (error: ExecutionException) {
+                                throw error.cause ?: error
+                            }
+                        }
+                    } catch (error: Throwable) {
+                        cancelled.set(true)
+                        futures.forEach { it.cancel(true) }
+                        throw error
+                    } finally {
+                        executor.shutdownNow()
+                    }
+                }
+
+            val accumulator =
+                if (accumulators.size == 1) {
+                    accumulators[0]
+                } else {
+                    LexicalAccumulator(scanTimeZone).also { merged -> accumulators.forEach(merged::merge) }
+                }
+            checkCancellation(rowCounter.get())
+            onProgress?.invoke(100)
+            return LexicalDelta(
+                accumulator.globalWordCounts(),
+                accumulator.globalEmojiCounts(),
+                accumulator.monthlyWordCounts(),
+                accumulator.monthlyEmojiCounts(),
+                accumulator.maxTimestamp,
             )
         }
 
@@ -2619,24 +2114,10 @@ class MessageDao
          */
         fun buildWordFrequencyMap(texts: List<String>): Map<String, Int> {
             val freq = mutableMapOf<String, Int>()
-            // Match both http(s):// and www. and common domain paths
-            val urlPattern = Pattern.compile("(https?://\\S+|www\\.\\S+|\\S+\\.(com|it|org|net|me)/\\S+)", Pattern.CASE_INSENSITIVE)
-
             texts.forEach { text ->
-                // 1. Rimuovi URL prima di pulire i caratteri
-                val textWithoutUrls = urlPattern.matcher(text).replaceAll(" ")
-
-                // 2. Normalizza e conta
-                textWithoutUrls.lowercase()
-                    .replace(WORD_CLEANER, " ") // Sostituisci con spazio invece di stringa vuota per evitare fusioni
-                    .split(WORD_SPLITTER)
-                    .filter { it.length > 2 && it !in STOP_WORDS }
-                    .forEach { word ->
-                        val norm = word.replace(WORD_NORMALIZER, "$1$1")
-                        if (norm.isNotBlank()) {
-                            freq[norm] = (freq[norm] ?: 0) + 1
-                        }
-                    }
+                LexicalTokenizer.forEachWord(text) { word ->
+                    freq[word] = (freq[word] ?: 0) + 1
+                }
             }
             return freq
         }
@@ -2649,8 +2130,8 @@ class MessageDao
             val freq = mutableMapOf<String, Int>()
             try {
                 texts.forEach { text ->
-                    extractEmojis(text).forEach { emoji ->
-                        val base = stripSkinTone(emoji)
+                    EmojiExtractor.extractEmojis(text).forEach { emoji ->
+                        val base = EmojiExtractor.stripSkinTone(emoji)
                         freq[base] = (freq[base] ?: 0) + 1
                     }
                 }
@@ -2670,9 +2151,7 @@ class MessageDao
             texts: List<String>,
             limit: Int,
         ): List<WordFrequency> {
-            return buildWordFrequencyMap(texts)
-                .entries
-                .sortedByDescending { it.value }
+            return LexicalRanking.orderedEntries(buildWordFrequencyMap(texts))
                 .take(limit)
                 .map { WordFrequency(it.key, it.value) }
         }
