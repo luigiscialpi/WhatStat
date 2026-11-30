@@ -750,6 +750,122 @@ Lessicale conteggi sticker: 1094,232,114,103,82,74,72,65,61,48,47,43,39,37,36,35
 
 Il tempo di apertura iniziale degli indici e' stato misurato una volta sulla build Attuale, usando una copia privata del DB sul Redmi. Il test ha rimosso gli 8 indici standard e i 2 coprenti, compattato la copia con `VACUUM` e misurato il primo `WhatsAppDatabase.open()`. Il tempo e' 12.889 ms (12,9 s); il file passa da 681.451.520 a 809.062.400 byte, con una crescita di 127.610.880 byte (121,70 MiB). La copia temporanea e' stata rimossa dal telefono dopo il test.
 
+### Chiamate repository e DAO sul Redmi
+
+Le misure del 2026-11-30 usano il Redmi Note 9 Pro, Android 12, build Debug isolata `com.whatstats.benchcurrent` e DB WhatsApp reale. Il file sorgente misura 833.978.368 byte; contiene 1.144.790 messaggi e 265 chat. La chat piu' grande contiene 429.211 messaggi. Il DB e le copie temporanee sono rimasti nella directory privata dell'app; nessun database e' stato trasferito fuori dal telefono. Le copie temporanee sono state rimosse al termine dei test.
+
+La build di misura non dichiara `INTERNET` e usa il progetto Firebase fittizio gia' descritto sopra. Lo stato termico Android e' rimasto 0. `dumpsys thermalservice` non ha fornito temperature AP/skin: l'HAL non era pronto e non risultavano letture cached.
+
+Ogni run ha svuotato le cache Root e lessicale necessarie alla misura; lo snapshot iniziale della cache Root e' stato ripristinato alla fine. `getSlowGlobalStats` non e' stato eseguito, per mantenere il calcolo Dashboard senza lessicale. La cache lessicale e' stata svuotata a ogni run di `getSlowChatStats`, che ha quindi ricostruito l'indice. I metodi repository e DAO possono lavorare in parallelo: le durate annidate o concorrenti si sovrappongono e non vanno sommate.
+
+La tabella riassume i tempi totali delle tre chiamate. I valori sono in millisecondi.
+
+| Metodo | Run 1 | Run 2 | Run 3 | Mediana |
+|---|---:|---:|---:|---:|
+| `getQuickGlobalStats`, senza lessicale | 15.127,572 | 14.527,873 | 14.541,780 | 14.541,780 |
+| `getQuickChatStats`, chat piu' grande | 3.633,898 | 3.408,828 | 3.502,072 | 3.502,072 |
+| `getSlowChatStats`, chat piu' grande | 15.100,853 | 16.478,396 | 16.458,190 | 16.458,190 |
+
+Le tabelle seguenti elencano le singole chiamate misurate, ordinate per durata del Run 1. Le colonne riportano i tre run, in millisecondi.
+
+| Chiamata in `getQuickGlobalStats` | Run 1 | Run 2 | Run 3 |
+|---|---:|---:|---:|
+| `MessageDao.getActivityAggregates` | 14.806,773 | 14.427,283 | 14.449,942 |
+| `MessageDao.getMediaCount` | 2.532,411 | 196,929 | 305,921 |
+| `AnalyticsRepository.calculateLongestStreak` | 1.978,117 | 1.220,308 | 1.267,666 |
+| `MessageDao.getActiveDates` | 1.972,767 | 1.214,464 | 1.267,309 |
+| `ChatDao.getMostActiveChat` | 917,114 | 390,236 | 455,274 |
+| `MessageDao.getTotalMessageCount` | 680,627 | 426,698 | 350,621 |
+| `CacheManager.saveGlobalStats` | 162,893 | 67,946 | 50,912 |
+| `ChatDao.getChatCount` | 102,223 | 0,442 | 0,912 |
+| `ContactDao.resolveContactNames` | 55,679 | 12,172 | 13,763 |
+| `ContactDao.getContactCount` | 14,890 | 0,588 | 0,809 |
+| `CacheManager.getGlobalStats` | 2,478 | 0,345 | 1,468 |
+| `ContactDao.resolveContactName` | 0,967 | 0,572 | 0,745 |
+| `TelemetryRepository.setUserProperties` | 0,259 | 0,154 | 0,138 |
+
+`MessageDao.getActivityAggregates` domina il calcolo Dashboard: 14,427-14,807 ms. La sezione seguente misura questo aggregatore con e senza gli indici coprenti.
+
+| Chiamata in `getQuickChatStats` | Run 1 | Run 2 | Run 3 |
+|---|---:|---:|---:|
+| `MessageDao.getActivityAggregates` | 3.601,217 | 3.379,580 | 3.476,472 |
+| `MessageDao.getMediaStats` | 1.735,027 | 1.106,682 | 1.227,503 |
+| `MessageDao.getMessageCountForChat` | 1.612,741 | 1.341,495 | 1.411,612 |
+| `MessageDao.getAverageMessageLength` | 1.581,050 | 617,590 | 704,937 |
+| `CacheManager.saveChatQuickStats` | 15,543 | 17,953 | 13,807 |
+| `MessageDao.getLastMessageTimestamp` | 7,621 | 1,603 | 1,605 |
+| `MessageDao.getFirstMessageTimestamp` | 6,429 | 1,554 | 1,798 |
+| `ContactDao.resolveContactNames` | 2,244 | 1,422 | 1,290 |
+| `ChatDao.getChatBasicInfo` | 1,263 | 1,421 | 1,226 |
+| `CacheManager.getChatQuickStats` | 0,437 | 1,119 | 0,889 |
+
+`getSlowChatStats` avvia in parallelo le statistiche lessicali e le altre query. Le durate del wrapper, del repository e del DAO si sovrappongono.
+
+| Chiamata lessicale in `getSlowChatStats` | Run 1 | Run 2 | Run 3 |
+|---|---:|---:|---:|
+| `getSlowChatStats.wordsAndEmojis` | 15.062,463 | 13.314,448 | 13.173,226 |
+| `AnalyticsRepository.getEmojiStatsBySender` | 15.056,544 | 16.463,550 | 16.436,421 |
+| `MessageDao.getEmojiStatsBySender` | 15.050,036 | 16.460,866 | 16.433,441 |
+| `AnalyticsRepository.buildOrUpdateChatWordIndex` | 14.783,814 | 13.011,844 | 12.883,803 |
+| `MessageDao.buildLexicalDeltaStream` | 14.607,131 | 12.855,053 | 12.729,513 |
+| `MessageDao.getChatTextMessageCount` | 77,879 | 122,443 | 112,216 |
+
+| Altra chiamata in `getSlowChatStats` | Run 1 | Run 2 | Run 3 |
+|---|---:|---:|---:|
+| `MessageDao.getConversationStartersBySender` | 6.534,754 | 10.844,026 | 11.931,013 |
+| `MessageDao.getMessageCountBySender` | 4.930,623 | 5.462,423 | 5.335,384 |
+| `MessageDao.getAverageResponseTime` | 4.541,660 | 4.228,840 | 4.154,233 |
+| `MessageDao.getLongestMessage` | 3.744,377 | 3.646,780 | 3.830,176 |
+| `MessageDao.getTopStickers` | 32,456 | 198,032 | 30,822 |
+| `CacheManager.saveChatSlowStats` | 10,547 | 7,444 | 7,448 |
+| `CacheManager.getChatSlowStats` | 2,711 | 0,413 | 1,649 |
+| `ChatDao.getChatBasicInfo` | 2,672 | 0,670 | 2,227 |
+| `ContactDao.resolveContactNames.emojiSenders` | 1,405 | 1,348 | 1,449 |
+| `ContactDao.resolveContactNames.senders` | 0,911 | 0,677 | 0,604 |
+| `ContactDao.resolveContactNames.starters` | 0,584 | 0,471 | 0,455 |
+| `ContactDao.resolveLidToRealJid` | 0,409 | 0,314 | 0,376 |
+
+La query non lessicale piu' lenta e' `MessageDao.getConversationStartersBySender`, con un massimo di 11.931 ms. Il rebuild lessicale resta la parte principale di `getSlowChatStats`.
+
+### Costo dei due indici coprenti sul DB reale
+
+Ogni ripetizione ha usato una copia fresca del DB nella directory privata dell'app. Prima del timer sono stati mantenuti gli otto indici standard, rimossi solo `idx_message_cover_global` e `idx_message_cover_chat`, poi eseguito `VACUUM`. Il timer comprende la creazione dei soli due indici coprenti.
+
+| Run | Creazione, ms | Dimensione dopo `VACUUM`, byte | Dimensione con i due indici, byte | Delta, byte | Stato termico prima/dopo |
+|---|---:|---:|---:|---:|---:|
+| 1 | 3.190,704 | 760.008.704 | 809.062.400 | 49.053.696 | 0 / 0 |
+| 2 | 3.001,516 | 760.008.704 | 809.062.400 | 49.053.696 | 0 / 0 |
+| 3 | 2.959,055 | 760.008.704 | 809.062.400 | 49.053.696 | 0 / 0 |
+
+La mediana di creazione e' 3.001,516 ms; il delta e' 46,78 MiB. La copia si compattava a 760.008.704 byte prima della creazione: la sua dimensione non coincide con il DB sorgente da 833.978.368 byte. Questa misura isola i due indici coprenti e non sostituisce la precedente misura di apertura iniziale con tutti gli indici.
+
+### Aggregatore A/B con e senza indici coprenti
+
+Il test ha usato due copie della stessa sorgente. La variante senza indici conserva gli otto indici standard; quella con indici conserva anche i due coprenti. Per ogni scenario sono stati eseguiti un warmup e cinque coppie alternate, prima senza e poi con gli indici. Il timer misura `MessageDao.getActivityAggregates`, inclusi query, cursore e aggregazione. Il test confronta l'intero risultato di ogni coppia.
+
+Il filtro 2024 copre dal `01/01/2024 00:00:00 UTC` al `31/12/2024 23:59:59.999 UTC`, estremi inclusi. I conteggi restano uguali tra le varianti: 1.144.790 messaggi globali e 429.211 nella chat piu' grande su tutto il periodo; 119.120 e 55.021 nel filtro 2024. Tutti i 20 confronti hanno avuto risultati identici. Lo stato termico prima e dopo ogni query e' rimasto 0.
+
+La tabella riporta ogni coppia in millisecondi, nel formato senza/con indici.
+
+| Coppia | Globale, tutto | Chat piu' grande, tutto | Globale, 2024 | Chat piu' grande, 2024 |
+|---|---:|---:|---:|---:|
+| 1 | 53.657,708 / 14.226,665 | 11.576,118 / 3.194,305 | 2.969,976 / 576,036 | 1.283,585 / 272,599 |
+| 2 | 53.991,481 / 14.132,737 | 11.597,675 / 3.213,526 | 2.938,262 / 562,389 | 1.296,606 / 269,928 |
+| 3 | 53.940,984 / 14.177,943 | 11.533,708 / 3.189,582 | 2.943,077 / 564,115 | 1.289,831 / 269,327 |
+| 4 | 53.979,592 / 14.135,208 | 11.603,447 / 3.205,514 | 2.935,617 / 577,348 | 1.291,118 / 270,341 |
+| 5 | 54.014,611 / 14.197,114 | 11.647,354 / 3.211,916 | 2.912,545 / 563,978 | 1.299,015 / 268,653 |
+
+Le mediane mostrano il rapporto tra le due varianti per ciascuno scenario.
+
+| Scenario | Senza indici, mediana | Con indici, mediana | Velocita' relativa |
+|---|---:|---:|---:|
+| Globale, tutto | 53.979,592 ms | 14.177,943 ms | 3,81x |
+| Chat piu' grande, tutto | 11.597,675 ms | 3.205,514 ms | 3,62x |
+| Globale, 2024 | 2.938,262 ms | 564,115 ms | 5,21x |
+| Chat piu' grande, 2024 | 1.291,118 ms | 269,928 ms | 4,78x |
+
+La cache del sistema operativo non e' stata controllata. Le query sono state riscaldate prima delle coppie misurate. Queste misure non completano il controllo manuale del Livello D, che resta parziale.
+
 Per la prova Lite usare lo stesso ZIP in entrambe le app. Il comando dell'app "Elimina Dati" rimuove anche i dati Root: non usarlo per svuotare solo la cache lessicale. Se compare un nuovo backup WhatsApp, non sostituire il DB importato durante questo confronto.
 
 Controllo A/B eseguito sulla build corrente. Il file Root L ha SHA-256 `25b37f00d57fe4cdd01e0d18d0d949d146ca13dc08cd9083ecfd1edc8fab147a`. Ogni run ha usato lo stesso Samsung, la stessa sessione, termica Android 0, display ON e launcher in primo piano. Non risultavano finestre overlay.
