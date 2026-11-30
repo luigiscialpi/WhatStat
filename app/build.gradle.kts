@@ -18,9 +18,13 @@ val localProps =
         if (f.exists()) f.inputStream().use { props.load(it) }
     }
 
+val releaseAndroidTest =
+    providers.gradleProperty("releaseAndroidTest").map { it.toBooleanStrict() }.getOrElse(false)
+
 android {
     namespace = "com.whatstats"
     compileSdk = 36
+    testBuildType = if (releaseAndroidTest) "release" else "debug"
 
     defaultConfig {
         applicationId = "com.whatstats"
@@ -99,6 +103,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            if (releaseAndroidTest) {
+                proguardFile("proguard-android-test-target.pro")
+            }
         }
         debug {
             isMinifyEnabled = false
