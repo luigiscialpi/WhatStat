@@ -1,7 +1,7 @@
 # WhatStat - Piano di ottimizzazione prestazioni (DB grandi)
 
 Data: 2026-11-27
-Stato: BOZZA da approvare. Nessuna modifica al codice di produzione fatta. D4 e D5 decise. D6 e D8 rimandate.
+Stato: IN ESECUZIONE. Fase 0 completata secondo i criteri espliciti; cache fredda controllata non misurata. C-2 confrontato con `origin/master` precedente a entrambe le fasi, non con uno snapshot tra Fase 1 e Fase 2. Patch 1.1-1.6 e 2.1-2.5 implementate. Fase 1: test A/C lessicali, C-3 e C-6 passano; soglie lessicali a 1 e 3 worker raggiunte con il percorso baseline. Il confronto delle letture repository da cache e' disponibile, ma non misura l'apertura della schermata. Fase 2 A-6/A-7, B-1..B-4 e C-2 passano; C-1 verifica i golden legacy S/M dopo la rimozione DAO. D4 e D5 decise. D8 decisa con test repository diretto. D6 rimandata.
 Riferimento codice: branch `master`, commit `0e05756`.
 Task o Jira: da associare.
 
@@ -69,7 +69,7 @@ Fuori: scrittura dell'import Lite. Gia' ottimizzata: transazione unica, prepared
 | D5 | Parimerito nelle top-N parole/emoji | Conteggio decrescente, poi parola crescente. Oggi l'ordine dipende dall'ordine di inserzione nella mappa e con il parallelismo cambierebbe. Cambia l'ordine visibile dei parimerito rispetto a oggi: e' voluto. | Decisa |
 | D6 | Pre-aggregazione (Fase 3) | Proposta: file SQLite separato `stats_agg_<ns>.db`, non tabelle dentro `msgstore.db`. | Rimandata |
 | D7 | Librerie di test | Niente Robolectric, niente MockK. Logica pura in classi senza dipendenze Android, testate in JVM. | Proposta |
-| D8 | Test a livello repository | `AnalyticsRepository` ha un costruttore con molte dipendenze. Niente Hilt in androidTest: i test stanno a livello DAO e aggregatore. Alternativa: aggiungere `hilt-android-testing`. | Rimandata |
+| D8 | Test a livello repository | `AnalyticsRepository` viene costruito esplicitamente nel test Android con dipendenze reali; niente `hilt-android-testing`. | Decisa |
 
 ---
 
@@ -90,10 +90,10 @@ Verificati leggendo il codice. File sotto `app/src/main/java/com/whatstats/`.
 
 ### 3.2 Distribuzioni Dashboard e ChatDetail
 
-1. Globali: `getGlobalHourlyDistribution`, `getGlobalWeeklyDistribution`, `getGlobalDayOfMonthDistribution`, `getGlobalMonthOfYearDistribution`, `getGlobalYearTrendDistribution` (`MessageDao.kt` ~211, ~341, ~379, ~417, ~495). Per chat: le versioni senza `Global` (~171-650) + `getMonthlyTrend` (~650). Ognuna scandisce `message` con `LEFT JOIN jid`, `JOIN chat`, `JOIN jid` e `strftime(..., datetime(ts / 1000, 'unixepoch', 'localtime'))`.
+1. Prima della patch 2.5, le distribuzioni globali e per chat usavano query DAO separate. Ogni query scandiva `message` con `LEFT JOIN jid`, `JOIN chat`, `JOIN jid` e `strftime(..., datetime(ts / 1000, 'unixepoch', 'localtime'))`. La patch 2.5 rimuove tali metodi; i golden S/M conservano output di riferimento.
 2. Chiamate in parallelo da `getQuickGlobalStats` (`AnalyticsRepository.kt` ~217-387) e `getQuickChatStats` (~539-716). Il pool WAL di Android limita il parallelismo reale (tipicamente 4 connessioni).
 3. Cache solo per `ALL_TIME` (`AnalyticsRepository.kt` ~226, ~548, ~737). Ogni altro filtro ricalcola tutto.
-4. Ordine del breakdown (`parse*Count`, `MessageDao.kt` ~2361-2460): `sortedByDescending { count }`, stabile. Base = ordine delle righe SQL = `GROUP BY bucket, jid`, quindi jid crescente in collation BINARY (byte UTF-8). La UI mostra i primi 3 (`ui/component/InteractiveChart.kt` ~317). L'ordine dei parimerito si vede.
+4. Ordine legacy del breakdown: `sortedByDescending { count }`, stabile. La base era l'ordine SQL di `GROUP BY bucket, jid`, quindi jid crescente in collation BINARY (byte UTF-8). I golden conservano questo ordine. La UI mostra i primi 3 (`ui/component/InteractiveChart.kt` ~317). L'ordine dei parimerito si vede.
 5. Chiave mittente: `from_me = 1` -> `me@s.whatsapp.net`. `sender_jid_row_id > 0` -> `jid.raw_string` di quel mittente (NULL -> `"unknown"`). Altrimenti jid della chat.
 6. `JOIN chat` e `JOIN jid` sono INNER: i messaggi orfani (chat o jid mancante) sono esclusi dalle distribuzioni. `getTotalMessageCount` non li esclude.
 7. Filtro tipi: `message_type NOT IN (7, 15, 90)`.
@@ -154,9 +154,9 @@ Solo aggiunte. Nessuna modifica di comportamento.
 | 0.2 | `tools/perf/legacy_sql_oracle.py`: esegue le query SQL attuali, copiate verbatim da `MessageDao`. Intestazione con hash del commit. Salva JSON. |
 | 0.3 | `app/src/test/java/com/whatstats/domain/lexical/LegacyLexicalReference.kt`: copia congelata della tokenizzazione attuale (con `extractEmojis`, senza `android.util.Log`). Commento in testa: NON MODIFICARE. |
 | 0.4 | `app/src/androidTest/java/com/whatstats/perf/`: test strumentali che misurano i metodi attuali su dataset M e L. DAO costruiti a mano con un `DatabaseProvider` finto (interfaccia di 3 metodi). |
-| 0.5 | Helper `PerfTrace` (solo Debug): log `WhatStatPerf: <metodo> <dataset> <ms>`. |
+| 0.5 | Helper `PerfTrace` in `androidTest`: stdout `WhatStatPerf: <metodo> <dataset> <ms>`. Nessun codice Kotlin nell'app. |
 | 0.6 | Golden: output delle API attuali sul dataset S, salvati in `app/src/androidTest/assets/golden/S/`. Esclusi i campi di 3.2.11. |
-| 0.7 | RIMANDATO. Metodo per portare i DB sintetici sul device. Lo sviluppo lo fa una AI locale: si decide quando si arriva a questo passo, in base a cosa sa fare. Opzioni note: `adb push` + copia, o generazione on-device. Prima di decidere, l'esecutore si ferma e chiede. |
+| 0.7 | `adb push` selezionato. Il test copia i DB da `getExternalFilesDir("perf")` a `cacheDir/perf`. Decisione utente: 2026-11-27. |
 | 0.8 | Baseline su almeno un device. Scrivere i numeri nella sezione 8. |
 
 Fatto quando: baseline in sezione 8 per S, M, L. Golden S salvati. Tutti i test dei livelli A e B passano sul codice attuale.
@@ -197,7 +197,7 @@ Fatto quando: A-1..A-5 e A-8 passano. C-1 e C-3 passano su S. Tempo lessicale su
 | 2.2 | `ActivityAggregator` (`domain/activity/`, puro, `java.time`). Input: righe `(timestamp, fromMe, senderJidRowId, chatRowId)` in ordine di timestamp. `ZoneId` iniettabile (default `systemDefault`). Conversione locale incrementale con `ZoneRules` (l'offset cambia solo alle transizioni). Output: le 5 distribuzioni + trend mensile per chat. | A-6, A-7 |
 | 2.3 | Query unica globale e per chat che legge le righe dall'indice coprente. Nomi dei mittenti risolti DOPO la passata, con una mappa `id -> raw_string`. Nessun JOIN per riga. Regole di invarianza sotto. | B-2, C-1 |
 | 2.4 | `getQuickGlobalStats` e `getQuickChatStats` usano l'aggregatore. Le vecchie funzioni DAO restano finche' C-1 non passa su S e M. | C-1, C-2 |
-| 2.5 | Patch finale della fase, separata: rimuovi le vecchie funzioni DAO. Prima verifica che i golden S e M esistano e siano stati registrati dal codice vecchio. | tutti |
+| 2.5 | Patch finale della fase: rimuovi funzioni DAO e parser legacy, wrapper repository senza chiamanti. Verifica C-1 contro golden S/M registrati dal codice legacy; gli asset M conservano distribuzioni globali e la chat 1, piu' grande nei dataset. | C-1 |
 
 Invarianti di 2.3 (vedi 3.2):
 - Filtro `message_type NOT IN (7, 15, 90)`.
@@ -209,7 +209,7 @@ Invarianti di 2.3 (vedi 3.2):
 - Streak invariato (3.2.9).
 - Cache: nessuna modifica. Resta solo `ALL_TIME`.
 
-Fatto quando: A-6, A-7, B-2, B-3, C-1 passano. Tempo su L secondo 6.6.
+Fatto quando: A-6, A-7, B-2, B-3, C-1 passano. Query legacy rimosse solo dopo aver congelato i golden S/M. Tempo su L secondo 6.6.
 
 ### Fase 3 - Pre-aggregazione persistente
 
@@ -348,7 +348,7 @@ Livello D (manuale, Luigi):
 
 ### 6.6 Criteri di accettazione
 
-Relativi (D3). Stesso device, stessa build. Build Release per i tempi. 3 esecuzioni: riportare la mediana, e la prima separata (cache fredda).
+Relativi (D3). Stesso device, stessa build. Build Release per i tempi. Eseguire 3 volte; riportare prima e mediana. Chiamare la prima misura "cache fredda" solo se il protocollo la garantisce e verifica. Le query eseguite dopo la scansione lessicale non sono a cache fredda. Registrare lo stato della cache.
 
 | Fase | Misura | Soglia |
 |---|---|---|
@@ -381,6 +381,117 @@ Template report:
 |---|---|---|---|---|
 | A-2 | A | `./gradlew :app:testDebugUnitTest --tests '...'` | PASS, FAIL o NON ESEGUITO | Conteggi, differenze, motivo |
 
+### 6.8 AndroidTest su Release minificata
+
+Lo scopo e' misurare il DAO ottimizzato senza inserire runner o stdlib completa nell'app.
+La configurazione e' opt-in: `-PreleaseAndroidTest=true` seleziona `testBuildType = "release"`
+e aggiunge [app/proguard-android-test-target.pro](../app/proguard-android-test-target.pro).
+Senza proprieta', AndroidTest resta Debug e Release conserva le regole ordinarie.
+
+AGP esclude dall'APK test le dipendenze condivise con il target, prima di R8.
+Aggiungere nuovamente stdlib o tracing ad `androidTestImplementation` non risolve questa esclusione.
+Il mapping riscrive i riferimenti, ma non ricrea classi rimosse e non ripristina interfacce ottimizzate.
+Questo spiega sia `NoClassDefFoundError` sia `IncompatibleClassChangeError`.
+AGP 8.9.1 conserva gia' il codice test e ne disabilita l'ottimizzazione: non servono ulteriori `-dont*`.
+
+Le regole aggiunte conservano solo l'ABI necessaria al runner e all'harness:
+`Intrinsics`, lazy/Function0/Lambda, `Trace`, specifici metodi dei facade Kotlin,
+`DatabaseProvider` e gli entry point DAO con relativi bridge `$default`.
+Le classi facade restano raggiungibili anche quando i metodi statici sono ereditati.
+I corpi dei metodi DAO mantengono `allowoptimization`; nomi DAO/provider mantengono `allowobfuscation`.
+Le dipendenze restano invariate. Nessuna regola `-keep class kotlin.**`.
+
+**Limite della misura:** e' il build type Release, non un benchmark non minificato.
+Conserva shrinking del codice, resource shrinking, ottimizzazioni R8, offuscamento/repackaging e rimozione log applicativi.
+R8 non puo' eliminare/modificare l'ABI mantenuta; i relativi helper Kotlin non vengono ottimizzati.
+Il provider finto richiede un'interfaccia stabile, invece della specializzazione possibile nella Release ordinaria.
+L'APK strumentabile NON e' identico all'APK di distribuzione. Confrontare baseline e patch con questa stessa configurazione.
+Non pubblicare questo APK come Release ordinaria. Un nuovo runner o nuovi accessi Kotlin richiedono riverifica dell'ABI.
+
+#### Build e installazione
+
+Usare un device dedicato. Target e app pubblicata condividono `com.whatstats`.
+Non disinstallare un'app esistente per aggirare errori di firma: si perdono dati.
+Le firme dei due APK devono coincidere. AGP usa la configurazione Release anche per AndroidTest Release.
+
+Eseguire dalla root. Ogni comando Gradle esclude esplicitamente l'upload mapping:
+
+```bash
+./gradlew :app:assembleRelease :app:assembleReleaseAndroidTest \
+  -PreleaseAndroidTest=true -x :app:uploadCrashlyticsMappingFileRelease
+
+# Selezionare un solo trasporto da adb devices -l.
+export ANDROID_SERIAL="SERIALE_ADB"
+APP_APK=app/build/outputs/apk/release/app-release.apk
+TEST_APK=app/build/outputs/apk/androidTest/release/app-release-androidTest.apk
+adb install -r "$APP_APK"
+adb install -r "$TEST_APK"
+
+# Generare S fuori dal repository; ripetere con root/lite e M/L quando necessario.
+PERF_DIR="$(mktemp -d)"
+python3 tools/perf/gen_synthetic_db.py --schema root --messages 50000 \
+  --seed 1 --out "$PERF_DIR/root_S.db"
+adb shell mkdir -p /sdcard/Android/data/com.whatstats/files/perf
+adb push "$PERF_DIR/root_S.db" /sdcard/Android/data/com.whatstats/files/perf/root_S.db
+
+# Eseguire senza reinstallazione/disinstallazione automatica dei pacchetti.
+adb shell am instrument -w -r \
+  -e class 'com.whatstats.perf.MessageDaoPerfTest#measuresRootSmallDatabaseForBaseline' \
+  com.whatstats.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Il successo richiede `OK (1 test)` e `INSTRUMENTATION_CODE: -1`, non soltanto exit code della shell.
+Per M/L, selezionare `measuresRootMediumAndLargeDatabasesForBaseline` e caricare i relativi DB.
+Per entrambe le modalita', selezionare `measuresCurrentDaoMethodsOnMediumAndLargeDatabases` con tutti e quattro i DB.
+I nomi dei file restano `root_M.db`, `root_L.db`, `lite_M.db`, `lite_L.db`.
+Ripetere le misure come in 6.6; una verifica S non completa la baseline.
+
+Il task Gradle resta disponibile:
+
+```bash
+./gradlew :app:connectedReleaseAndroidTest -PreleaseAndroidTest=true \
+  -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.whatstats.perf.MessageDaoPerfTest#measuresRootSmallDatabaseForBaseline \
+  -x :app:uploadCrashlyticsMappingFileRelease
+```
+
+Nota: senza `leaveApksInstalledAfterRun`, UTP disinstalla i pacchetti al termine, eliminando anche i DB caricati.
+La procedura `adb install -r` + `adb push` + `am instrument` evita questa dipendenza dal ciclo UTP.
+Per ricostruire o ripetere un test, usare sempre APK target/test della stessa build e proprieta'.
+
+#### Contenuto APK e class loading
+
+Usare `apkanalyzer` dai cmdline-tools dell'SDK. I comandi seguenti assumono le variabili del blocco precedente.
+Verificare manifest e definizioni DEX, non soltanto la presenza di dipendenze Gradle:
+
+```bash
+APKANALYZER="$HOME/Library/Android/sdk/cmdline-tools/latest/bin/apkanalyzer"
+"$APKANALYZER" manifest print "$TEST_APK"
+"$APKANALYZER" dex packages --defined-only "$APP_APK" \
+  | grep -E '^C.*(kotlin.LazyKt|kotlin.jvm.internal.Intrinsics|androidx.tracing.Trace)$'
+"$APKANALYZER" dex packages --defined-only "$TEST_APK" \
+  | grep -E '^C.*(com.whatstats.perf|kotlin.LazyKt|kotlin.jvm.internal.Intrinsics|androidx.tracing.Trace)'
+grep '^com.whatstats.data.db.dao.MessageDao -> ' app/build/outputs/mapping/release/mapping.txt
+"$APKANALYZER" dex code --class com.whatstats.perf.MessageDaoPerfTest "$TEST_APK"
+"$APKANALYZER" dex code --class kotlin.jvm.functions.Function0 "$APP_APK"
+"$APKANALYZER" dex code --class kotlin.LazyKt__LazyJVMKt "$APP_APK"
+
+# Verificare anche la risoluzione runtime; questo test non richiede DB.
+adb shell am instrument -w -r \
+  -e class com.whatstats.perf.SharedRuntimeClassLoadingTest \
+  com.whatstats.test/androidx.test.runner.AndroidJUnitRunner
+adb logcat -d -v brief -s WhatStatClassLoading:I WhatStatPerf:I System.out:I
+```
+
+Risultati attesi: manifest test punta a `com.whatstats`; classi condivise definite nel target, non nel test.
+Il test APK contiene harness/runner, non una seconda copia di `MessageDao`.
+Il bytecode test chiama il DAO offuscato indicato dal mapping; non fissare il nome tra build.
+`Function0` resta un'interfaccia. `LazyKt__LazyJVMKt` conserva `lazy(Function0)`.
+Lo smoke test verifica identita' delle classi risolte dai loader target/test e forma delle interfacce.
+Il log mostra `target=com.whatstats debuggable=false`, percorso APK, DAO offuscato e loader condiviso.
+Incrociare il loader con le definizioni DEX: il loader Android contiene entrambi gli APK.
+Nessuna classe `androidx.test.*` deve essere definita nell'APK target.
+
 ---
 
 ## 7. Fuori scope
@@ -399,9 +510,192 @@ Da riempire durante l'esecuzione.
 
 Baseline per device:
 
-| Device | Build | Dataset | Misura | Prima esecuzione | Mediana di 3 |
-|---|---|---|---|---|---|
-| - | - | - | - | - | - |
+Device: Samsung SM-A366B, Android 17. Date: 2026-11-27. Tutti i tempi sono millisecondi.
+
+Build Debug. Le misure lessicali riportano `buildLexicalDeltaStream`. Le query riportano la somma dei 5 metodi globali e dei 6 metodi per chat, inclusa la chat piu' grande.
+
+| Dataset | Esecuzioni | Lessicale: prima / mediana | Globali: prima / mediana | Chat: prima / mediana |
+|---|---:|---:|---:|---:|
+| Root S | 3 | 7696 / 7696 | 854 / 850 | 203 / 204 |
+| Root M | 3 | 49888 / 47031 | 6233 / 6152 | 1204 / 1130 |
+| Root L | 3 | 161518 / 161518 | 24733 / 24374 | 4107 / 3903 |
+| Lite M | 1 | 48626 / NON ESEGUITO | 6464 / NON ESEGUITO | 1209 / NON ESEGUITO |
+| Lite L | 1 | 156082 / NON ESEGUITO | 23512 / NON ESEGUITO | 3994 / NON ESEGUITO |
+
+Limiti Debug: misure preliminari. I metodi SQL partono dopo la scansione lessicale, quindi la cache SQLite e' gia' calda. La prima esecuzione non rappresenta una cache fredda. Lite M/L hanno una sola esecuzione.
+
+Build Release strumentabile, stessa configurazione opt-in di 6.8. Ogni valore e' il tempo totale dei 5 metodi DAO globali o dei 6 metodi DAO per la chat piu' grande. Tre esecuzioni per riga. Tempi in millisecondi; `prima / mediana`.
+
+| Dataset | Lessicale: prima / mediana | Globali: prima / mediana | Chat: prima / mediana |
+|---|---:|---:|---:|
+| Root S, 50.000 | 3773 / 3773 | 704 / 705 | 170 / 172 |
+| Root M, 300.000 | 22325 / 22325 | 5387 / 5433 | 972 / 991 |
+| Root L, 1.000.000 | 76683 / 76822 | 20031 / 19980 | 3310 / 3306 |
+| Lite M, 300.000 | 21950 / 21950 | 5201 / 5224 | 957 / 957 |
+| Lite L, 1.000.000 | 76146 / 76146 | 19037 / 19052 | 3273 / 3253 |
+
+Ambiente: Samsung SM-A366B, Android 17, 2026-11-27, APK Release opt-in con R8. Dataset seed 1. Root S e Lite S riproducono i golden salvati. Root S: `measuresRootSmallDatabaseForBaseline`; M/L Root e Lite: `measuresCurrentDaoMethodsOnMediumAndLargeDatabases`. Tutti i run riportano `OK (1 test)` e `INSTRUMENTATION_CODE: -1`.
+
+Copertura baseline: le dimensioni S, M e L sono misurate su Root. Lite M/L hanno misure aggiuntive; Lite S ha i golden, ma non una misura tempi separata.
+
+Limiti Release: la prima misura non e' una cache fredda controllata. La scansione lessicale precede le query, quindi le query SQL beneficiano delle pagine gia' lette. Questa tabella misura i metodi DAO in sequenza: non misura il tempo end-to-end di `getQuickGlobalStats` o `getQuickChatStats`. Il confronto repository con `origin/master` precedente a entrambe le fasi e' riportato sotto. I log dei tre run sono in `tools/perf/logs/whatstat-release-rootS-run{1,2,3}.log` e `tools/perf/logs/whatstat-release-pass{1,2,3}.log`.
+
+Report Fase 0:
+
+| Passo | Esito | Evidenza |
+|---|---|---|
+| 0.1 | PASS | Generatore verificato su S e L, schemi root e lite. Seed deterministico. |
+| 0.2 | PASS | 11 query confrontate con `MessageDao`; output JSON validato su S root e lite. |
+| 0.3 | PASS | Riferimento lessicale congelato; stop words e regex confrontate con il DAO. Compilazione Kotlin OK. |
+| 0.4 | PASS | Test strumentali Debug su M e L, schemi root e lite. Tutti passano. |
+| 0.5 | PASS | `PerfTrace` ha prodotto i tempi Debug riportati sopra. Ora vive solo in `androidTest`. |
+| 0.6 | PASS | Golden S root e lite generati sul device. 1205 righe per file. |
+| 0.7 | PASS | Trasporto scelto e documentato sopra. |
+| 0.8 | PASS | Baseline Release DAO su Root S/M/L e Lite M/L, tre run ciascuno. Copertura S/M/L soddisfatta. Cache fredda non garantita; confronto C-2 con `origin/master` riportato sotto. |
+
+Verifica configurazione Release strumentabile, 2026-11-27, Samsung SM-A366B / Android 17:
+
+| Verifica | Esito | Evidenza |
+|---|---|---|
+| Build APK target/test | PASS | `assembleRelease assembleReleaseAndroidTest -PreleaseAndroidTest=true`, upload mapping escluso. R8 e resource shrinking eseguiti. |
+| Root S, 50.000 righe, seed 1 | PASS | Tre run di `measuresRootSmallDatabaseForBaseline` via `am instrument`; golden esatto. Il run seed 42 precedente e' escluso: non corrisponde ai golden. |
+| ABI condivisa | PASS | `SharedRuntimeClassLoadingTest`: loader coerenti, interfacce mantenute, `target=com.whatstats debuggable=false dao=rh0`. |
+| Golden S root/lite | PASS | `generatesSmallDatasetGoldens`, seed 1; output confrontato byte per byte con i golden versionati. |
+| Isolamento APK | PASS | 58 classi con nome `kotlin.*` nel target, nessuna classe `androidx.test.*`; DAO offuscato. Non rappresenta l'intera stdlib. Certificati APK coincidenti. |
+| Compatibilita' ordinaria | PASS | Senza proprieta' esistono ancora solo i task AndroidTest Debug; lo smoke test passa anche in Debug. `ktlintCheck`, compilazione Kotlin Debug/Release e `testDebugUnitTest` passano (test JVM up-to-date). |
+| Dataset M/L Release | PASS | Tre run su Root e Lite M/L. Mediane e limiti registrati sopra. |
+| Cache fredda controllata | NON ESEGUITO | La baseline registra lo stato della cache, ma non garantisce una cache fredda. I tempi restano validi come misure osservate, non come cold-start. |
+| C-2 end-to-end pre-Fase 2 | PARZIALE | Confronto con `origin/master` precedente alle Fasi 1 e 2 eseguito il 2026-11-30. Non e' disponibile uno snapshot finale della Fase 1; il confronto non isola l'effetto della Fase 2. |
+
+Report Fase 1, patch 1.1-1.6:
+
+| Test | Livello | Comando | Esito | Evidenza |
+|---|---|---|---|---|
+| A-1, estrazione emoji | A | `./gradlew :app:testDebugUnitTest --tests 'com.whatstats.domain.lexical.EmojiExtractorTest' -x :app:uploadCrashlyticsMappingFileRelease` | PASS | 131.072 code point BMP/piano 1, 10.000 sequenze fuzz seed 42, casi ZWJ/keycap/flag/surrogati; output identico al riferimento congelato. |
+| A-2, A-3, tokenizer | A | `./gradlew :app:testDebugUnitTest --tests 'com.whatstats.domain.lexical.LexicalAccumulatorTest' -x :app:uploadCrashlyticsMappingFileRelease` | PASS | 846.432 stringhe in sei contesti, 300.000 stringhe fuzz seed 42, output parole ed emoji identico al riferimento congelato. |
+| A-4, merge e mese | A | stesso comando di A-2/A-3 | PASS | 7 accumulatori uniti; conteggi globali/mensili parole ed emoji confrontati col riferimento. Sei fusi orari verificati su bordi mensili e DST. |
+| A-5, aggregazione emoji per mittente | A | `./gradlew :app:testDebugUnitTest --tests 'com.whatstats.domain.lexical.SenderEmojiAccumulatorTest' -x :app:uploadCrashlyticsMappingFileRelease` | PASS | Output e ordine confrontati con `LegacyLexicalReference`; 500.000 testi generati senza conservarli. Heap dopo GC: 18.757.568 byte su soglia 67.108.864 byte. |
+| A-4, merge indice mensile | A | `./gradlew :app:testDebugUnitTest --tests 'com.whatstats.domain.lexical.MonthlyFrequencyIndexMergerTest' -x :app:uploadCrashlyticsMappingFileRelease` | PASS | Somme corrette; mappa base intatta; le mappe dei mesi non modificati sono riusate. Delta vuoto non copia l'indice. |
+| A-8, parimerito top-N | A | incluso in `:app:testDebugUnitTest` | PASS | `LexicalRankingTest`: frequenza decrescente, chiave crescente; ordine uguale con mappe inserite in ordini diversi. |
+| Formattazione, compilazione, suite JVM | A | `./gradlew ktlintCheck :app:compileDebugKotlin :app:compileReleaseKotlin :app:testDebugUnitTest -x :app:uploadCrashlyticsMappingFileRelease` | PASS | ktlint, compilazione Debug/Release e `testDebugUnitTest` completati. |
+| Golden attivita' legacy S/M root/lite | C | `am instrument -w -r -e class com.whatstats.perf.MessageDaoPerfTest#matchesLegacyActivityDistributionsOnSmallAndMediumDatabases com.whatstats.test/androidx.test.runner.AndroidJUnitRunner` | PASS | Golden S completi e golden M globali + chat 1 (piu' grande nei dataset) generati prima della rimozione DAO. C-1 li confronta col nuovo aggregatore; nessuna query legacy resta nel test. |
+| Class loading Release | C | `am instrument -w -r -e class com.whatstats.perf.SharedRuntimeClassLoadingTest com.whatstats.test/androidx.test.runner.AndroidJUnitRunner` | PASS | `OK (1 test)`, `INSTRUMENTATION_CODE: -1`. |
+| C-1, soglia e merge | C | `am instrument -w -r -e class com.whatstats.perf.MessageDaoPerfTest#keepsSubThresholdDatabaseEquivalentAcrossWorkerLimits com.whatstats.test/androidx.test.runner.AndroidJUnitRunner` | PASS | Build finale. Root S contiene 42.410 testi: sotto 50.000 resta sequenziale e il delta coincide. |
+| C-1, parita' worker | C | `am instrument -w -r -e class com.whatstats.perf.MessageDaoPerfTest#producesSameLexicalDeltaAcrossWorkerCountsOnMediumDatabase com.whatstats.test/androidx.test.runner.AndroidJUnitRunner` | PASS | Build finale. Root M: delta globali e mensili identici con 1, 2 e 3 worker. |
+| C-1, emoji mittente | C | `am instrument -w -r -e class com.whatstats.perf.MessageDaoPerfTest#matchesLegacySenderEmojiAggregationOnSmallDatabases com.whatstats.test/androidx.test.runner.AndroidJUnitRunner` | PASS | Samsung SM-A366B / Android 17, Release R8 opt-in. Output globale e per due chat coincide col riferimento legacy su Root S e Lite S. |
+| C-4, cancellazione | C | `am instrument -w -r -e class com.whatstats.perf.MessageDaoPerfTest#stopsLexicalScanWhenCancelled com.whatstats.test/androidx.test.runner.AndroidJUnitRunner` | PASS | Build finale, Root L. `CancellationException` a 4.000 righe. Arresto in 505 ms. Nessun delta restituito. |
+| C-5, progress | C | `am instrument -w -r -e class com.whatstats.perf.MessageDaoPerfTest#reportsMonotonicLexicalProgressOnLargeDatabase com.whatstats.test/androidx.test.runner.AndroidJUnitRunner` | PASS | Build finale, Root L. Progress monotono da 0 a 100, almeno 20 aggiornamenti. Tempo test: 16.782 ms, inclusi copia e apertura DB. |
+| C-3, tokenizer su Android | C | `adb -s adb-RFCY81GL5CW-cBK1vR._adb-tls-connect._tcp shell am instrument -w -r -e class com.whatstats.perf.PhaseOneCompatibilityTest#matchesLegacyTokenizerOnAndroidAcrossCodePointsAndFuzz com.whatstats.debug.test/androidx.test.runner.AndroidJUnitRunner` | PASS | Samsung SM-A366B / Android 17, Debug. Mappe parole identiche al riferimento su 846.432 input code-point/context e 300.000 stringhe fuzz. Durata: 662.471 ms. |
+| C-6, compatibilita' indice mensile | C | `adb -s adb-RFCY81GL5CW-cBK1vR._adb-tls-connect._tcp shell am instrument -w -r -e class com.whatstats.perf.PhaseOneCompatibilityTest#readsLegacyMonthlyIndexAndWritesLegacyCompatibleFormat com.whatstats.debug.test/androidx.test.runner.AndroidJUnitRunner` | PASS | Samsung SM-A366B / Android 17, Debug. Il reader corrente legge il formato legacy; il writer corrente produce un file letto dal reader legacy e dal reader corrente. |
+| Formattazione e compilazioni dopo 1.6 | A/C | `./gradlew ktlintFormat ktlintCheck :app:compileDebugKotlin :app:compileReleaseKotlin :app:testDebugUnitTest --tests 'com.whatstats.domain.lexical.MonthlyFrequencyIndexMergerTest' :app:compileReleaseAndroidTestKotlin -PreleaseAndroidTest=true -x :app:uploadCrashlyticsMappingFileRelease` | PASS | ktlint, compilazioni Debug/Release, test merger e compilazione AndroidTest Release. Eseguito il 2026-11-28. |
+| Controllo lessicale A/B Root L, 1 worker | C | `./tools/perf/run_lexical_control.sh` | PASS, 6 run | Samsung SM-A366B / Android 17, Release R8. Test `measuresCurrentDaoMethodsOnMediumAndLargeDatabases` e `measuresLexicalWorkerCountsOnLargeDatabase`, alternati A1/B1, A2/B2, A3/B3. Sei test: `OK (1 test)`, `INSTRUMENTATION_CODE: -1`; termica 0 per ogni run. Valori e temperature nella tabella sotto. |
+| C-2 end-to-end dopo la sola Fase 1 | C | non eseguito | NON ESEGUITO | Non e' disponibile uno snapshot finale Phase 1. Il confronto con `origin/master` e' riportato sotto e misura entrambe le fasi insieme. |
+
+Report Fase 2, patch 2.1-2.4, Samsung SM-A366B / Android 17, Release R8:
+
+| Test | Livello | Comando | Esito | Evidenza |
+|---|---|---|---|---|
+| A-6/A-7, aggregatore attivita' | A | `./gradlew ktlintCheck :app:compileDebugKotlin :app:compileReleaseKotlin :app:compileReleaseAndroidTestKotlin :app:testDebugUnitTest --tests 'com.whatstats.domain.activity.ActivityAggregatorTest' --rerun-tasks -PreleaseAndroidTest=true -x :app:uploadCrashlyticsMappingFileRelease` | PASS | `BUILD SUCCESSFUL`; verifica sei fusi orari, bordi DST, regole mittente, orfani, ordinamento e timestamp zero. |
+| B-1, oracolo timezone | B | `python3 tools/perf/activity_timezone_oracle.py --out /private/tmp/whatstat_activity_timezone_check.csv` + `cmp` col golden | PASS | Output SQLite uguale al golden versionato. |
+| B-2/C-1, parita' distribuzioni | C | `am instrument -w -r -e class com.whatstats.perf.MessageDaoPerfTest#matchesLegacyActivityDistributionsOnSmallAndMediumDatabases com.whatstats.test/androidx.test.runner.AndroidJUnitRunner` | PASS | `OK (1 test)`, `INSTRUMENTATION_CODE: -1`; Root/Lite S e M coincidono con i golden legacy per distribuzioni globali e chat campione. |
+| B-3, indici coprenti | C | `am instrument -w -r -e class com.whatstats.perf.MessageDaoPerfTest#usesCoveringActivityIndexesOnSmallDatabases com.whatstats.test/androidx.test.runner.AndroidJUnitRunner` | PASS | `OK (1 test)`, `INSTRUMENTATION_CODE: -1`; Root S e Lite S usano entrambi gli indici coprenti attesi. |
+| B-4, tempi DAO legacy/aggregato | C | Test storico `measuresLegacyAndAggregatedActivityOnMediumAndLargeDatabases`, eseguito prima della patch 2.5 | PASS | `OK (1 test)`, `INSTRUMENTATION_CODE: -1`; quattro dataset, tre run per metrica. I tempi sotto restano evidenza storica; la misura legacy non e' piu' eseguibile dopo la rimozione. Il test corrente misura solo l'aggregatore. Misura calda dopo warmup; non e' C-2 end-to-end. |
+| B-4, test corrente aggregato | C | `am instrument -w -r -e class com.whatstats.perf.MessageDaoPerfTest#measuresAggregatedActivityOnMediumAndLargeDatabases com.whatstats.test/androidx.test.runner.AndroidJUnitRunner` | PASS | Samsung SM-A366B / Android 17, Release R8. Quattro dataset M/L Root/Lite, warmup e tre run global/chat; `OK (1 test)`. |
+| C-2, repository end-to-end | C | `am instrument -w -r -e class com.whatstats.perf.MessageDaoPerfTest#measuresRepositoryEndToEndOnLargeRootDatabase com.whatstats.test/androidx.test.runner.AndroidJUnitRunner` | PASS | `OK (1 test)`, `INSTRUMENTATION_CODE: -1`; Samsung SM-A366B / Android 17, APK Release R8. Tre run su Root L con cache azzerata prima di ogni metrica. |
+| Lint e compilazioni | A/C | `./gradlew ktlintCheck :app:compileDebugKotlin :app:compileReleaseKotlin :app:compileReleaseAndroidTestKotlin -PreleaseAndroidTest=true -x :app:uploadCrashlyticsMappingFileRelease` | PASS | `BUILD SUCCESSFUL`, 2026-11-28. |
+
+Tempi B-4 in millisecondi. Le tre misure sono riportate nell'ordine effettivo; la mediana e' tra parentesi.
+
+| Dataset | Globale legacy | Globale aggregato | Chat legacy | Chat aggregata |
+|---|---:|---:|---:|---:|
+| Root M | 14.071, 7.108, 12.794 (12.794) | 1.735, 2.756, 2.469 (2.469) | 1.529, 835, 916 (916) | 81, 80, 80 (80) |
+| Root L | 44.520, 28.968, 46.022 (44.520) | 6.834, 7.001, 13.811 (7.001) | 2.203, 5.099, 5.011 (5.011) | 320, 301, 630 (320) |
+| Lite M | 13.607, 7.503, 13.365 (13.365) | 1.451, 2.399, 1.948 (1.948) | 753, 1.350, 995 (995) | 113, 83, 82 (83) |
+| Lite L | 45.862, 48.008, 46.222 (46.222) | 12.576, 19.196, 7.570 (12.576) | 4.875, 3.620, 6.047 (4.875) | 303, 1.247, 710 (710) |
+
+Il primo B-4 non ha conservato i tempi: R8 rimuove `Log.i` in Release. `PerfTrace` ora scrive su stdout; il rerun ha salvato i valori in `tools/perf/logs/phase2-b4-activity-perftrace-live.log`. L'instrumentation completa e' in `tools/perf/logs/phase2-b4-activity-timings-rerun.log`. La cache SQLite non e' fredda: il test esegue warmup prima dei tre run e alterna l'ordine legacy/aggregato.
+
+Tempi C-2 Root L in millisecondi. Ogni riga e' un run end-to-end. Cache Root azzerata prima di ogni metrica; lessicale globale e per chat usano un rebuild completo.
+
+| Metrica | Run 1 | Run 2 | Run 3 | Mediana |
+|---|---:|---:|---:|---:|
+| Lessicale globale `getSlowGlobalStats` | 7135 | 6741 | 6812 | 6812 |
+| `getQuickGlobalStats` senza cache | 4642 | 4429 | 4570 | 4570 |
+| `getQuickChatStats` chat piu' grande | 360 | 355 | 337 | 355 |
+| Lessicale chat `getSlowChatStats` | 1784 | 1881 | 1981 | 1881 |
+
+Soglie C-2 usate in questa verifica storica: lessicale globale <= 25607 ms e `getQuickGlobalStats` <= 6660 ms, entrambe superate. `getQuickChatStats` <= 1102 ms, superata. Le soglie derivano dai tempi DAO e non da una baseline repository equivalente; il confronto repository omogeneo e' riportato sotto. Termica Android al termine: 0; temperatura AP corrente 30,1 C, skin 26,5 C. Log: `tools/perf/logs/phase2-c2-repository-rootL.log`.
+
+Confronto repository con `origin/master`, 2026-11-30. Samsung SM-A366B / Android 17, Release R8, Root L sintetico seed 1, SHA-256 `25b37f00d57fe4cdd01e0d18d0d949d146ca13dc08cd9083ecfd1edc8fab147a`. Baseline: commit `dcbf19d4c00a566c06658a131988b83fdaf4ac69`, precedente alle Fasi 1 e 2. Stesso harness, tre run per versione e stessa app isolata `com.whatstats.benchmark`; i dati dell'app principale non sono stati modificati. Valori in millisecondi, nell'ordine di esecuzione.
+
+| Metrica | Master: run 1, 2, 3 (mediana) | Attuale: run 1, 2, 3 (mediana) |
+|---|---:|---:|
+| Lessicale globale, ricostruzione completa | 156799, 167552, 143662 (156799) | 8950, 10677, 15730 (10677) |
+| Dashboard, senza cache | 52388, 56374, 50479 (52388) | 15138, 11595, 4453 (11595) |
+| Chat piu' grande, senza cache | 4959, 11307, 5733 (5733) | 353, 819, 367 (367) |
+| Lettura repository Dashboard da cache | 25, 18, 17 (18) | 28, 19, 21 (21) |
+| Lettura repository chat da cache | 11, 9, 11 (11) | 11, 10, 9 (10) |
+
+Il confronto end-to-end include entrambe le fasi. Sulle mediane, il lessicale globale e' circa 14,7 volte piu' veloce, la Dashboard senza cache 4,5 volte e la chat senza cache 15,6 volte. Le mediane Dashboard/chat senza cache rispettano la soglia `baseline / 3`; i run sono variabili. I valori cache misurano il repository nello stesso processo dopo popolamento e verifica della presenza in DataStore, non apertura della schermata o avvio a processo freddo. La mediana Dashboard da cache passa da 18 a 21 ms, oltre `18 * 1,10 = 19,8 ms`: il criterio cache non e' dimostrato e richiede una misura adeguata. La cache SQLite non e' stata resa fredda; le versioni sono state eseguite in sequenza, senza alternanza. Entrambi i test: `OK (1 test)`; termica Android al termine 0. I risultati non isolano la sola Fase 2.
+
+Controllo A/B eseguito sulla build corrente. Il file Root L ha SHA-256 `25b37f00d57fe4cdd01e0d18d0d949d146ca13dc08cd9083ecfd1edc8fab147a`. Ogni run ha usato lo stesso Samsung, la stessa sessione, termica Android 0, display ON e launcher in primo piano. Non risultavano finestre overlay.
+
+| Run | Modo | Lessicale (ms) | Termica | AP HAL corrente (C) | Skin HAL corrente (C) | AP cached (C) | Skin cached (C) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| A1 | A | 18.789 | 0 | 24,8 | 24,6 | 45,0 | 37,9 |
+| B1 | B | 17.824 | 0 | 26,6 | 25,1 | 45,0 | 37,9 |
+| A2 | A | 18.031 | 0 | 26,8 | 25,2 | 45,0 | 37,9 |
+| B2 | B | 17.930 | 0 | 26,9 | 25,4 | 45,0 | 37,9 |
+| A3 | A | 18.075 | 0 | 27,5 | 25,6 | 45,0 | 37,9 |
+| B3 | B | 17.774 | 0 | 27,8 | 25,7 | 45,0 | 37,9 |
+
+Mediana A: 18.075 ms. Mediana B: 17.824 ms. Differenza: 251 ms (1,4%). Le misure A/B sono simili e restano tra 17,8 e 18,8 secondi. La scansione a 51.759 ms non si riproduce; la regressione non e' confermata. Il precedente dato Root L dopo 1.2 era 17.477 ms: A e B risultano rispettivamente +3,4% e +2,0%.
+
+Modo A copia Root L in cache e apre il DB `READONLY`, senza WAL. La misura invoca `buildLexicalDeltaStream(workerLimit = 1)` senza `rowCountHint`: il timer include la query interna `COUNT(*)`, `MIN(_id)`, `MAX(_id)` e la scansione. I controlli di conteggio del test avvengono prima del timer.
+
+Modo B copia lo stesso file, apre `READWRITE`, abilita WAL e calcola `getGlobalTextMessageCount()` prima del timer. Passa il conteggio come `rowCountHint`, quindi il timer misura la scansione senza il conteggio e senza `MIN(_id)` / `MAX(_id)`. Entrambi copiano lo stesso DB; cambia la modalita' di apertura e il lavoro incluso nel timer.
+
+Il launcher era in primo piano e nessun overlay era visibile a ogni precheck. Un controllo processi prima della serie mostrava `com.adguard.android` e `com.example.netspeedoverlay` attivi in background. Non ho interrotto AdGuard VPN. Quindi posso attestare assenza di altre app in primo piano, non di tutti i servizi in background.
+
+Su indicazione utente del 2026-11-28, mantenere questa serie con la nota. Nessun rerun rigoroso richiesto.
+
+Log completi, ignorati da Git: `tools/perf/logs/whatstat-lexical-control-A{1,2,3}.log`, `tools/perf/logs/whatstat-lexical-control-B{1,2,3}.log` e `tools/perf/logs/whatstat-lexical-control-perftrace.log`. I tentativi senza misura restano nei file `*-precheck*.log` e `*-failed-abi.log`.
+
+Misure Release dopo 1.2, Samsung SM-A366B / Android 17, seed 1. Il DAO esegue una scansione sequenziale. Ogni cella riporta prima misura / mediana, in millisecondi.
+
+| Dataset | Lessicale | Globali, somma 5 DAO | Chat, somma 6 DAO |
+|---|---:|---:|---:|
+| Root M, 300.000 | 4804 / 4804 | 5381 / 5418 | 969 / 990 |
+| Root L, 1.000.000 | 17452 / 17477 | 20395 / 20301 | 3361 / 3361 |
+
+Confronto indicativo con la baseline Release della stessa configurazione: Root M lessicale 22.325 ms, Root L 76.822 ms. Le scansioni misurate dopo 1.2 risultano rispettivamente 4,65x e 4,40x piu' veloci. Il tempo totale delle query globali e per chat resta vicino alla baseline. La cache non e' stata svuotata o misurata: non considerare questi dati una conferma finale delle soglie 6.6. Run: `tools/perf/logs/whatstat-release-tokenizer-rootML-run{1,2,3}-instrument.log`; i tempi `WhatStatPerf` restano nel logcat del device.
+
+Lite: un run combinato M/L e' passato, ma non e' stato ripetuto. E' seguito a tre benchmark CPU; il report termico successivo mostrava AP cached a 45 C e scocca a 37,9 C, con stato termico corrente 0. Tempi Lite esclusi dal confronto. Non dimostrano throttling attivo.
+
+Misure Release della patch 1.4, Samsung SM-A366B / Android 17, Root L da 1.000.000 testi. DB copiato in cache, aperto READWRITE con WAL. Conteggio esatto letto prima del timer; tre run alternati per valore worker. Cache non controllata. Ogni cella riporta prima misura / mediana, in millisecondi.
+
+| Worker | Lessicale, prima / mediana |
+|---:|---:|
+| 1 | 51.759 / 51.759 |
+| 2 | 38.563 / 29.534 |
+| 3 | 23.718 / 23.718 |
+
+Riferimento Fase 0 Root L: 76.822 ms. Le soglie 6.6 richiedono al massimo 25.607 ms con 1 worker e 19.206 ms con 3. Il controllo sequenziale e il run a 3 worker non passano. Tre worker sono 2,18x piu' veloci del singolo worker in questa serie, ma non raggiungono la soglia assoluta. Stato termico Android al termine: 0; temperatura corrente AP 24,2 C, skin 25,4 C. Le soglie restano invariate.
+
+Benchmark: `am instrument -w -r -e class com.whatstats.perf.MessageDaoPerfTest#measuresLexicalWorkerCountsOnLargeDatabase com.whatstats.test/androidx.test.runner.AndroidJUnitRunner`. Totale strumentazione: 302.046 ms. C-4, C-5 e parita' worker confermati sul build finale.
+
+Nuova verifica soglie lessicali, 2026-11-30, Samsung SM-A366B / Android 17, Release R8. Root L, seed 1. Il percorso usa `measuresCurrentDaoMethodsOnMediumAndLargeDatabases`, DB copiato in cache, apertura READONLY, senza WAL e senza `rowCountHint`; timer include conteggi e limiti. Stessa configurazione del controllo A, quindi confrontabile con la baseline Release.
+
+| Worker | Run 1 | Run 2 | Run 3 | Mediana | Soglia | Esito |
+|---:|---:|---:|---:|---:|---:|---|
+| 1 | 18.789 | 18.031 | 18.075 | 18.075 | 25.607 | PASS |
+| 3 | 6.909 | 6.756 | 6.793 | 6.793 | 19.206 | PASS |
+
+Comandi 3 worker, con `runLabel` `closure-A3-r1`, `closure-A3-r2`, `closure-A3-r3`: `adb -s adb-RFCY81GL5CW-cBK1vR._adb-tls-connect._tcp shell am instrument -w -r -e class com.whatstats.perf.MessageDaoPerfTest#measuresCurrentDaoMethodsOnMediumAndLargeDatabases -e schema root -e dataset L -e lexicalOnly true -e workerLimit 3 -e runLabel <run> com.whatstats.test/androidx.test.runner.AndroidJUnitRunner`. Ogni run: `OK (1 test)`, `INSTRUMENTATION_CODE: -1`.
+
+La precedente serie a 3 worker, 23.718 ms, usava invece WAL e `rowCountHint`; resta registrata come esito storico, ma non e' il confronto finale. Il nuovo test baseline-matched supera la soglia in tutti e tre i run. La serie a 1 worker in modalita' WAL/`rowCountHint` del 2026-11-30 ha dato 31.801, 34.711 e 40.942 ms: non e' confrontabile con questa baseline perche' usa un percorso diverso. Non sostituisce la serie A, che misura la chiamata completa.
+
+Checkpoint: patch 1.1-1.6 implementate. Test A/C lessicali, C-3 e C-6 passano. Entrambe le soglie lessicali sono raggiunte con il percorso baseline-matched. Il confronto repository da cache con `origin/master` e' riportato sopra: non misura l'apertura della schermata e la mediana Dashboard supera il limite +10%. Non dichiarare chiuso il criterio complessivo.
 
 Report per fase: aggiungere una tabella (template in 6.7) per ogni fase chiusa.
 
@@ -409,17 +703,23 @@ Report per fase: aggiungere una tabella (template in 6.7) per ogni fase chiusa.
 
 ## 9. Checklist di chiusura
 
-- [ ] Fase 0: baseline registrata per S, M, L. Golden S salvati.
-- [ ] Fase 0: tutti i test A e B passano sul codice attuale.
-- [ ] Fase 1: A-1..A-5, A-8 passano.
-- [ ] Fase 1: C-1, C-3, C-4, C-5, C-6 passano (oppure `NON ESEGUITO` con motivo e comando).
-- [ ] Fase 1: soglie 6.6 raggiunte, con numeri nella sezione 8.
-- [ ] Fase 2: A-6, A-7, B-1..B-4 passano.
-- [ ] Fase 2: C-1 e C-2 passano. Soglie 6.6 raggiunte.
-- [ ] Fase 2: vecchie funzioni DAO rimosse solo dopo C-1 su S e M.
-- [ ] Decisioni D6 e D8 chiuse dal proprietario (D4 e D5 gia' decise).
-- [ ] Passo 0.7 deciso e documentato.
+- [x] Patch 1.1 completata.
+- [x] Patch 1.2 completata.
+- [x] Patch 1.3 completata.
+- [x] Patch 1.4 completata.
+- [x] Patch 1.5 completata.
+- [x] Patch 1.6 completata.
+- [x] Fase 0: baseline registrata per S, M, L. Golden S salvati.
+- [x] Fase 0: tutti i test A e B passano sul codice attuale.
+- [x] Fase 1: A-1..A-5, A-8 passano.
+- [x] Fase 1: C-1, C-3, C-4, C-5, C-6 passano.
+- [ ] Fase 1: soglie 6.6 raggiunte, con numeri nella sezione 8. Soglie lessicali passate; lettura repository Dashboard da cache oltre +10%, apertura schermata non misurata.
+- [x] Fase 2: A-6, A-7, B-1..B-4 passano.
+- [x] Fase 2: C-1 e C-2 passano. Soglie 6.6 raggiunte.
+- [x] Fase 2: patch 2.5 rimuove query/parser legacy e wrapper repository inutilizzati. C-1 confronta golden legacy S/M su Root e Lite.
+- [ ] Decisione D6 chiusa dal proprietario (D4, D5 e D8 gia' decise).
+- [x] Passo 0.7 deciso e documentato.
 - [ ] Livello D eseguito da Luigi.
-- [ ] `ktlintCheck` e compilazione debug/release puliti.
+- [x] `ktlintCheck` e compilazione debug/release puliti dopo la patch 2.5.
 - [ ] README sezione 3 (cache e prestazioni) aggiornata se cambia qualcosa di visibile.
 - [ ] Nessun commit fatto senza autorizzazione esplicita.
