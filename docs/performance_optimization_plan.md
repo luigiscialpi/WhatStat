@@ -1,11 +1,11 @@
 # WhatStat - Piano di ottimizzazione prestazioni (DB grandi)
 
 Data: 2026-11-27
-Stato: IN ESECUZIONE. Fase 0 completata secondo i criteri espliciti; cache fredda controllata non misurata. C-2 confrontato con `origin/master` precedente a entrambe le fasi, non con uno snapshot tra Fase 1 e Fase 2. Patch 1.1-1.6 e 2.1-2.5 implementate. Fase 1: test A/C lessicali, C-3 e C-6 passano; soglie lessicali a 1 e 3 worker raggiunte con il percorso baseline. Il confronto di apertura Dashboard da cache e' nella sezione 8, con i limiti della strumentazione indicati. Fase 2 A-6/A-7, B-1..B-4 e C-2 passano; C-1 verifica i golden legacy S/M dopo la rimozione DAO. D4 e D5 decise. D8 decisa con test repository diretto. D6 rimandata.
+Stato: IN ESECUZIONE. Fase 0 completata secondo i criteri espliciti; cache fredda controllata non misurata. C-2 confrontato con `origin/master` precedente a entrambe le fasi, non con uno snapshot tra Fase 1 e Fase 2. Patch 1.1-1.6 e 2.1-2.5 implementate. Fase 1: test A/C lessicali, C-3 e C-6 passano; soglie lessicali a 1 e 3 worker raggiunte con il percorso baseline. Il confronto di apertura Dashboard da cache e' nella sezione 8, con i limiti della strumentazione indicati. Fase 2 A-6/A-7, B-1..B-4 e C-2 passano; C-1 verifica i golden legacy S/M dopo la rimozione DAO. D4 e D5 decise. D8 decisa con test repository diretto. D6 rimandata. Livello D parziale: misure Debug su Redmi con DB reale. Filtri Dashboard eseguiti in entrambe le build; filtri ChatDetail parziali (baseline: Tutto da cache, 30 giorni, 6 mesi e Anno; attuale: Anno). Altri filtri ChatDetail, Lite e verifiche UI restano da eseguire.
 Riferimento codice: branch `master`, commit `0e05756`.
 Task o Jira: da associare.
 
-Obiettivo: DB da circa 1M messaggi. Oggi Dashboard, ChatDetailScreen e "Analisi lessicale" durano minuti. Il dato viene dall'utente, non e' ancora misurato su device.
+Obiettivo: DB da circa 1M messaggi. Dashboard, ChatDetailScreen e "Analisi lessicale" sono state misurate su Redmi Note 9 Pro con DB WhatsApp reale. Le misure e i limiti Debug sono in sezione 8.
 
 Il documento e' scritto per un esecutore (AI o persona) che NON conosce il codice. La sezione 6 definisce i test che l'AI esegue dopo ogni fase.
 
@@ -593,6 +593,8 @@ Report Fase 1, patch 1.1-1.6:
 
 Report Fase 2, patch 2.1-2.4, Samsung SM-A366B / Android 17, Release R8:
 
+Decisione del proprietario (2026-11-30): mantenere entrambi gli indici coprenti. I risultati e i costi della scelta sono riportati in sezione 8.
+
 | Test | Livello | Comando | Esito | Evidenza |
 |---|---|---|---|---|
 | A-6/A-7, aggregatore attivita' | A | `./gradlew ktlintCheck :app:compileDebugKotlin :app:compileReleaseKotlin :app:compileReleaseAndroidTestKotlin :app:testDebugUnitTest --tests 'com.whatstats.domain.activity.ActivityAggregatorTest' --rerun-tasks -PreleaseAndroidTest=true -x :app:uploadCrashlyticsMappingFileRelease` | PASS | `BUILD SUCCESSFUL`; verifica sei fusi orari, bordi DST, regole mittente, orfani, ordinamento e timestamp zero. |
@@ -671,29 +673,84 @@ Il filtro seleziona dal `01/01/2024 00:00:00 UTC` al `31/12/2024 23:59:59.999 UT
 
 Con gli indici le mediane sono rispettivamente 6,41x, 4,41x, 9,44x e 46,64x piu' veloci. SQLite usa gli indici coprenti nei quattro piani; senza coprenti usa una scansione globale o l'indice `idx_message_chat_type_from` e un ordinamento temporaneo. La variante senza indici precede sempre quella con indici nella coppia; la cache del sistema operativo non e' controllata. Lo stato termico Android e' 0 prima, tra e dopo ogni coppia; al termine AP 38,8 C e skin 34,7 C. Un wake lock mantiene attiva la CPU durante il test. Esito: `OK (1 test)`. I log e il test sono nella cartella della sessione.
 
-Il beneficio osservato va confrontato con i costi della misura precedente: circa 3,4 secondi aggiuntivi alla prima apertura e 39,15 MiB sul file DB. La decisione sugli indici resta al proprietario; nessun indice rimosso.
+Decisione del proprietario (2026-11-30): mantenere entrambi gli indici coprenti. Su Root L, la mediana dell'aggregatore globale su tutto il periodo passa da 31.024 ms senza indici a 4.838 ms con indici. La creazione degli indici aggiunge 3.387 ms (circa 3,4 s) alla prima apertura e 41.050.112 byte (39,15 MiB, circa 39 MiB) al database. Gli indici restano nel codice.
 
-Controllo manuale Livello D: **NON ESEGUITO**. Luigi compilera' la tabella seguente. I due APK Release installati separatamente sono `com.whatstats.benchbaseline` (baseline `dcbf19d`, etichetta WhatStat Baseline) e `com.whatstats.benchcurrent` (attuale `4df5878e`, etichetta WhatStat Attuale). Entrambi hanno una copia privata dello stesso Root L sintetico e cache Dashboard prepopolata. La cache lessicale e' stata svuotata durante la preparazione e non e' stata popolata dai benchmark di apertura. Gli APK non modificano i dati di `com.whatstats` o `com.whatstats.debug`.
+Controllo manuale Livello D: **PARZIALE**. Il 2026-11-30 sono state installate sul Redmi Note 9 Pro con Android 12 due build Debug: baseline `dcbf19d4c00a566c06658a131988b83fdaf4ac69` e attuale `a31ba009` dal branch `perf-test`. I package sono `com.whatstats.benchbaseline` e `com.whatstats.benchcurrent`. I package `com.whatstats` e `com.whatstats.debug` sono rimasti installati e invariati.
 
-Per confrontare i valori, mantenere stesso DB, periodo e fuso orario. Per la prova Lite usare lo stesso ZIP in entrambe le app. Il comando dell'app "Elimina Dati" rimuove anche i dati Root: non usarlo per svuotare solo la cache lessicale. Se compare un nuovo backup WhatsApp, non sostituire il DB sintetico durante questo confronto.
+WhatsApp e' stato force-stoppato; Wi-Fi e dati mobili erano disattivati durante entrambe le estrazioni. Il permesso root e' stato concesso a entrambe le app. Il DB e' rimasto nelle directory private del Redmi; non e' stato trasferito fuori dal telefono. Le build usano il progetto Firebase fittizio `whatstat-leveld-offline`, non dichiarano il permesso `INTERNET` e disattivano raccolta Analytics, Crashlytics e auto-init FCM.
 
-| Controllo | Baseline | Attuale | Confronto / esito |
+Entrambe le app hanno estratto lo stesso DB. La Dashboard mostra 1.144.790 messaggi, 265 chat, 606 contatti e 40.627 media. Il file `msgstore.db`, dopo la creazione degli indici, misura 784.920.576 byte nella baseline e 833.978.368 byte nell'attuale. Dopo i test restano 2,7 GB liberi su `/data` (98% usato).
+
+Tutti i tempi sono singoli run Debug e sono confrontabili solo tra queste due build. Il timer misura l'intervallo dal caricamento del ViewModel ai dati pronti; non include avvio del processo o primo disegno. La baseline e' stata eseguita prima; la cache del sistema operativo non e' stata azzerata. Lo stato termico non e' stato registrato.
+
+| Controllo | Baseline Debug | Attuale Debug | Confronto / esito |
 |---|---|---|---|
-| Tempo apertura Dashboard da cache | DA COMPILARE | DA COMPILARE | DA COMPILARE |
-| Tempo ChatDetail, chat piu' grande | DA COMPILARE | DA COMPILARE | DA COMPILARE |
-| Tempo analisi lessicale, cache vuota | DA COMPILARE | DA COMPILARE | DA COMPILARE |
-| Filtri: 30 giorni, 6 mesi, anno, personalizzato | DA COMPILARE | DA COMPILARE | DA COMPILARE |
-| Lite: import stesso ZIP | DA COMPILARE | DA COMPILARE | DA COMPILARE |
-| Messaggi totali | DA COMPILARE | DA COMPILARE | Devono coincidere |
-| Top parole e conteggi | DA COMPILARE | DA COMPILARE | Devono coincidere |
-| Emoji e conteggi | DA COMPILARE | DA COMPILARE | Devono coincidere |
-| Distribuzione oraria | DA COMPILARE | DA COMPILARE | Deve coincidere |
-| Distribuzione giorni della settimana e del mese | DA COMPILARE | DA COMPILARE | Devono coincidere |
-| Distribuzione mesi | DA COMPILARE | DA COMPILARE | Deve coincidere |
-| Grafici, tooltip e dettaglio esteso | DA COMPILARE | DA COMPILARE | DA COMPILARE |
-| ChatDetail: parole, emoji, Per Persona, sticker | DA COMPILARE | DA COMPILARE | DA COMPILARE |
-| Lite: rinomina ed eliminazione chat | DA COMPILARE | DA COMPILARE | DA COMPILARE |
-| Analisi lessicale: progresso e cancellazione | DA COMPILARE | DA COMPILARE | DA COMPILARE |
+| Dashboard, primo calcolo con cache app vuota | 32.570 ms | 16.082 ms | Singolo run; ordine non alternato |
+| Dashboard, ricaricamento dopo il primo calcolo | 508 ms | 555 ms | Attuale +47 ms; dati pronti nel ViewModel |
+| ChatDetail, chat piu' grande | 158.993 ms | 24.808 ms | Chat da 429.211 messaggi; conteggi uguali |
+| Analisi lessicale globale, cache vuota | 321.841 ms | 28.365 ms | Conteggi delle liste uguali |
+| Messaggi / chat / contatti / media | 1.144.790 / 265 / 606 / 40.627 | 1.144.790 / 265 / 606 / 40.627 | Uguali |
+| Media messaggi al giorno | 254,5 | 254,5 | Valori UI uguali; raw 254,45897 e 254,45885 |
+| Ora piu' attiva / giorno / streak Dashboard | 22 / 0 / 4.212 | 22 / 0 / 4.212 | Uguali |
+| Top 20 parole: frequenze | 20 conteggi | 20 conteggi | Vettori uguali; testi omessi |
+| Top 20 emoji: conteggi | 20 conteggi | 20 conteggi | Vettori uguali; simboli omessi |
+| Top 20 sticker: conteggi | 20 conteggi | 20 conteggi | Vettori uguali; etichette omesse |
+| Distribuzioni Dashboard: ore, giorni, mesi e anni | Vettori uguali | Vettori uguali | Conteggi riportati sotto |
+| ChatDetail: messaggi / inviati / ricevuti | 429.211 / 43.263 / 385.948 | 429.211 / 43.263 / 385.948 | Uguali |
+| ChatDetail: parole inviate/ricevute, emoji inviate/ricevute, media, audio, video | 267.116 / 2.426.305 / 4.470 / 39.478 / 8.923 / 460 / 373 | 267.116 / 2.426.305 / 4.470 / 39.478 / 8.923 / 460 / 373 | Uguali |
+| ChatDetail: graduatorie e distribuzioni | Vettori uguali | Vettori uguali | Parole, emoji, sticker e grafici; etichette omesse |
+| Dimensione `msgstore.db` dopo gli indici | 784.920.576 byte (748,56 MiB) | 833.978.368 byte (795,34 MiB) | Attuale +49.057.792 byte |
+| Spazio libero dopo i test | 2,7 GB | 2,7 GB | `/data`, 98% usato |
+| Filtri Dashboard | ESEGUITO | ESEGUITO | Tempi e conteggi sotto; misure Debug |
+| Filtri ChatDetail, chat piu' grande | PARZIALE | PARZIALE | Anno misurato in entrambe; 30 giorni e 6 mesi solo baseline; dettagli sotto |
+| Lite: import dello stesso ZIP | NON ESEGUITO | NON ESEGUITO | Verifica manuale ancora necessaria |
+| Grafici, tooltip e dettaglio esteso | NON ESEGUITO | NON ESEGUITO | Verifica manuale ancora necessaria |
+| ChatDetail: modalita' Per Persona | NON ESEGUITO | NON ESEGUITO | Verifica manuale ancora necessaria |
+| Lite: rinomina ed eliminazione chat | NON ESEGUITO | NON ESEGUITO | Verifica manuale ancora necessaria |
+| Analisi lessicale: progresso e cancellazione | NON ESEGUITO | NON ESEGUITO | Verifica manuale ancora necessaria |
+
+### Filtri periodo
+
+I filtri Dashboard sono stati provati in entrambe le build. Il riepilogo disponibile riporta un valore per filtro e build; ripetizioni e stato termico non sono documentati. Questi tempi Debug non verificano le soglie Release.
+
+| Filtro Dashboard | Baseline Debug | Attuale Debug | Messaggi / media, uguali nelle due build |
+|---|---:|---:|---:|
+| 30 giorni | 3.622 ms | 834 ms | 7.473 / 509 |
+| 6 mesi | 3.513 ms | 859 ms | 44.856 / 2.318 |
+| Anno | 5.046 ms | 1.070 ms | 93.382 / 4.503 |
+| Personalizzato 01/01/2024-31/12/2024 | 6.039 ms | 1.449 ms | 118.816 / 4.691 |
+
+Per ChatDetail, i filtri sono stati provati sulla chat piu' grande, con 429.211 messaggi. La build Baseline ha copertura per Tutto, 30 giorni, 6 mesi e Anno; la build Attuale solo per Anno. I tempi annuali sono stime manuali riferite dall'utente.
+
+| Filtro ChatDetail | Baseline Debug | Attuale Debug | Conteggio / esito |
+|---|---:|---:|---|
+| Tutto, da cache | 745 ms | Non misurato con la stessa condizione di cache | 429.211 messaggi |
+| 30 giorni | 6.319 ms | NON ESEGUITO | 2.986 messaggi |
+| 6 mesi | 10.698 ms | NON ESEGUITO | 42.223 messaggi |
+| Anno | Circa 18 s | Circa 5 s | Completato in entrambe; conteggi coincidenti, conferma manuale dell'utente |
+
+Il controllo `Tutto` da cache e' separato dalla misura ChatDetail principale; il report non documenta condizioni di cache identiche, quindi i tempi non sono direttamente confrontabili. I tempi annuali sono approssimativi; metodo di cronometraggio, cache e stato termico non sono documentati. L'utente conferma che i conteggi annuali coincidono; i valori specifici non sono stati registrati.
+
+Un precedente run automatizzato sulla baseline non aveva prodotto risultati entro 240 s; al controllo il processo era ancora attivo e usava il 106% di CPU. Il successivo test manuale dell'utente ha completato in circa 18 s sulla baseline e 5 s sull'Attuale. La causa della differenza tra i run non e' stata isolata.
+
+Il caso piu' lento misurato e' il filtro annuale di ChatDetail sulla build baseline, non l'apertura Dashboard. `getSlowChatStats` avvia piu' statistiche sul periodo selezionato. `getWordsAndEmojis` legge `text_data` e tokenizza parole ed emoji in Kotlin; `getEmojiStatsBySender` legge di nuovo i testi per mittente. I risultati non isolano quale query domini. Riferimenti: `app/src/main/java/com/whatstats/data/repository/AnalyticsRepository.kt` e `app/src/main/java/com/whatstats/data/db/dao/MessageDao.kt`.
+
+Conteggi dei vettori globali. I valori sono in ordine di output; la build Attuale restituisce gli stessi vettori. Non sono stati registrati testi, simboli emoji o etichette personali.
+
+```text
+Dashboard ore: 21997,5257,2083,380,356,428,862,4018,16675,33153,48855,51857,59130,72658,88607,64047,63971,68719,68933,81056,94524,103135,120805,73284
+Dashboard giorni settimana: 194564,155076,148176,147118,148883,157800,193173
+Dashboard giorni mese: 41187,35470,35680,38255,38080,39694,41827,40328,36780,39945,37546,38143,39679,37839,36416,36187,37443,35790,34489,37371,36562,37183,36944,36308,35245,37741,35879,36955,34699,34634,24491
+Dashboard mesi: 88625,103562,92450,81212,84025,96638,97667,127242,101944,89308,90264,91853
+Dashboard anni: 22840,108561,69241,64976,81889,93969,104300,95754,84068,118107,119127,97476,84482
+Lessicale frequenze parole: 30055,19759,16925,15736,14714,14398,14184,13784,12168,11162,11000,10658,10200,9695,9103,8594,8438,8437,8423,8326
+Lessicale conteggi emoji: 35399,23113,13904,13602,13073,12033,7308,5159,4923,4125,4015,3614,3534,3387,3363,3227,3169,3148,3133,2868
+Lessicale conteggi sticker: 1094,232,114,103,82,74,72,65,61,48,47,43,39,37,36,35,33,32,27,27
+```
+
+Il tempo di apertura iniziale degli indici e' stato misurato una volta sulla build Attuale, usando una copia privata del DB sul Redmi. Il test ha rimosso gli 8 indici standard e i 2 coprenti, compattato la copia con `VACUUM` e misurato il primo `WhatsAppDatabase.open()`. Il tempo e' 12.889 ms (12,9 s); il file passa da 681.451.520 a 809.062.400 byte, con una crescita di 127.610.880 byte (121,70 MiB). La copia temporanea e' stata rimossa dal telefono dopo il test.
+
+Per la prova Lite usare lo stesso ZIP in entrambe le app. Il comando dell'app "Elimina Dati" rimuove anche i dati Root: non usarlo per svuotare solo la cache lessicale. Se compare un nuovo backup WhatsApp, non sostituire il DB importato durante questo confronto.
 
 Controllo A/B eseguito sulla build corrente. Il file Root L ha SHA-256 `25b37f00d57fe4cdd01e0d18d0d949d146ca13dc08cd9083ecfd1edc8fab147a`. Ogni run ha usato lo stesso Samsung, la stessa sessione, termica Android 0, display ON e launcher in primo piano. Non risultavano finestre overlay.
 
@@ -772,11 +829,12 @@ Report per fase: aggiungere una tabella (template in 6.7) per ogni fase chiusa.
 - [x] Fase 1: C-1, C-3, C-4, C-5, C-6 passano.
 - [x] Fase 1: soglie 6.6 raggiunte, con numeri nella sezione 8. Apertura Dashboard da cache entro +10% fino al primo disegno, con i limiti riportati.
 - [x] Fase 2: A-6, A-7, B-1..B-4 passano.
+- [x] Fase 2: indici coprenti mantenuti per decisione del proprietario; benefici e costi registrati in sezione 8.
 - [x] Fase 2: C-1 e C-2 passano. Soglie C-2 raggiunte rispetto a `origin/master`.
 - [x] Fase 2: patch 2.5 rimuove query/parser legacy e wrapper repository inutilizzati. C-1 confronta golden legacy S/M su Root e Lite.
 - [ ] Decisione D6 chiusa dal proprietario (D4, D5 e D8 gia' decise).
 - [x] Passo 0.7 deciso e documentato.
-- [ ] Livello D eseguito da Luigi.
+- [ ] Livello D completato: filtri ChatDetail parziali; Lite e verifiche UI manuali restano da eseguire. Filtri Dashboard e misure Debug su DB reale registrati in sezione 8.
 - [x] `ktlintCheck` e compilazione debug/release puliti dopo la patch 2.5.
 - [ ] README sezione 3 (cache e prestazioni) aggiornata se cambia qualcosa di visibile.
 - [ ] Nessun commit fatto senza autorizzazione esplicita.
