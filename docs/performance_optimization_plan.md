@@ -1,7 +1,7 @@
 # WhatStat - Piano di ottimizzazione prestazioni (DB grandi)
 
 Data: 2026-11-27
-Stato: IN ESECUZIONE. Fase 0 completata secondo i criteri espliciti; cache fredda controllata non misurata. C-2 confrontato con `origin/master` precedente a entrambe le fasi, non con uno snapshot tra Fase 1 e Fase 2. Patch 1.1-1.6 e 2.1-2.5 implementate. Fase 1: test A/C lessicali, C-3 e C-6 passano; soglie lessicali a 1 e 3 worker raggiunte con il percorso baseline. Il confronto delle letture repository da cache e' disponibile, ma non misura l'apertura della schermata. Fase 2 A-6/A-7, B-1..B-4 e C-2 passano; C-1 verifica i golden legacy S/M dopo la rimozione DAO. D4 e D5 decise. D8 decisa con test repository diretto. D6 rimandata.
+Stato: IN ESECUZIONE. Fase 0 completata secondo i criteri espliciti; cache fredda controllata non misurata. C-2 confrontato con `origin/master` precedente a entrambe le fasi, non con uno snapshot tra Fase 1 e Fase 2. Patch 1.1-1.6 e 2.1-2.5 implementate. Fase 1: test A/C lessicali, C-3 e C-6 passano; soglie lessicali a 1 e 3 worker raggiunte con il percorso baseline. Il confronto di apertura Dashboard da cache e' nella sezione 8, con i limiti della strumentazione indicati. Fase 2 A-6/A-7, B-1..B-4 e C-2 passano; C-1 verifica i golden legacy S/M dopo la rimozione DAO. D4 e D5 decise. D8 decisa con test repository diretto. D6 rimandata.
 Riferimento codice: branch `master`, commit `0e05756`.
 Task o Jira: da associare.
 
@@ -638,6 +638,48 @@ Confronto repository con `origin/master`, 2026-11-30. Samsung SM-A366B / Android
 
 Il confronto end-to-end include entrambe le fasi. Sulle mediane, il lessicale globale e' circa 14,7 volte piu' veloce, la Dashboard senza cache 4,5 volte e la chat senza cache 15,6 volte. Le mediane Dashboard/chat senza cache rispettano la soglia `baseline / 3`; i run sono variabili. I valori cache misurano il repository nello stesso processo dopo popolamento e verifica della presenza in DataStore, non apertura della schermata o avvio a processo freddo. La mediana Dashboard da cache passa da 18 a 21 ms, oltre `18 * 1,10 = 19,8 ms`: il criterio cache non e' dimostrato e richiede una misura adeguata. La cache SQLite non e' stata resa fredda; le versioni sono state eseguite in sequenza, senza alternanza. Entrambi i test: `OK (1 test)`; termica Android al termine 0. I risultati non isolano la sola Fase 2.
 
+Confronto apertura Dashboard da cache, 2026-11-30. Samsung SM-A366B / Android 17, Release R8, Root L sintetico sopra. Baseline `dcbf19d4c00a566c06658a131988b83fdaf4ac69`; attuale `4df5878e`. Dieci coppie alternate baseline/attuale. Ogni avvio segue `force-stop` e verifica che il processo non sia presente. Cache dati prepopolata per entrambe le app; ogni run conferma un cache hit e 974.683 messaggi. Timer: dall'istante prima di `am start` sul device fino al primo `drawWithContent` della Dashboard con statistiche caricate. Dopo il disegno, il controllo verifica che l'app sia in primo piano.
+
+| Versione | Run 1-10, ms | Mediana | Massimo |
+|---|---|---:|---:|
+| Baseline | 979, 911, 937, 989, 1590, 976, 970, 932, 972, 1008 | 974 | 1590 |
+| Attuale | 967, 1006, 945, 901, 1344, 966, 1026, 951, 997, 899 | 966,5 | 1344 |
+
+La mediana attuale e' inferiore di 7,5 ms. Rientra nel limite 6.6 `974 * 1,10 = 1071,4 ms` per questa misura; nessuna modifica al codice di produzione. Stato termico Android 0 in tutti i run; AP corrente 35,0-41,1 C, skin corrente 31,6-34,3 C. Una serie precedente e' stata interrotta perche' il controllo del focus non era valido; i suoi valori sono esclusi.
+
+Limiti: il marker segnala il primo disegno Compose, non la presentazione fisica dei pixel sul display. Il timer usa l'orologio del device e include avvio, ripristino DB e disegno. La cache del sistema operativo non e' stata azzerata. Le build di misura contengono marker temporanei e disabilitano entrambe il controllo della firma del DB WhatsApp reale, per non accedere ai dati personali. I due APK per il controllo manuale non contengono queste modifiche. Log e sorgenti dell'harness sono conservati nella cartella della sessione.
+
+Misura costo indici, 2026-11-30. Samsung e Root L sopra, versione attuale Release R8. Tre coppie alternate senza/con i due indici coprenti; ogni apertura usa una nuova copia del DB sintetico. La copia contiene gia' gli altri otto indici standard e non contiene i due indici coprenti. Le build temporanee differiscono solo per la creazione dei due indici. Il timer include `WhatsAppDatabase.open()`, WAL, controlli degli indici e telemetria; esclude copia iniziale e checkpoint finale. Il test verifica gli otto indici standard e l'assenza o presenza dei due coprenti.
+
+| Indici coprenti | Apertura, run 1-3 (ms) | Mediana (ms) | Dimensione dopo checkpoint |
+|---|---|---:|---:|
+| Senza | 65,587; 50,951; 49,621 | 50,951 | 207.638.528 byte |
+| Con | 3438,238; 3214,830; 3509,201 | 3438,238 | 248.688.640 byte |
+
+Le mediane differiscono di 3387,287 ms; il file DB cresce di 41.050.112 byte, circa 39,15 MiB (+19,77%). Il picco temporaneo di WAL non e' misurato. Il DB e' una copia nuova, ma la cache del sistema operativo non e' controllata. Sei test `OK (1 test)`; stato termico Android 0 dopo ogni run. I valori riguardano la creazione degli indici, non la riapertura di un DB gia' indicizzato.
+
+Controllo manuale Livello D: **NON ESEGUITO**. Luigi compilera' la tabella seguente. I due APK Release installati separatamente sono `com.whatstats.benchbaseline` (baseline `dcbf19d`, etichetta WhatStat Baseline) e `com.whatstats.benchcurrent` (attuale `4df5878e`, etichetta WhatStat Attuale). Entrambi hanno una copia privata dello stesso Root L sintetico e cache Dashboard prepopolata. La cache lessicale e' stata svuotata durante la preparazione e non e' stata popolata dai benchmark di apertura. Gli APK non modificano i dati di `com.whatstats` o `com.whatstats.debug`.
+
+Per confrontare i valori, mantenere stesso DB, periodo e fuso orario. Per la prova Lite usare lo stesso ZIP in entrambe le app. Il comando dell'app "Elimina Dati" rimuove anche i dati Root: non usarlo per svuotare solo la cache lessicale. Se compare un nuovo backup WhatsApp, non sostituire il DB sintetico durante questo confronto.
+
+| Controllo | Baseline | Attuale | Confronto / esito |
+|---|---|---|---|
+| Tempo apertura Dashboard da cache | DA COMPILARE | DA COMPILARE | DA COMPILARE |
+| Tempo ChatDetail, chat piu' grande | DA COMPILARE | DA COMPILARE | DA COMPILARE |
+| Tempo analisi lessicale, cache vuota | DA COMPILARE | DA COMPILARE | DA COMPILARE |
+| Filtri: 30 giorni, 6 mesi, anno, personalizzato | DA COMPILARE | DA COMPILARE | DA COMPILARE |
+| Lite: import stesso ZIP | DA COMPILARE | DA COMPILARE | DA COMPILARE |
+| Messaggi totali | DA COMPILARE | DA COMPILARE | Devono coincidere |
+| Top parole e conteggi | DA COMPILARE | DA COMPILARE | Devono coincidere |
+| Emoji e conteggi | DA COMPILARE | DA COMPILARE | Devono coincidere |
+| Distribuzione oraria | DA COMPILARE | DA COMPILARE | Deve coincidere |
+| Distribuzione giorni della settimana e del mese | DA COMPILARE | DA COMPILARE | Devono coincidere |
+| Distribuzione mesi | DA COMPILARE | DA COMPILARE | Deve coincidere |
+| Grafici, tooltip e dettaglio esteso | DA COMPILARE | DA COMPILARE | DA COMPILARE |
+| ChatDetail: parole, emoji, Per Persona, sticker | DA COMPILARE | DA COMPILARE | DA COMPILARE |
+| Lite: rinomina ed eliminazione chat | DA COMPILARE | DA COMPILARE | DA COMPILARE |
+| Analisi lessicale: progresso e cancellazione | DA COMPILARE | DA COMPILARE | DA COMPILARE |
+
 Controllo A/B eseguito sulla build corrente. Il file Root L ha SHA-256 `25b37f00d57fe4cdd01e0d18d0d949d146ca13dc08cd9083ecfd1edc8fab147a`. Ogni run ha usato lo stesso Samsung, la stessa sessione, termica Android 0, display ON e launcher in primo piano. Non risultavano finestre overlay.
 
 | Run | Modo | Lessicale (ms) | Termica | AP HAL corrente (C) | Skin HAL corrente (C) | AP cached (C) | Skin cached (C) |
@@ -695,7 +737,7 @@ Comandi 3 worker, con `runLabel` `closure-A3-r1`, `closure-A3-r2`, `closure-A3-r
 
 La precedente serie a 3 worker, 23.718 ms, usava invece WAL e `rowCountHint`; resta registrata come esito storico, ma non e' il confronto finale. Il nuovo test baseline-matched supera la soglia in tutti e tre i run. La serie a 1 worker in modalita' WAL/`rowCountHint` del 2026-11-30 ha dato 31.801, 34.711 e 40.942 ms: non e' confrontabile con questa baseline perche' usa un percorso diverso. Non sostituisce la serie A, che misura la chiamata completa.
 
-Checkpoint: patch 1.1-1.6 implementate. Test A/C lessicali, C-3 e C-6 passano. Entrambe le soglie lessicali sono raggiunte con il percorso baseline-matched. Il confronto repository da cache con `origin/master` e' riportato sopra: non misura l'apertura della schermata e la mediana Dashboard supera il limite +10%. Non dichiarare chiuso il criterio complessivo.
+Checkpoint: patch 1.1-1.6 implementate. Test A/C lessicali, C-3 e C-6 passano. Entrambe le soglie lessicali sono raggiunte con il percorso baseline-matched. Il confronto Dashboard da cache e' riportato sopra, con i limiti della misura. Livello D non eseguito.
 
 Report per fase: aggiungere una tabella (template in 6.7) per ogni fase chiusa.
 
@@ -713,9 +755,9 @@ Report per fase: aggiungere una tabella (template in 6.7) per ogni fase chiusa.
 - [x] Fase 0: tutti i test A e B passano sul codice attuale.
 - [x] Fase 1: A-1..A-5, A-8 passano.
 - [x] Fase 1: C-1, C-3, C-4, C-5, C-6 passano.
-- [ ] Fase 1: soglie 6.6 raggiunte, con numeri nella sezione 8. Soglie lessicali passate; lettura repository Dashboard da cache oltre +10%, apertura schermata non misurata.
+- [ ] Fase 1: soglie 6.6 raggiunte, con numeri nella sezione 8. Soglie lessicali passate; apertura Dashboard da cache entro +10% fino al primo disegno, con i limiti riportati.
 - [x] Fase 2: A-6, A-7, B-1..B-4 passano.
-- [x] Fase 2: C-1 e C-2 passano. Soglie 6.6 raggiunte.
+- [x] Fase 2: C-1 e C-2 passano. Soglie C-2 raggiunte rispetto a `origin/master`.
 - [x] Fase 2: patch 2.5 rimuove query/parser legacy e wrapper repository inutilizzati. C-1 confronta golden legacy S/M su Root e Lite.
 - [ ] Decisione D6 chiusa dal proprietario (D4, D5 e D8 gia' decise).
 - [x] Passo 0.7 deciso e documentato.
