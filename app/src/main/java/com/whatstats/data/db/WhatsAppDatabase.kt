@@ -78,8 +78,8 @@ class WhatsAppDatabase
             val db = msgDb ?: return
             try {
                 // Indice composito principale: chat_row_id + message_type + timestamp
-                // Copre: getMessageCountForChat, getHourlyDistribution, getDayOfWeekDistribution,
-                //        getMonthlyTrend, getTopWords, getConversationStarters, ecc.
+                // Copre: getMessageCountForChat, getActivityAggregates per chat,
+                //        getTopWords, getConversationStarters, ecc.
                 db.execSQL("CREATE INDEX IF NOT EXISTS idx_message_chat_type_ts ON message (chat_row_id, message_type, timestamp)")
 
                 // Indice per from_me nelle query per mittente (pie chart, starters)
@@ -104,6 +104,20 @@ class WhatsAppDatabase
 
                 // Indice per query globali (senza chat_row_id): filtri su message_type + timestamp
                 db.execSQL("CREATE INDEX IF NOT EXISTS idx_message_type_ts ON message (message_type, timestamp)")
+
+                // Indici coprenti per l'aggregatore activity della Fase 2.
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS idx_message_cover_global
+                    ON message (timestamp, message_type, chat_row_id, from_me, sender_jid_row_id)
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE INDEX IF NOT EXISTS idx_message_cover_chat
+                    ON message (chat_row_id, timestamp, message_type, from_me, sender_jid_row_id)
+                    """.trimIndent(),
+                )
 
                 android.util.Log.d("WhatStat", "Database indexes created successfully")
             } catch (e: Exception) {
