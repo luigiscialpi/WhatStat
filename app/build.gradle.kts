@@ -112,12 +112,6 @@ android {
             applicationIdSuffix = ".debug"
             manifestPlaceholders["CRASHLYTICS_COLLECTION_ENABLED"] = "false"
         }
-        create("benchcurrent") {
-            initWith(getByName("debug"))
-            applicationIdSuffix = ".benchcurrent"
-            signingConfig = signingConfigs.getByName("debug")
-            manifestPlaceholders["CRASHLYTICS_COLLECTION_ENABLED"] = "false"
-        }
     }
 
     compileOptions {
