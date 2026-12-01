@@ -210,4 +210,21 @@ class LexicalAccumulatorTest {
             }
         }
     }
+
+    @Test
+    fun emptyAndBlankOnlyInputsProduceEmptyMaps() {
+        val empty = LexicalAccumulator(TimeZone.getTimeZone("UTC"))
+        assertTrue(empty.globalWordCounts().isEmpty())
+        assertTrue(empty.globalEmojiCounts().isEmpty())
+        assertTrue(empty.monthlyWordCounts().isEmpty())
+        assertTrue(empty.monthlyEmojiCounts().isEmpty())
+
+        val blankOnly = LexicalAccumulator(TimeZone.getTimeZone("UTC"))
+        blankOnly.add("", 1_700_000_000_000L)
+        blankOnly.add("   \n\t  ", 1_700_000_001_000L)
+        assertTrue(blankOnly.globalWordCounts().isEmpty())
+        assertTrue(blankOnly.globalEmojiCounts().isEmpty())
+        assertTrue(blankOnly.monthlyWordCounts().isEmpty())
+        assertTrue(blankOnly.monthlyEmojiCounts().isEmpty())
+    }
 }

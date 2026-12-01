@@ -137,4 +137,41 @@ class ActivityAggregatorTest {
 
     private fun expectedMonthCounts(rows: List<List<String>>): Map<String, Int> =
         rows.groupingBy { row -> row[7].ifEmpty { "" } }.eachCount()
+
+    @Test
+    fun emptyInputProducesZeroedHourlyWeeklyAndEmptySeries() {
+        val result = ActivityAggregator(ZoneId.of("UTC"), emptyMap()).aggregates(emptyMap())
+
+        assertEquals(emptyList<Any>(), result.hourly)
+        assertEquals(emptyList<Any>(), result.weekly)
+        assertEquals(emptyList<Any>(), result.dayOfMonth)
+        assertEquals(emptyList<Any>(), result.monthOfYear)
+        assertEquals(emptyList<Any>(), result.yearTrend)
+        assertEquals(emptyList<Any>(), result.monthlyTrend)
+    }
+
+    @Test
+    fun nonTextMediaOnlyMessagesAreCountedWithConsistentBreakdowns() {
+        val chatJidRowIds = mapOf(1L to 10L)
+        val jidByRowId = mapOf(10L to "other@s.whatsapp.net")
+        val aggregator = ActivityAggregator(ZoneId.of("UTC"), chatJidRowIds)
+        val ts1 = 1_718_013_600_000L // 2024-06-10T10:00:00Z
+        val ts2 = 1_718_014_500_000L // 2024-06-10T10:15:00Z
+
+        aggregator.add(ActivityRow(ts1, fromMe = true, senderJidRowId = 0L, chatRowId = 1L))
+        aggregator.add(ActivityRow(ts2, fromMe = false, senderJidRowId = 0L, chatRowId = 1L))
+        aggregator.add(ActivityRow(ts2, fromMe = false, senderJidRowId = 0L, chatRowId = 1L))
+
+        val result = aggregator.aggregates(jidByRowId)
+        val hour10 = result.hourly.single()
+        assertEquals(3, hour10.count)
+        assertEquals(
+            listOf(
+                ActivitySenderCount("other@s.whatsapp.net", 2),
+                ActivitySenderCount("me@s.whatsapp.net", 1),
+            ),
+            hour10.senderBreakdown,
+        )
+        assertEquals(3, result.monthlyTrend.single().count)
+    }
 }

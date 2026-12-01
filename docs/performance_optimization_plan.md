@@ -767,6 +767,8 @@ Confronto parita' su snapshot condiviso, 2026-12-01, Redmi Note 9 Pro, build Deb
 | ChatDetail (chat 80): parole inv/ric, emoji inv/ric | 267.116 / 2.426.330, 4.470 / 39.478 | PASS (0 diff) |
 | ChatDetail (chat 80): media / audio / video, responseMs, starters | 8.924 / 460 / 373, 1.001.489, 735 / 5.354 | PASS (0 diff) |
 | ChatDetail (chat 80): distribuzioni + top 50 parole/emoji/sticker | 236 righe + 150 etichette | PASS (0 diff) |
+| `senderBreakdown` distribuzioni (`global_stats_v5` + `chat_quick_80_v4`) | 10 distribuzioni, 172 barre | PASS (0 diff: insieme, conteggi, ordine) |
+| Casi limite: periodo senza messaggi e chat solo media | Test JVM (`ActivityAggregatorTest`, `LexicalAccumulatorTest`) | PASS (coperti da test JVM; query su DB reale non eseguita: nessuno strumento sul Redmi) |
 
 Il tempo di apertura iniziale degli indici e' stato misurato una volta sulla build Attuale, usando una copia privata del DB sul Redmi. Il test ha rimosso gli 8 indici standard e i 2 coprenti, compattato la copia con `VACUUM` e misurato il primo `WhatsAppDatabase.open()`. Il tempo e' 12.889 ms (12,9 s); il file passa da 681.451.520 a 809.062.400 byte, con una crescita di 127.610.880 byte (121,70 MiB). La copia temporanea e' stata rimossa dal telefono dopo il test.
 
@@ -998,4 +1000,5 @@ Report per fase: aggiungere una tabella (template in 6.7) per ogni fase chiusa.
 - [x] `ktlintCheck` e compilazione debug/release puliti dopo la patch 2.5.
 - [x] README sezione 3 (cache e prestazioni) aggiornata se cambia qualcosa di visibile.
 - [x] Build type di misura rimossi dal repo (decisione del proprietario, 2026-12-01).
+- [x] Periodo senza messaggi e chat solo media: coperti da test JVM; query su DB reale non eseguita (nessuno strumento sul Redmi).
 - [ ] Nessun commit fatto senza autorizzazione esplicita.
