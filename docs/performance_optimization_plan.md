@@ -1,7 +1,7 @@
 # WhatStat - Piano di ottimizzazione prestazioni (DB grandi)
 
 Data: 2026-11-27
-Stato: IN ESECUZIONE. Fase 0 completata secondo i criteri espliciti; cache fredda controllata non misurata. C-2 confrontato con `origin/master` precedente a entrambe le fasi, non con uno snapshot tra Fase 1 e Fase 2. Patch 1.1-1.6 e 2.1-2.5 implementate. Fase 1: test A/C lessicali, C-3 e C-6 passano; soglie lessicali a 1 e 3 worker raggiunte con il percorso baseline. Il confronto di apertura Dashboard da cache e' nella sezione 8, con i limiti della strumentazione indicati. Fase 2 A-6/A-7, B-1..B-4 e C-2 passano; C-1 verifica i golden legacy S/M dopo la rimozione DAO. D4 e D5 decise. D8 decisa con test repository diretto. D6 rimandata. Livello D parziale: misure Debug su Redmi con DB reale. Filtri Dashboard eseguiti in entrambe le build; filtri ChatDetail 30 giorni, 6 mesi e Anno provati in entrambe. Il test dello stesso ZIP e' riuscito. In Attuale Root, "Tutti" mostra parole, emoji e conteggi sticker; "Per Persona" ha dato risultati vuoti nel primo test, ma il controllo successivo ha mostrato conteggi sticker. Parole ed emoji per-persona restano da ricontrollare. L'utente segnala un problema anche in Dashboard, ma non ne specifica la sezione. Il codice Dashboard usa analisi lessicale aggregata e condivide `InteractiveStickerCloud` con ChatDetail. Le immagini sticker non si vedono in nessuna build Root provata. Intervallo personalizzato e verifiche UI restano da eseguire.
+Stato: IN ESECUZIONE. Fase 0 completata secondo i criteri espliciti; cache fredda controllata non misurata. C-2 confrontato con `origin/master` precedente a entrambe le fasi, non con uno snapshot tra Fase 1 e Fase 2. Patch 1.1-1.6 e 2.1-2.5 implementate. Fase 1: test A/C lessicali, C-3 e C-6 passano; soglie lessicali a 1 e 3 worker raggiunte con il percorso baseline. Il confronto di apertura Dashboard da cache e' nella sezione 8, con i limiti della strumentazione indicati. Fase 2 A-6/A-7, B-1..B-4 e C-2 passano; C-1 verifica i golden legacy S/M dopo la rimozione DAO. D4 e D5 decise. D8 decisa con test repository diretto. D6 rimandata. Livello D parziale: misure Debug su Redmi con DB reale. Filtri Dashboard eseguiti in entrambe le build; filtri ChatDetail 30 giorni, 6 mesi e Anno provati in entrambe. Il test dello stesso ZIP e' riuscito. Il vuoto in "Per Persona" non e' stato riprodotto su nessuna delle due build (nessuna modifica al codice). Parita' su snapshot condiviso (1.144.844 messaggi) verificata con 0 differenze su Dashboard (`global_stats_v5`, `global_slow_v4`) e ChatDetail chat 80 (`chat_quick_80_v4`, `chat_slow_80_v3`), etichette incluse. L'utente segnala un problema anche in Dashboard, ma non ne specifica la sezione. Le immagini sticker non si vedono in nessuna build Root provata. Intervallo personalizzato, rinomina/eliminazione Lite e verifiche UI restano da eseguire.
 Riferimento codice: branch `master`, commit `0e05756`.
 Task o Jira: da associare.
 
@@ -605,6 +605,7 @@ Decisione del proprietario (2026-11-30): mantenere entrambi gli indici coprenti.
 | B-4, test corrente aggregato | C | `am instrument -w -r -e class com.whatstats.perf.MessageDaoPerfTest#measuresAggregatedActivityOnMediumAndLargeDatabases com.whatstats.test/androidx.test.runner.AndroidJUnitRunner` | PASS | Samsung SM-A366B / Android 17, Release R8. Quattro dataset M/L Root/Lite, warmup e tre run global/chat; `OK (1 test)`. |
 | C-2, repository end-to-end | C | `am instrument -w -r -e class com.whatstats.perf.MessageDaoPerfTest#measuresRepositoryEndToEndOnLargeRootDatabase com.whatstats.test/androidx.test.runner.AndroidJUnitRunner` | PASS | `OK (1 test)`, `INSTRUMENTATION_CODE: -1`; Samsung SM-A366B / Android 17, APK Release R8. Tre run su Root L con cache azzerata prima di ogni metrica. |
 | Lint e compilazioni | A/C | `./gradlew ktlintCheck :app:compileDebugKotlin :app:compileReleaseKotlin :app:compileReleaseAndroidTestKotlin -PreleaseAndroidTest=true -x :app:uploadCrashlyticsMappingFileRelease` | PASS | `BUILD SUCCESSFUL`, 2026-11-28. |
+| Patch 2.6, robustezza indici (`RootIndexesTest`) | C | `./gradlew :app:installDebug :app:installDebugAndroidTest` + `adb shell am instrument -w -e class com.whatstats.data.db.RootIndexesTest com.whatstats.debug.test/androidx.test.runner.AndroidJUnitRunner` | PASS | Redmi Note 9 Pro / Android 12, Debug. `OK (2 tests)`: 10 indici su schema completo, `idx_call_log_jid` unico fallito senza `call_log` con entrambi i coprenti creati. |
 
 Tempi B-4 in millisecondi. Le tre misure sono riportate nell'ordine effettivo; la mediana e' tra parentesi.
 
@@ -707,7 +708,7 @@ Tutti i tempi sono singoli run Debug e sono confrontabili solo tra queste due bu
 | Filtri ChatDetail, chat piu' grande | PARZIALE | PARZIALE | 30 giorni, 6 mesi e Anno provati; intervallo personalizzato non riportato; dettagli sotto |
 | Lite: import dello stesso ZIP | ESEGUITO | ESEGUITO | Conferma utente: prova con lo stesso ZIP riuscita |
 | Grafici, tooltip e dettaglio esteso | NON ESEGUITO | NON ESEGUITO | Verifica manuale ancora necessaria |
-| ChatDetail: modalita' Per Persona | OK | PARZIALE | Attuale: primo test vuoto per parole, emoji e sticker; controllo successivo mostra conteggi sticker. Parole/emoji non riconfermate |
+| ChatDetail: modalita' Per Persona | OK | NON RIPRODOTTO | Primo vuoto segnalato non riprodotto su nessuna delle due build; nessuna modifica al codice |
 | Sticker Root: immagini visibili | NON VISIBILI | NON VISIBILI | Sticker non visibili anche nell'app Release ufficiale |
 | Lite: rinomina ed eliminazione chat | NON ESEGUITO | NON ESEGUITO | Verifica manuale ancora necessaria |
 | Analisi lessicale: progresso e cancellazione | NON ESEGUITO | NON ESEGUITO | Verifica manuale ancora necessaria |
@@ -754,6 +755,19 @@ Lessicale conteggi emoji: 35399,23113,13904,13602,13073,12033,7308,5159,4923,412
 Lessicale conteggi sticker: 1094,232,114,103,82,74,72,65,61,48,47,43,39,37,36,35,33,32,27,27
 ```
 
+Confronto parita' su snapshot condiviso, 2026-12-01, Redmi Note 9 Pro, build Debug `benchbaseline` e `benchcurrent` (`stats_cache_root.preferences_pb`). Zero differenze su tutti i campi, vettori ed etichette confrontati (60 voci `global_slow_v4` e 150 voci lessicali chat 80 identiche anche per testo/simbolo e posizione).
+
+| Controllo | Baseline / Attuale | Esito |
+|---|---|---|
+| Dashboard: messaggi / chat / contatti / media | 1.144.844 / 265 / 606 / 40.629 | PASS (0 diff) |
+| Dashboard: ora / giorno / streak | 22 / 0 / 4.213 | PASS (0 diff) |
+| Dashboard: distribuzioni ore, giorni, mesi, anni | 24 / 7 / 31 / 12 / 13 bucket | PASS (0 diff) |
+| Dashboard: top 20 parole / emoji / sticker (`global_slow_v4`) | 60 etichette + conteggi | PASS (0 diff) |
+| ChatDetail (chat 80): totali / inviati / ricevuti | 429.218 / 43.263 / 385.955 | PASS (0 diff) |
+| ChatDetail (chat 80): parole inv/ric, emoji inv/ric | 267.116 / 2.426.330, 4.470 / 39.478 | PASS (0 diff) |
+| ChatDetail (chat 80): media / audio / video, responseMs, starters | 8.924 / 460 / 373, 1.001.489, 735 / 5.354 | PASS (0 diff) |
+| ChatDetail (chat 80): distribuzioni + top 50 parole/emoji/sticker | 236 righe + 150 etichette | PASS (0 diff) |
+
 Il tempo di apertura iniziale degli indici e' stato misurato una volta sulla build Attuale, usando una copia privata del DB sul Redmi. Il test ha rimosso gli 8 indici standard e i 2 coprenti, compattato la copia con `VACUUM` e misurato il primo `WhatsAppDatabase.open()`. Il tempo e' 12.889 ms (12,9 s); il file passa da 681.451.520 a 809.062.400 byte, con una crescita di 127.610.880 byte (121,70 MiB). La copia temporanea e' stata rimossa dal telefono dopo il test.
 
 ### Chiamate repository e DAO sul Redmi
@@ -771,6 +785,29 @@ La tabella riassume i tempi totali delle tre chiamate. I valori sono in millisec
 | `getQuickGlobalStats`, senza lessicale | 15.127,572 | 14.527,873 | 14.541,780 | 14.541,780 |
 | `getQuickChatStats`, chat piu' grande | 3.633,898 | 3.408,828 | 3.502,072 | 3.502,072 |
 | `getSlowChatStats`, chat piu' grande | 15.100,853 | 16.478,396 | 16.458,190 | 16.458,190 |
+
+### Misure `benchrelease` non debuggable sul Redmi
+
+Misure del 2026-12-01 su Redmi Note 9 Pro, Android 12, build `benchrelease` (`com.whatstats.benchrelease`, build non piu' nel repo, vedi sottosezione), snapshot condiviso `1.144.844` messaggi, chat piu' grande `chat_row_id = 80` con `429.218` messaggi.
+
+**Nota di configurazione:** non e' una vera release (`isDebuggable = false`, `isMinifyEnabled = false`, `isShrinkResources = false`, firma debug, `INTERNET` rimosso, telemetria Firebase spenta).
+
+**Strumentazione temporanea (non committata, salvata fuori dal repo):** trigger `bench_run` in `MainActivity.onCreate` su `Dispatchers.IO`, `clearRootCache(resetWordIndexes = true)` prima di ogni run, misura con `SystemClock.elapsedRealtimeNanos()` su `WhatStatBench`. Differenza rispetto alle misure Debug precedenti: include `getSlowGlobalStats` nella stessa sequenza e non ripristina lo snapshot cache iniziale al termine. `dumpsys thermalservice` non espone temperature AP/skin su questo HAL.
+
+| Metodo | Run 1 (ms) | Run 2 (ms) | Run 3 (ms) | Mediana `benchrelease` | Mediana Debug |
+|---|---:|---:|---:|---:|---:|
+| `getQuickGlobalStats` | 13.952,234 | 13.517,669 | 13.734,928 | 13.734,928 (13,7 s) | 14.541,780 (14,5 s) |
+| `getQuickChatStats` (chat 80) | 3.291,609 | 3.049,279 | 3.276,459 | 3.276,459 (3,3 s) | 3.502,072 (3,5 s) |
+| `getSlowChatStats` (chat 80) | 15.891,842 | 15.692,077 | 15.313,467 | 15.692,077 (15,7 s) | 16.458,190 (16,5 s) |
+| `getSlowGlobalStats` (cache vuota) | 17.611,725 | 17.384,040 | 16.157,983 | 17.384,040 (17,4 s) | 28.365 (28,4 s, singolo run) |
+
+### Build di misura (non nel repo)
+
+I build type `benchcurrent` e `benchrelease` sono stati rimossi dal repo dopo le misure. Per ricrearli localmente:
+- **`benchcurrent`** in `app/build.gradle.kts`: `initWith(getByName("debug"))`, `applicationIdSuffix = ".benchcurrent"`, `signingConfig = signingConfigs.getByName("debug")`, `manifestPlaceholders["CRASHLYTICS_COLLECTION_ENABLED"] = "false"`.
+- **`benchrelease`** in `app/build.gradle.kts`: `initWith(getByName("release"))`, `isDebuggable = false`, `isMinifyEnabled = false`, `isShrinkResources = false`, `applicationIdSuffix = ".benchrelease"`, `signingConfig = signingConfigs.getByName("debug")`, `manifestPlaceholders["CRASHLYTICS_COLLECTION_ENABLED"] = "false"`.
+- **Manifest** (`app/src/<buildType>/AndroidManifest.xml`): `<uses-permission android:name="android.permission.INTERNET" tools:node="remove" />` e `<meta-data>` per disattivare `firebase_analytics_collection_enabled` (`false`), `firebase_analytics_collection_deactivated` (`true`), `firebase_crashlytics_collection_enabled` (`false`) e `firebase_messaging_auto_init_enabled` (`false`).
+- **Firebase finto** (`app/src/<buildType>/google-services.json`): progetto fittizio `whatstat-leveld-offline` con `package_name` uguale a `com.whatstats.<buildType>`.
 
 Le tabelle seguenti elencano le singole chiamate misurate, ordinate per durata del Run 1. Le colonne riportano i tre run, in millisecondi.
 
@@ -954,9 +991,11 @@ Report per fase: aggiungere una tabella (template in 6.7) per ogni fase chiusa.
 - [x] Fase 2: indici coprenti mantenuti per decisione del proprietario; benefici e costi registrati in sezione 8.
 - [x] Fase 2: C-1 e C-2 passano. Soglie C-2 raggiunte rispetto a `origin/master`.
 - [x] Fase 2: patch 2.5 rimuove query/parser legacy e wrapper repository inutilizzati. C-1 confronta golden legacy S/M su Root e Lite.
+- [x] Fase 2: patch 2.6 robustezza indici (`RootIndexes` con try/catch per indice e `RootIndexesTest`).
 - [ ] Decisione D6 chiusa dal proprietario (D4, D5 e D8 gia' decise).
 - [x] Passo 0.7 deciso e documentato.
-- [ ] Livello D completato: filtri ChatDetail parziali; esito Per Persona Attuale non stabile, parole/emoji da ricontrollare; anomalia Dashboard da dettagliare. Immagini sticker non visibili in tutte le build provate. Lite stesso ZIP riuscito; restano intervallo personalizzato, rinomina/eliminazione Lite e verifiche UI.
+- [ ] Livello D completato: filtri ChatDetail parziali; Per Persona chiuso come non riprodotto; parita' su snapshot condiviso (1.144.844 messaggi) verificata con 0 differenze su Dashboard (`global_stats_v5`, `global_slow_v4`) e ChatDetail chat 80, etichette incluse. Anomalia Dashboard da dettagliare; immagini sticker non visibili in tutte le build provate; Lite stesso ZIP riuscito; restano intervallo personalizzato, rinomina/eliminazione Lite, progresso/cancellazione lessicale e verifiche UI.
 - [x] `ktlintCheck` e compilazione debug/release puliti dopo la patch 2.5.
-- [ ] README sezione 3 (cache e prestazioni) aggiornata se cambia qualcosa di visibile.
+- [x] README sezione 3 (cache e prestazioni) aggiornata se cambia qualcosa di visibile.
+- [x] Build type di misura rimossi dal repo (decisione del proprietario, 2026-12-01).
 - [ ] Nessun commit fatto senza autorizzazione esplicita.

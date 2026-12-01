@@ -275,6 +275,30 @@ Questo componente fornisce:
 - **Meccanismo anti-glitch**: mantiene in cache l'ultima percentuale valida non nulla anche quando il ViewModel azzera lo stato, garantendo un'animazione di sparizione fluida (300ms) senza improvvisi ridimensionamenti grafici del testo.
 - **Annullamento asincrono**: un pulsante di cancellazione integrato che interrompe immediatamente l'esecuzione delle coroutine in background tramite cancellazione cooperativa del `Job`.
 
+### Benchmark e costi indici
+
+I tempi dipendono dal dispositivo e dalla dimensione/struttura del database.
+
+**Dataset sintetico** (1.000.000 messaggi, Samsung SM-A366B, build Release, mediane su 3 run):
+
+| Operazione | Versione precedente | Attuale |
+|---|---:|---:|
+| Dashboard senza cache | 52,4 s | 11,6 s |
+| Chat piu' grande senza cache | 5,7 s | 0,37 s |
+| Analisi lessicale globale (cache vuota) | 156,8 s | 10,7 s |
+
+**Database reale** (Redmi Note 9 Pro, 1,14M messaggi, build Debug, run singoli):
+
+| Operazione | Versione precedente | Attuale |
+|---|---:|---:|
+| Analisi lessicale globale (cache vuota) | 321,8 s | 28,4 s |
+| ChatDetail chat piu' grande (429k messaggi) | 159 s | 24,8 s |
+| Dashboard primo calcolo (cache vuota) | 32,6 s | 16,1 s |
+
+Sulla versione attuale in build non debuggable (non e' una vera release: niente R8, firma debug), sullo stesso dispositivo e database: Dashboard, primo calcolo `13,7 s` e analisi lessicale globale `17,4 s` (mediane su 3 run).
+
+**Indici in modalita' Root:** ogni nuova copia del database (`extractLiveDb` sovrascrive la copia locale) ricrea gli indici alla prima apertura: circa `13 s` e `+122 MiB` su `1,14M` messaggi, di cui circa `3 s` e `47 MiB` per i due indici coprenti (`idx_message_cover_global`, `idx_message_cover_chat`).
+
 ---
 
 ## 4. Filtri temporali
