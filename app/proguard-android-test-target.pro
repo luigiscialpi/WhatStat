@@ -37,40 +37,40 @@
     public static java.lang.String padStart(java.lang.String, int, char);
 }
 
--keep class com.whatstats.domain.lexical.EmojiExtractor { *; }
--keep class com.whatstats.domain.lexical.LexicalRanking { *; }
--keep class com.whatstats.domain.activity.** { *; }
--keep class com.whatstats.data.db.model.EmojiStat { *; }
--keep class com.whatstats.data.db.model.UserEmojiStat { *; }
--keep,allowoptimization,allowobfuscation class com.whatstats.data.db.ActiveDatabaseProvider {
+-keep class it.luigiscialpi.chatstat.domain.lexical.EmojiExtractor { *; }
+-keep class it.luigiscialpi.chatstat.domain.lexical.LexicalRanking { *; }
+-keep class it.luigiscialpi.chatstat.domain.activity.** { *; }
+-keep class it.luigiscialpi.chatstat.data.db.model.EmojiStat { *; }
+-keep class it.luigiscialpi.chatstat.data.db.model.UserEmojiStat { *; }
+-keep,allowoptimization,allowobfuscation class it.luigiscialpi.chatstat.data.db.ActiveDatabaseProvider {
     public <init>(...);
     public boolean isLiteMode();
     public void setLiteMode(boolean);
 }
--keep,allowoptimization,allowobfuscation class com.whatstats.data.db.WhatsAppDatabase {
+-keep,allowoptimization,allowobfuscation class it.luigiscialpi.chatstat.data.db.WhatsAppDatabase {
     public <init>(...);
     public void open(...);
     public void close();
     public *** getMsgDb();
 }
--keep,allowoptimization,allowobfuscation class com.whatstats.data.repository.AnalyticsRepository {
+-keep,allowoptimization,allowobfuscation class it.luigiscialpi.chatstat.data.repository.AnalyticsRepository {
     public <init>(...);
     public *** getQuickGlobalStats(...);
     public *** getSlowGlobalStats(...);
     public *** getQuickChatStats(...);
     public *** getSlowChatStats(...);
 }
--keep,allowoptimization,allowobfuscation class com.whatstats.data.cache.CacheManager {
+-keep,allowoptimization,allowobfuscation class it.luigiscialpi.chatstat.data.cache.CacheManager {
     public <init>(...);
     public *** clearRootCache(...);
 }
--keep,allowoptimization,allowobfuscation class com.whatstats.data.db.dao.ChatDao { public <init>(...); }
--keep,allowoptimization,allowobfuscation class com.whatstats.data.db.dao.ContactDao { public <init>(...); }
+-keep,allowoptimization,allowobfuscation class it.luigiscialpi.chatstat.data.db.dao.ChatDao { public <init>(...); }
+-keep,allowoptimization,allowobfuscation class it.luigiscialpi.chatstat.data.db.dao.ContactDao { public <init>(...); }
 
 # The fake provider lives in the test APK; R8 must not specialize its interface away.
--keep,allowobfuscation interface com.whatstats.data.db.DatabaseProvider { *; }
+-keep,allowobfuscation interface it.luigiscialpi.chatstat.data.db.DatabaseProvider { *; }
 # Keep test entry points (including Kotlin default bridges), but optimize their bodies.
--keep,allowoptimization,allowobfuscation class com.whatstats.data.db.dao.MessageDao {
+-keep,allowoptimization,allowobfuscation class it.luigiscialpi.chatstat.data.db.dao.MessageDao {
     public <init>(...);
     public int getTotalMessageCount();
     public int getGlobalTextMessageCount();

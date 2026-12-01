@@ -22,12 +22,12 @@ val releaseAndroidTest =
     providers.gradleProperty("releaseAndroidTest").map { it.toBooleanStrict() }.getOrElse(false)
 
 android {
-    namespace = "com.whatstats"
+    namespace = "it.luigiscialpi.chatstat"
     compileSdk = 36
     testBuildType = if (releaseAndroidTest) "release" else "debug"
 
     defaultConfig {
-        applicationId = "com.whatstats"
+        applicationId = "it.luigiscialpi.chatstat"
         minSdk = 26
         targetSdk = 36
         versionCode = 40
