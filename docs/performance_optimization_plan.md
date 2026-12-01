@@ -707,11 +707,11 @@ Tutti i tempi sono singoli run Debug e sono confrontabili solo tra queste due bu
 | Filtri Dashboard | ESEGUITO | ESEGUITO | Tempi e conteggi sotto; misure Debug |
 | Filtri ChatDetail, chat piu' grande | PARZIALE | PARZIALE | 30 giorni, 6 mesi e Anno provati; intervallo personalizzato non riportato; dettagli sotto |
 | Lite: import dello stesso ZIP | ESEGUITO | ESEGUITO | Conferma utente: prova con lo stesso ZIP riuscita |
-| Grafici, tooltip e dettaglio esteso | NON ESEGUITO | NON ESEGUITO | Verifica manuale ancora necessaria |
-| ChatDetail: modalita' Per Persona | OK | NON RIPRODOTTO | Primo vuoto segnalato non riprodotto su nessuna delle due build; nessuna modifica al codice |
-| Sticker Root: immagini visibili | NON VISIBILI | NON VISIBILI | Sticker non visibili anche nell'app Release ufficiale |
-| Lite: rinomina ed eliminazione chat | NON ESEGUITO | NON ESEGUITO | Verifica manuale ancora necessaria |
-| Analisi lessicale: progresso e cancellazione | NON ESEGUITO | NON ESEGUITO | Verifica manuale ancora necessaria |
+| Grafici, tooltip e dettaglio esteso | NON ESEGUITO | NON ESEGUITO | Rischio basso (parita' `senderBreakdown`: 0 differenze su 172 barre); saltato per scelta del proprietario |
+| ChatDetail: modalita' Per Persona | OK | OK (NON RIPRODOTTO) | Verificato ok; vuoto iniziale non riprodotto su nessuna delle due build, nessuna modifica al codice |
+| Sticker Root: immagini visibili | NON VISIBILI | NON VISIBILI | Unico problema Dashboard: sticker contati correttamente ma immagini non visibili in Root (pre-esistente in tutte le build, in corso di diagnosi, fuori da questo lavoro) |
+| Lite: rinomina ed eliminazione chat | NON ESEGUITO | NON ESEGUITO | Rischio basso; saltato per scelta del proprietario |
+| Analisi lessicale: progresso e cancellazione | - | OK | `benchcurrent` ~25 s, percentuale sale, app fluida cambiando schermata, risultati e notifica OK; chiusura forzata a meta': fatta, ok. Nota pre-esistente (UI invariata): tornando in Dashboard riappare "Avvia analisi" mentre l'analisi continua e a fine analisi i risultati arrivano dalla cache; manca pulsante Annulla |
 
 ### Filtri periodo
 
@@ -996,9 +996,9 @@ Report per fase: aggiungere una tabella (template in 6.7) per ogni fase chiusa.
 - [x] Fase 2: patch 2.6 robustezza indici (`RootIndexes` con try/catch per indice e `RootIndexesTest`).
 - [ ] Decisione D6 chiusa dal proprietario (D4, D5 e D8 gia' decise).
 - [x] Passo 0.7 deciso e documentato.
-- [ ] Livello D completato: filtri ChatDetail parziali; Per Persona chiuso come non riprodotto; parita' su snapshot condiviso (1.144.844 messaggi) verificata con 0 differenze su Dashboard (`global_stats_v5`, `global_slow_v4`) e ChatDetail chat 80, etichette incluse. Anomalia Dashboard da dettagliare; immagini sticker non visibili in tutte le build provate; Lite stesso ZIP riuscito; restano intervallo personalizzato, rinomina/eliminazione Lite, progresso/cancellazione lessicale e verifiche UI.
+- [x] Livello D completato per le voci eseguite (Attuale, Redmi, DB reale): analisi lessicale (percentuale sale, app fluida cambiando schermata, ~25 s, risultati e notifica ok, chiusura forzata a meta' fatta/ok, nota UI pre-esistente su "Avvia analisi" / assenza Annulla); Per Persona ok (vuoto iniziale non riprodotto); Dashboard unico problema sticker contati ma immagini non visibili in Root (pre-esistente, fuori lavoro); parita' snapshot `1.144.844` (`global_stats_v5`, `global_slow_v4`, chat 80, `senderBreakdown` 0 diff su 172 barre); Lite stesso ZIP riuscito. Non eseguiti a rischio basso: ChatDetail intervallo personalizzato, grafici/tooltip, Lite rinomina/eliminazione.
 - [x] `ktlintCheck` e compilazione debug/release puliti dopo la patch 2.5.
 - [x] README sezione 3 (cache e prestazioni) aggiornata se cambia qualcosa di visibile.
 - [x] Build type di misura rimossi dal repo (decisione del proprietario, 2026-12-01).
-- [x] Periodo senza messaggi e chat solo media: coperti da test JVM; query su DB reale non eseguita (nessuno strumento sul Redmi).
+- [x] Periodo senza messaggi e chat solo media: coperti dai test JVM del commit `ba50c046`; query su DB reale non eseguita (nessuno strumento sul Redmi).
 - [ ] Nessun commit fatto senza autorizzazione esplicita.
