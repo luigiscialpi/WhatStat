@@ -76,52 +76,11 @@ class WhatsAppDatabase
          */
         private fun createIndexes() {
             val db = msgDb ?: return
-            try {
-                // Indice composito principale: chat_row_id + message_type + timestamp
-                // Copre: getMessageCountForChat, getActivityAggregates per chat,
-                //        getTopWords, getConversationStarters, ecc.
-                db.execSQL("CREATE INDEX IF NOT EXISTS idx_message_chat_type_ts ON message (chat_row_id, message_type, timestamp)")
-
-                // Indice per from_me nelle query per mittente (pie chart, starters)
-                db.execSQL("CREATE INDEX IF NOT EXISTS idx_message_chat_type_from ON message (chat_row_id, message_type, from_me)")
-
-                // Indice per sender_jid_row_id (JOINs nelle query per-sender)
-                db.execSQL("CREATE INDEX IF NOT EXISTS idx_message_sender_jid ON message (sender_jid_row_id)")
-
-                // Indice per message_media (LEFT JOIN nelle query media/link)
-                db.execSQL("CREATE INDEX IF NOT EXISTS idx_message_media_row ON message_media (message_row_id)")
-
-                // Indice per chat.jid_row_id (JOIN chat → jid)
-                db.execSQL("CREATE INDEX IF NOT EXISTS idx_chat_jid ON chat (jid_row_id)")
-
-                // Indice per call_log (query chiamate)
-                db.execSQL("CREATE INDEX IF NOT EXISTS idx_call_log_jid ON call_log (jid_row_id)")
-
-                // Indice per ricerca testo con LIKE (searchWordFrequency)
-                db.execSQL(
-                    "CREATE INDEX IF NOT EXISTS idx_message_chat_text ON message (chat_row_id, message_type) WHERE text_data IS NOT NULL",
-                )
-
-                // Indice per query globali (senza chat_row_id): filtri su message_type + timestamp
-                db.execSQL("CREATE INDEX IF NOT EXISTS idx_message_type_ts ON message (message_type, timestamp)")
-
-                // Indici coprenti per l'aggregatore activity della Fase 2.
-                db.execSQL(
-                    """
-                    CREATE INDEX IF NOT EXISTS idx_message_cover_global
-                    ON message (timestamp, message_type, chat_row_id, from_me, sender_jid_row_id)
-                    """.trimIndent(),
-                )
-                db.execSQL(
-                    """
-                    CREATE INDEX IF NOT EXISTS idx_message_cover_chat
-                    ON message (chat_row_id, timestamp, message_type, from_me, sender_jid_row_id)
-                    """.trimIndent(),
-                )
-
+            val failed = RootIndexes.createAll(db)
+            if (failed.isEmpty()) {
                 android.util.Log.d("WhatStat", "Database indexes created successfully")
-            } catch (e: Exception) {
-                android.util.Log.w("WhatStat", "Failed to create some indexes: ${e.message}")
+            } else {
+                android.util.Log.w("WhatStat", "Failed to create indexes: ${failed.joinToString()}")
             }
         }
 
