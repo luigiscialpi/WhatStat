@@ -1,7 +1,7 @@
 # WhatStat - Piano di ottimizzazione prestazioni (DB grandi)
 
 Data: 2026-11-27
-Stato: IN ESECUZIONE. Fase 0 completata secondo i criteri espliciti; cache fredda controllata non misurata. C-2 confrontato con `origin/master` precedente a entrambe le fasi, non con uno snapshot tra Fase 1 e Fase 2. Patch 1.1-1.6 e 2.1-2.5 implementate. Fase 1: test A/C lessicali, C-3 e C-6 passano; soglie lessicali a 1 e 3 worker raggiunte con il percorso baseline. Il confronto di apertura Dashboard da cache e' nella sezione 8, con i limiti della strumentazione indicati. Fase 2 A-6/A-7, B-1..B-4 e C-2 passano; C-1 verifica i golden legacy S/M dopo la rimozione DAO. D4 e D5 decise. D8 decisa con test repository diretto. D6 rimandata. Livello D parziale: misure Debug su Redmi con DB reale. Filtri Dashboard eseguiti in entrambe le build; filtri ChatDetail parziali (baseline: Tutto da cache, 30 giorni, 6 mesi e Anno; attuale: Anno). Altri filtri ChatDetail, Lite e verifiche UI restano da eseguire.
+Stato: IN ESECUZIONE. Fase 0 completata secondo i criteri espliciti; cache fredda controllata non misurata. C-2 confrontato con `origin/master` precedente a entrambe le fasi, non con uno snapshot tra Fase 1 e Fase 2. Patch 1.1-1.6 e 2.1-2.5 implementate. Fase 1: test A/C lessicali, C-3 e C-6 passano; soglie lessicali a 1 e 3 worker raggiunte con il percorso baseline. Il confronto di apertura Dashboard da cache e' nella sezione 8, con i limiti della strumentazione indicati. Fase 2 A-6/A-7, B-1..B-4 e C-2 passano; C-1 verifica i golden legacy S/M dopo la rimozione DAO. D4 e D5 decise. D8 decisa con test repository diretto. D6 rimandata. Livello D parziale: misure Debug su Redmi con DB reale. Filtri Dashboard eseguiti in entrambe le build; filtri ChatDetail 30 giorni, 6 mesi e Anno provati in entrambe. Il test dello stesso ZIP e' riuscito. In Attuale Root, "Tutti" mostra parole, emoji e conteggi sticker; "Per Persona" ha dato risultati vuoti nel primo test, ma il controllo successivo ha mostrato conteggi sticker. Parole ed emoji per-persona restano da ricontrollare. L'utente segnala un problema anche in Dashboard, ma non ne specifica la sezione. Il codice Dashboard usa analisi lessicale aggregata e condivide `InteractiveStickerCloud` con ChatDetail. Le immagini sticker non si vedono in nessuna build Root provata. Intervallo personalizzato e verifiche UI restano da eseguire.
 Riferimento codice: branch `master`, commit `0e05756`.
 Task o Jira: da associare.
 
@@ -681,6 +681,8 @@ WhatsApp e' stato force-stoppato; Wi-Fi e dati mobili erano disattivati durante 
 
 Entrambe le app hanno estratto lo stesso DB. La Dashboard mostra 1.144.790 messaggi, 265 chat, 606 contatti e 40.627 media. Il file `msgstore.db`, dopo la creazione degli indici, misura 784.920.576 byte nella baseline e 833.978.368 byte nell'attuale. Dopo i test restano 2,7 GB liberi su `/data` (98% usato).
 
+Ripristino `com.whatstats.benchcurrent`, 2026-11-30: reinstallata la build Debug `benchcurrent`. L'accesso Root e l'estrazione sono terminati; la Dashboard si e' aperta. `msgstore.db` resta sul Redmi e misura 834.056.192 byte. La Dashboard mostra 1.144.806 messaggi e 40.627 media. Rispetto allo snapshot Attuale usato nelle misure precedenti (1.144.790 messaggi, 833.978.368 byte), il nuovo snapshot contiene 16 messaggi in piu' e misura 77.824 byte in piu'. La causa della differenza non e' stata isolata. I benchmark precedenti restano riferiti allo snapshot precedente: il nuovo DB non dimostra parita' con la baseline. Nessun dato del DB e' stato trasferito fuori dal telefono. La build installata non dichiara `android.permission.INTERNET` e non puo' inviare telemetria o report Crashlytics via rete. I package `com.whatstats`, `com.whatstats.debug` e `com.whatstats.benchbaseline` risultano ancora installati.
+
 Tutti i tempi sono singoli run Debug e sono confrontabili solo tra queste due build. Il timer misura l'intervallo dal caricamento del ViewModel ai dati pronti; non include avvio del processo o primo disegno. La baseline e' stata eseguita prima; la cache del sistema operativo non e' stata azzerata. Lo stato termico non e' stato registrato.
 
 | Controllo | Baseline Debug | Attuale Debug | Confronto / esito |
@@ -702,10 +704,11 @@ Tutti i tempi sono singoli run Debug e sono confrontabili solo tra queste due bu
 | Dimensione `msgstore.db` dopo gli indici | 784.920.576 byte (748,56 MiB) | 833.978.368 byte (795,34 MiB) | Attuale +49.057.792 byte |
 | Spazio libero dopo i test | 2,7 GB | 2,7 GB | `/data`, 98% usato |
 | Filtri Dashboard | ESEGUITO | ESEGUITO | Tempi e conteggi sotto; misure Debug |
-| Filtri ChatDetail, chat piu' grande | PARZIALE | PARZIALE | Anno misurato in entrambe; 30 giorni e 6 mesi solo baseline; dettagli sotto |
-| Lite: import dello stesso ZIP | NON ESEGUITO | NON ESEGUITO | Verifica manuale ancora necessaria |
+| Filtri ChatDetail, chat piu' grande | PARZIALE | PARZIALE | 30 giorni, 6 mesi e Anno provati; intervallo personalizzato non riportato; dettagli sotto |
+| Lite: import dello stesso ZIP | ESEGUITO | ESEGUITO | Conferma utente: prova con lo stesso ZIP riuscita |
 | Grafici, tooltip e dettaglio esteso | NON ESEGUITO | NON ESEGUITO | Verifica manuale ancora necessaria |
-| ChatDetail: modalita' Per Persona | NON ESEGUITO | NON ESEGUITO | Verifica manuale ancora necessaria |
+| ChatDetail: modalita' Per Persona | OK | PARZIALE | Attuale: primo test vuoto per parole, emoji e sticker; controllo successivo mostra conteggi sticker. Parole/emoji non riconfermate |
+| Sticker Root: immagini visibili | NON VISIBILI | NON VISIBILI | Sticker non visibili anche nell'app Release ufficiale |
 | Lite: rinomina ed eliminazione chat | NON ESEGUITO | NON ESEGUITO | Verifica manuale ancora necessaria |
 | Analisi lessicale: progresso e cancellazione | NON ESEGUITO | NON ESEGUITO | Verifica manuale ancora necessaria |
 
@@ -720,16 +723,19 @@ I filtri Dashboard sono stati provati in entrambe le build. Il riepilogo disponi
 | Anno | 5.046 ms | 1.070 ms | 93.382 / 4.503 |
 | Personalizzato 01/01/2024-31/12/2024 | 6.039 ms | 1.449 ms | 118.816 / 4.691 |
 
-Per ChatDetail, i filtri sono stati provati sulla chat piu' grande, con 429.211 messaggi. La build Baseline ha copertura per Tutto, 30 giorni, 6 mesi e Anno; la build Attuale solo per Anno. I tempi annuali sono stime manuali riferite dall'utente.
+Per ChatDetail, i filtri sono stati provati sulla chat piu' grande, con 429.211 messaggi. Baseline ha valori per Tutto, 30 giorni, 6 mesi e Anno; Attuale ha valori per 30 giorni, 6 mesi e Anno. L'utente ha misurato i filtri Attuale da 30 giorni e 6 mesi rispettivamente in circa 1.480 e 2.330 ms. Il filtro personalizzato non e' stato riportato. I tempi annuali restano stime manuali.
 
 | Filtro ChatDetail | Baseline Debug | Attuale Debug | Conteggio / esito |
 |---|---:|---:|---|
 | Tutto, da cache | 745 ms | Non misurato con la stessa condizione di cache | 429.211 messaggi |
-| 30 giorni | 6.319 ms | NON ESEGUITO | 2.986 messaggi |
-| 6 mesi | 10.698 ms | NON ESEGUITO | 42.223 messaggi |
+| 30 giorni | 6.319 ms | Circa 1.480 ms | 2.986 messaggi Baseline; conteggio Attuale non riportato |
+| 6 mesi | 10.698 ms | Circa 2.330 ms | 42.223 messaggi Baseline; conteggio Attuale non riportato |
 | Anno | Circa 18 s | Circa 5 s | Completato in entrambe; conteggi coincidenti, conferma manuale dell'utente |
+| Intervallo personalizzato | NON ESEGUITO | NON ESEGUITO | Non riportato |
 
-Il controllo `Tutto` da cache e' separato dalla misura ChatDetail principale; il report non documenta condizioni di cache identiche, quindi i tempi non sono direttamente confrontabili. I tempi annuali sono approssimativi; metodo di cronometraggio, cache e stato termico non sono documentati. L'utente conferma che i conteggi annuali coincidono; i valori specifici non sono stati registrati.
+Il controllo `Tutto` da cache e' separato dalla misura ChatDetail principale; il report non documenta condizioni di cache identiche, quindi i tempi non sono direttamente confrontabili. I nuovi tempi 30 giorni e 6 mesi sono singole misure riferite dall'utente; conteggi Attuale, metodo di cronometraggio, cache e stato termico non sono stati forniti. I tempi annuali sono approssimativi; l'utente conferma conteggi coincidenti, senza valori specifici.
+
+Il test con lo stesso ZIP e' riuscito. In Root, la modalita' "Tutti" dell'Attuale mostra parole, emoji e conteggi sticker; il filtro era `Tutto`. Nel primo test "Per Persona" non restituiva risultati per nessuna delle tre categorie. Al controllo successivo, la ricerca sticker ha restituito conteggi; parole ed emoji per-persona non sono state riconfermate. L'utente segnala un problema anche in Dashboard, senza indicare sezione o risultato preciso. La Dashboard mostra analisi lessicale aggregata, senza modalita' "Per Persona"; le viste sticker Dashboard e ChatDetail usano entrambe `InteractiveStickerCloud`. Le immagini sticker non sono visibili in Root su Baseline, Attuale o Release ufficiale: il problema di visualizzazione e' distinto dai conteggi. La causa del problema UI non e' stata verificata. Non sono stati forniti nomi, contatti o testi.
 
 Un precedente run automatizzato sulla baseline non aveva prodotto risultati entro 240 s; al controllo il processo era ancora attivo e usava il 106% di CPU. Il successivo test manuale dell'utente ha completato in circa 18 s sulla baseline e 5 s sull'Attuale. La causa della differenza tra i run non e' stata isolata.
 
@@ -950,7 +956,7 @@ Report per fase: aggiungere una tabella (template in 6.7) per ogni fase chiusa.
 - [x] Fase 2: patch 2.5 rimuove query/parser legacy e wrapper repository inutilizzati. C-1 confronta golden legacy S/M su Root e Lite.
 - [ ] Decisione D6 chiusa dal proprietario (D4, D5 e D8 gia' decise).
 - [x] Passo 0.7 deciso e documentato.
-- [ ] Livello D completato: filtri ChatDetail parziali; Lite e verifiche UI manuali restano da eseguire. Filtri Dashboard e misure Debug su DB reale registrati in sezione 8.
+- [ ] Livello D completato: filtri ChatDetail parziali; esito Per Persona Attuale non stabile, parole/emoji da ricontrollare; anomalia Dashboard da dettagliare. Immagini sticker non visibili in tutte le build provate. Lite stesso ZIP riuscito; restano intervallo personalizzato, rinomina/eliminazione Lite e verifiche UI.
 - [x] `ktlintCheck` e compilazione debug/release puliti dopo la patch 2.5.
 - [ ] README sezione 3 (cache e prestazioni) aggiornata se cambia qualcosa di visibile.
 - [ ] Nessun commit fatto senza autorizzazione esplicita.
