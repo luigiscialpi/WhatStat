@@ -40,12 +40,22 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_BANNER_UNIT_ID: ${{ secrets.ADMOB_BANNER_UNIT_ID }}
+          ADMOB_NATIVE_UNIT_ID: ${{ secrets.ADMOB_NATIVE_UNIT_ID }}
+          ADMOB_INTERSTITIAL_UNIT_ID: ${{ secrets.ADMOB_INTERSTITIAL_UNIT_ID }}
+          ADMOB_REWARDED_UNIT_ID: ${{ secrets.ADMOB_REWARDED_UNIT_ID }}
         run: >
-          ./gradlew assembleRelease 
-          -PSTORE_PASSWORD="$STORE_PASSWORD" 
-          -PKEY_PASSWORD="$KEY_PASSWORD" 
+          ./gradlew assembleRelease
+          -PSTORE_PASSWORD="$STORE_PASSWORD"
+          -PKEY_PASSWORD="$KEY_PASSWORD"
           -PKEY_ALIAS="$KEY_ALIAS"
           -PSTORE_FILE="whatstat-release.jks"
+          -PADMOB_APP_ID="$ADMOB_APP_ID"
+          -PADMOB_BANNER_UNIT_ID="$ADMOB_BANNER_UNIT_ID"
+          -PADMOB_NATIVE_UNIT_ID="$ADMOB_NATIVE_UNIT_ID"
+          -PADMOB_INTERSTITIAL_UNIT_ID="$ADMOB_INTERSTITIAL_UNIT_ID"
+          -PADMOB_REWARDED_UNIT_ID="$ADMOB_REWARDED_UNIT_ID"
 
       # Pulisce il file keystore al termine della build
       - name: Clean up Keystore
