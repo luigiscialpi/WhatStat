@@ -9,6 +9,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,8 +25,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
@@ -77,10 +80,13 @@ private const val PAGE_COUNT = 7
 
 private const val IMPORT_PAGE = 2
 private const val COUNTDOWN_SECS = 15
+private const val WELCOME_PAGE = 0
+private const val MIGRATION_COUNTDOWN_SECS = 10
 
 @Composable
 fun TutorialOverlay(
     isFirstView: Boolean,
+    showMigrationNote: Boolean = false,
     onComplete: () -> Unit,
 ) {
     TrackOverlayView("tutorial")
@@ -101,6 +107,22 @@ fun TutorialOverlay(
                 importCountdownSecs--
             }
             importCountdownDone = true
+        }
+    }
+
+    var migrationCountdownSecs by remember { mutableIntStateOf(MIGRATION_COUNTDOWN_SECS) }
+    var migrationCountdownDone by remember { mutableStateOf(false) }
+
+    // Stesso schema dell'importazione: parte solo se la nota è visibile, solo sulla pagina di
+    // benvenuto e una volta sola per sessione del tutorial.
+    LaunchedEffect(pagerState.currentPage, showMigrationNote) {
+        if (showMigrationNote && pagerState.currentPage == WELCOME_PAGE && !migrationCountdownDone) {
+            migrationCountdownSecs = MIGRATION_COUNTDOWN_SECS
+            while (migrationCountdownSecs > 0) {
+                kotlinx.coroutines.delay(1_000L)
+                migrationCountdownSecs--
+            }
+            migrationCountdownDone = true
         }
     }
 
@@ -129,9 +151,12 @@ fun TutorialOverlay(
                     }
                 }
 
-                // Swipe locked while countdown is running on the import page.
-                val isOnImportPage = pagerState.currentPage == IMPORT_PAGE
-                val isNextLocked = isOnImportPage && !importCountdownDone
+                // Swipe locked while a countdown is running: import page, or welcome page with the migration note.
+                val isImportLocked = pagerState.currentPage == IMPORT_PAGE && !importCountdownDone
+                val isMigrationLocked =
+                    showMigrationNote && pagerState.currentPage == WELCOME_PAGE && !migrationCountdownDone
+                val isNextLocked = isImportLocked || isMigrationLocked
+                val lockSecs = if (isMigrationLocked) migrationCountdownSecs else importCountdownSecs
 
                 HorizontalPager(
                     state = pagerState,
@@ -139,14 +164,14 @@ fun TutorialOverlay(
                     modifier = Modifier.weight(1f),
                 ) { page ->
                     when (page) {
-                        0 -> WelcomeTutorialPage()
+                        0 -> WelcomeTutorialPage(showMigrationNote)
                         1 -> ModesTutorialPage()
                         2 -> ImportTutorialPage()
                         3 -> DashboardTutorialPage()
                         4 -> RadarTutorialPage()
                         5 -> MediaTutorialPage()
                         6 -> ReadyTutorialPage()
-                        else -> WelcomeTutorialPage()
+                        else -> WelcomeTutorialPage(showMigrationNote)
                     }
                 }
 
@@ -193,7 +218,7 @@ fun TutorialOverlay(
                             text =
                                 when {
                                     isNextLocked ->
-                                        stringResource(R.string.tutorial_next_wait, importCountdownSecs)
+                                        stringResource(R.string.tutorial_next_wait, lockSecs)
                                     pagerState.currentPage == PAGE_COUNT - 1 ->
                                         stringResource(R.string.tutorial_start)
                                     else ->
@@ -209,7 +234,7 @@ fun TutorialOverlay(
 
 // ── Pagina 0: Benvenuto ───────────────────────────────────────────────────────
 @Composable
-private fun WelcomeTutorialPage() {
+private fun WelcomeTutorialPage(showMigrationNote: Boolean) {
     val colorScheme = MaterialTheme.colorScheme
     Box(
         modifier =
@@ -224,8 +249,11 @@ private fun WelcomeTutorialPage() {
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(24.dp),
-            modifier = Modifier.padding(horizontal = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(if (showMigrationNote) 16.dp else 24.dp),
+            modifier =
+                Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 32.dp, vertical = 16.dp),
         ) {
             Box(
                 modifier =
@@ -255,6 +283,33 @@ private fun WelcomeTutorialPage() {
                 color = colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
+            if (showMigrationNote) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colorScheme.secondaryContainer,
+                    border = BorderStroke(2.dp, colorScheme.primary),
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(16.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.tutorial_migration_note_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colorScheme.onSecondaryContainer,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            text = stringResource(R.string.tutorial_migration_note),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colorScheme.onSecondaryContainer,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
         }
     }
 }
