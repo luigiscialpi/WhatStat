@@ -997,8 +997,7 @@ class AnalyticsRepository
 
         /**
          * Recupera i messaggi contenenti la parola cercata per un mittente specifico.
-         * Risolve il nome della chat di appartenenza tramite wa.db (chat 1-a-1)
-         * oppure usa il subject del gruppo (gia' presente nel risultato DAO).
+         * Risolve in batch i nomi delle chat e usa il subject del gruppo quando presente.
          */
         suspend fun getWordMessages(
             word: String,
@@ -1026,31 +1025,7 @@ class AnalyticsRepository
                     )
                 if (raw.isEmpty()) return@withContext emptyList()
 
-                // Raccoglie i JID di chat 1-a-1 che hanno bisogno di risoluzione nome
-                val jidsToResolve =
-                    raw
-                        .filter { !it.chatDisplayName.endsWith("@g.us") }
-                        .map { it.chatDisplayName }
-                        .distinct()
-
-                val chatNames =
-                    if (jidsToResolve.isNotEmpty()) {
-                        contactDao.resolveContactNames(jidsToResolve)
-                    } else {
-                        emptyMap()
-                    }
-
-                raw.map { msg ->
-                    val resolvedName =
-                        if (msg.chatDisplayName.endsWith("@g.us")) {
-                            // Per i gruppi, chatDisplayName contiene gia' il subject o il JID.
-                            // Se e' un JID (fallback nel DAO), proviamo a risolverlo.
-                            contactDao.resolveContactName(msg.chatDisplayName) ?: msg.chatDisplayName.substringBefore("@")
-                        } else {
-                            chatNames[msg.chatDisplayName] ?: msg.chatDisplayName.substringBefore("@")
-                        }
-                    msg.copy(chatDisplayName = resolvedName)
-                }
+                resolveWordMessageChatNames(raw, contactDao::resolveContactNames)
             }
 
         suspend fun getCallStats(
@@ -1853,3 +1828,14 @@ class AnalyticsRepository
                 .map { it.key }
         }
     }
+
+internal fun resolveWordMessageChatNames(
+    messages: List<WordMessageResult>,
+    resolveNames: (List<String>) -> Map<String, String>,
+): List<WordMessageResult> {
+    val names = resolveNames(messages.map { it.chatDisplayName }.distinct())
+    return messages.map { message ->
+        val resolvedName = names[message.chatDisplayName] ?: message.chatDisplayName.substringBefore("@")
+        message.copy(chatDisplayName = resolvedName)
+    }
+}

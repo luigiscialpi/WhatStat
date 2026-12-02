@@ -25,6 +25,7 @@ import it.luigiscialpi.chatstat.domain.lexical.LexicalAccumulator
 import it.luigiscialpi.chatstat.domain.lexical.LexicalRanking
 import it.luigiscialpi.chatstat.domain.lexical.LexicalTokenizer
 import it.luigiscialpi.chatstat.domain.lexical.SenderEmojiAccumulator
+import it.luigiscialpi.chatstat.domain.wordsearch.WordSearchMatcher
 import java.time.ZoneId
 import java.util.TimeZone
 import java.util.concurrent.CancellationException
@@ -1197,56 +1198,6 @@ class MessageDao
         }
 
         /**
-         * Conta le occorrenze di [searchWord] in [text].
-         * Se [isCaseSensitive] è true, confronta rispettando maiuscole/minuscole.
-         * Se [isExactMatch] è true, conta solo parole intere (confini Unicode).
-         */
-        private fun countOccurrences(
-            text: String,
-            searchWord: String,
-            isCaseSensitive: Boolean,
-            isExactMatch: Boolean,
-        ): Int {
-            if (isExactMatch) {
-                // Pattern con lookbehind/lookahead Unicode per word boundary
-                val flags = if (isCaseSensitive) 0 else java.util.regex.Pattern.CASE_INSENSITIVE or java.util.regex.Pattern.UNICODE_CASE
-                val pattern =
-                    java.util.regex.Pattern.compile(
-                        "(?<!\\p{L})" + java.util.regex.Pattern.quote(searchWord) + "(?!\\p{L})",
-                        flags,
-                    )
-                val matcher = pattern.matcher(text)
-                var count = 0
-                while (matcher.find()) count++
-                return count
-            } else {
-                val haystack = if (isCaseSensitive) text else text.lowercase()
-                val needle = if (isCaseSensitive) searchWord else searchWord.lowercase()
-                var count = 0
-                var index = 0
-                while (true) {
-                    val found = haystack.indexOf(needle, index)
-                    if (found == -1) break
-                    count++
-                    index = found + 1
-                }
-                return count
-            }
-        }
-
-        /**
-         * Verifica se [text] contiene [searchWord] rispettando le opzioni di ricerca.
-         */
-        private fun textContains(
-            text: String,
-            searchWord: String,
-            isCaseSensitive: Boolean,
-            isExactMatch: Boolean,
-        ): Boolean {
-            return countOccurrences(text, searchWord, isCaseSensitive, isExactMatch) > 0
-        }
-
-        /**
          * Ricerca una parola e restituisce il conteggio OCCORRENZE ESATTE per mittente.
          * Usa from_me per distinguere i messaggi propri da quelli ricevuti,
          * poiché nelle chat 1-a-1 sender_jid_row_id è sempre 0.
@@ -1273,6 +1224,7 @@ class MessageDao
                 }
 
             if (terms.isEmpty()) return emptyList()
+            val matchers = terms.map { WordSearchMatcher(it, isCaseSensitive, isExactMatch) }
 
             val conditions = mutableListOf("m.text_data IS NOT NULL", "m.message_type = 0")
             val args = mutableListOf<String>()
@@ -1363,8 +1315,8 @@ class MessageDao
                     var matchFound = false
 
                     if (multiWordMode == 2) { // OR logic: at least one term
-                        for (term in terms) {
-                            val count = countOccurrences(text, term, isCaseSensitive, isExactMatch)
+                        for (matcher in matchers) {
+                            val count = matcher.countOccurrences(text)
                             if (count > 0) {
                                 matchFound = true
                                 totalOccurrences += count
@@ -1372,8 +1324,8 @@ class MessageDao
                         }
                     } else { // OFF or AND logic: all terms must be present
                         var allTermsPresent = true
-                        for (term in terms) {
-                            val count = countOccurrences(text, term, isCaseSensitive, isExactMatch)
+                        for (matcher in matchers) {
+                            val count = matcher.countOccurrences(text)
                             if (count == 0) {
                                 allTermsPresent = false
                                 break
@@ -1430,6 +1382,7 @@ class MessageDao
                 }
 
             if (terms.isEmpty()) return emptyList()
+            val matchers = terms.map { WordSearchMatcher(it, isCaseSensitive, isExactMatch) }
 
             val conditions = mutableListOf("m.text_data IS NOT NULL", "m.message_type = 0")
             val args = mutableListOf<String>()
@@ -1505,21 +1458,9 @@ class MessageDao
                     // Verifica presenza termini
                     var matchFound = false
                     if (multiWordMode == 2) { // OR
-                        for (term in terms) {
-                            if (textContains(text, term, isCaseSensitive, isExactMatch)) {
-                                matchFound = true
-                                break
-                            }
-                        }
+                        matchFound = matchers.any { it.contains(text) }
                     } else { // OFF or AND
-                        var allTermsPresent = true
-                        for (term in terms) {
-                            if (!textContains(text, term, isCaseSensitive, isExactMatch)) {
-                                allTermsPresent = false
-                                break
-                            }
-                        }
-                        matchFound = allTermsPresent
+                        matchFound = matchers.all { it.contains(text) }
                     }
 
                     if (matchFound) {

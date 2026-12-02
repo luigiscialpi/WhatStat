@@ -1,7 +1,7 @@
 # WhatStat / ChatStat - Piano di ottimizzazione prestazioni (DB grandi)
 
 Data: 2026-11-27 (aggiornato 2026-12-02 per Fase 4 e rivalutazione Fase 3)
-Stato: FASI 0-2 COMPLETATE; FASE 3 SOSPESA/NON PRIORITARIA; FASE 4 IN CORSO (passo 4.0 e patch 4.1 completati). Patch 4.1: A-9, ktlint, compilazioni Debug/Release e test JVM passano; check manuale debounce su Redmi Note 9 Pro con DB Root reale (`1.145.075` messaggi) passa: nessun chip immediato, suggerimenti dopo il debounce, ricerca avviata dal chip senza suggerimenti residui. C-9 completo resta dopo 4.2. Fase 0 completata secondo i criteri espliciti; cache fredda controllata non misurata. C-2 confrontato con `origin/master` precedente a entrambe le fasi, non con uno snapshot tra Fase 1 e Fase 2. Patch 1.1-1.6 e 2.1-2.6 implementate. Fase 1: test A/C lessicali, C-3 e C-6 passano; soglie lessicali a 1 e 3 worker raggiunte con il percorso baseline. Il confronto di apertura Dashboard da cache e' nella sezione 8, con i limiti della strumentazione indicati. Fase 2 A-6/A-7, B-1..B-4 e C-2 passano; C-1 verifica i golden legacy S/M dopo la rimozione DAO. D4, D5 e D8 decise; D6 (Fase 3) rimandata fuori da quel merge e rivalutata come sospesa il 2026-12-02. Livello D completato per le voci eseguite su Redmi con DB reale (`1.144.844` messaggi): parita' 0 differenze (`global_stats_v5`, `global_slow_v4`, chat 80, `senderBreakdown` 172 barre), "Per Persona" chiuso come non riprodotto, analisi lessicale e chiusura forzata OK, anomalia Dashboard chiarita (immagini sticker Root pre-esistente fuori ambito), Lite stesso ZIP riuscito; non eseguiti a rischio basso (intervallo personalizzato, grafici/tooltip, rinomina/eliminazione Lite). Build type di misura rimossi dal repo; casi limite coperti da test JVM (`ba50c046`).
+Stato: FASI 0-2 COMPLETATE; FASE 3 SOSPESA/NON PRIORITARIA; FASE 4 IN CORSO (passo 4.0 e patch 4.1-4.2 completati). Patch 4.1: A-9 e check manuale debounce su Redmi Note 9 Pro con DB Root reale (`1.145.075` messaggi) passano. Patch 4.2: A-10, C-7, ktlint, compilazioni Debug/Release e test JVM passano. C-9 resta da misurare dopo 4.2. Fase 0 completata secondo i criteri espliciti; cache fredda controllata non misurata. C-2 confrontato con `origin/master` precedente a entrambe le fasi, non con uno snapshot tra Fase 1 e Fase 2. Patch 1.1-1.6 e 2.1-2.6 implementate. Fase 1: test A/C lessicali, C-3 e C-6 passano; soglie lessicali a 1 e 3 worker raggiunte con il percorso baseline. Il confronto di apertura Dashboard da cache e' nella sezione 8, con i limiti della strumentazione indicati. Fase 2 A-6/A-7, B-1..B-4 e C-2 passano; C-1 verifica i golden legacy S/M dopo la rimozione DAO. D4, D5 e D8 decise; D6 (Fase 3) rimandata fuori da quel merge e rivalutata come sospesa il 2026-12-02. Livello D completato per le voci eseguite su Redmi con DB reale (`1.144.844` messaggi): parita' 0 differenze (`global_stats_v5`, `global_slow_v4`, chat 80, `senderBreakdown` 172 barre), "Per Persona" chiuso come non riprodotto, analisi lessicale e chiusura forzata OK, anomalia Dashboard chiarita (immagini sticker Root pre-esistente fuori ambito), Lite stesso ZIP riuscito; non eseguiti a rischio basso (intervallo personalizzato, grafici/tooltip, rinomina/eliminazione Lite). Build type di misura rimossi dal repo; casi limite coperti da test JVM (`ba50c046`).
 Riferimento codice Fasi 0-2 (storico): branch `master`, commit `0e05756` (package `com.whatstats`).
 Riferimento codice Fase 4 (corrente): branch `chatstat`, commit `a899f8af` (package `it.luigiscialpi.chatstat`).
 Task o Jira: da associare.
@@ -1097,6 +1097,15 @@ Tempi desktop `root_L.db` (mediana su 3 run, ms):
 
 Nota `lite_L`: serie interrotta dopo `getMediaFilesLarge` = `1.019.556 ms` (~17 min) sul primo run; `lite_L` r2/r3 non eseguiti. Su `root_L`, `searchWordExactGlobal` compila `Pattern` per riga e impiega `87,5 s` mediani per una singola chiamata (~175 s con la doppia scansione attuale di `WordSearchViewModel`).
 
+### Patch 4.2: A-10 e C-7, 2026-12-02
+
+- `A-10`: PASS. `WordSearchMatcherTest` confronta conteggio e match booleano con l'implementazione legacy per maiuscole, esatto, spazi, metacaratteri regex, accenti, U+0130 ed emoji.
+- `C-7`: PASS su Redmi Note 9 Pro USB, Debug. `WordSearchParityTest` (`2` test) confronta `searchWordFrequency` e `searchWordMessages` con l'oracolo legacy sui fixture root/lite S per tutte le combinazioni di `isCaseSensitive`, `isExactMatch`, `onlyQuestions` e `multiWordMode` 0/1/2.
+- Il fixture root/lite S crea un gruppo senza `subject`; `resolveWordMessageChatNames`, usato da `AnalyticsRepository.getWordMessages`, restituisce lo stesso nome del resolver precedente e passa il JID di gruppo una sola volta al resolver batch.
+- `AnalyticsRepository.getWordMessages` eseguito anche sul DB Root reale Redmi (`1.145.075` messaggi): parita' col DAO su un gruppo reale per le stesse opzioni. Il DB reale non contiene gruppi con `subject` nullo e testo; quel caso resta coperto dal fixture S.
+- `ktlintCheck`, `:app:compileDebugKotlin`, `:app:compileReleaseKotlin`, `:app:compileDebugAndroidTestKotlin` e `:app:testDebugUnitTest`: PASS.
+- `C-9`: NON ESEGUITO. Le misure prima/dopo su L e sul telefono reale restano necessarie prima di valutare 4.6.
+
 ---
 
 ## 9. Checklist di chiusura
@@ -1127,7 +1136,7 @@ Nota `lite_L`: serie interrotta dopo `getMediaFilesLarge` = `1.019.556 ms` (~17 
 - [x] Rivalutazione Fase 3 completata (2026-12-02): sospesa come non prioritaria (D6).
 - [x] Fase 4, passo 4.0: esteso `tools/perf/gen_synthetic_db.py` (`message_media` + `addon_message_media` con RNG isolato), creato `tools/perf/phase4_oracle.py`, baseline registrata e golden S/M Fase 2 verificati invariati.
 - [x] Fase 4, patch 4.1 implementata: doppia scansione rimossa, debounce 300 ms, cancellazione job pendenti e ranking suggerimenti per prefisso; A-9 passa. Check manuale su Redmi Note 9 Pro con DB Root reale (`1.145.075` messaggi): nessun chip immediato, suggerimenti dopo il debounce, chip avvia la ricerca senza riapparire.
-- [ ] Fase 4, patch 4.2: precompilazione `WordSearchMatcher` + batch `@g.us`; A-10 e C-7 passano.
+- [x] Fase 4, patch 4.2: precompilazione `WordSearchMatcher` + batch `@g.us`; A-10 e C-7 passano (dettagli sopra).
 - [ ] Fase 4, patch 4.3: indice `idx_addon_media_row` e riscrittura 5 query `all_media`; B-5, B-6 e C-8 passano; soglie 6.6 raggiunte e report in sezione 8.
 - [ ] Fase 4, misure C-9 su telefono reale e decisione esplicita su 4.5 (anteprima) e 4.6 (FTS).
 - [ ] Fase 4, Livello D manuale e verifica `ktlintCheck` + compilazioni Debug/Release + `testDebugUnitTest`.
