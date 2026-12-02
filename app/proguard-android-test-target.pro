@@ -41,7 +41,12 @@
 -keep class it.luigiscialpi.chatstat.domain.lexical.LexicalRanking { *; }
 -keep class it.luigiscialpi.chatstat.domain.activity.** { *; }
 -keep class it.luigiscialpi.chatstat.data.db.model.EmojiStat { *; }
+-keep class it.luigiscialpi.chatstat.data.db.model.LinkStat { *; }
+-keep class it.luigiscialpi.chatstat.data.db.model.MediaStat { *; }
+-keep class it.luigiscialpi.chatstat.data.db.model.MediaTypeStat { *; }
 -keep class it.luigiscialpi.chatstat.data.db.model.UserEmojiStat { *; }
+-keep class it.luigiscialpi.chatstat.data.db.model.WordMessageResult { *; }
+-keep class it.luigiscialpi.chatstat.data.db.model.WordSearchResult { *; }
 -keep,allowoptimization,allowobfuscation class it.luigiscialpi.chatstat.data.db.ActiveDatabaseProvider {
     public <init>(...);
     public boolean isLiteMode();
@@ -59,6 +64,11 @@
     public *** getSlowGlobalStats(...);
     public *** getQuickChatStats(...);
     public *** getSlowChatStats(...);
+    public *** searchWord*(...);
+    public *** getWordMessages*(...);
+    public *** getWordSuggestions*(...);
+    public *** getMediaFiles*(...);
+    public *** getLinkStats*(...);
 }
 -keep,allowoptimization,allowobfuscation class it.luigiscialpi.chatstat.data.cache.CacheManager {
     public <init>(...);
@@ -79,4 +89,11 @@
     public *** getEmojiStatsBySender(...);
     public *** getMonthlyTrend*(...);
     public *** buildLexicalDeltaStream*(...);
+    public *** searchWordFrequency*(...);
+    public *** searchWordMessages*(...);
+    public *** getMediaFiles*(...);
+    public *** getMediaStats*(...);
+    public int getMediaCount*(...);
+    public *** getLinkStats*(...);
+    public *** getLinkStatsBySender*(...);
 }

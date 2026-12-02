@@ -1,11 +1,12 @@
-# WhatStat - Piano di ottimizzazione prestazioni (DB grandi)
+# WhatStat / ChatStat - Piano di ottimizzazione prestazioni (DB grandi)
 
-Data: 2026-11-27
-Stato: COMPLETATO (Fasi 0-2). Fase 0 completata secondo i criteri espliciti; cache fredda controllata non misurata. C-2 confrontato con `origin/master` precedente a entrambe le fasi, non con uno snapshot tra Fase 1 e Fase 2. Patch 1.1-1.6 e 2.1-2.6 implementate. Fase 1: test A/C lessicali, C-3 e C-6 passano; soglie lessicali a 1 e 3 worker raggiunte con il percorso baseline. Il confronto di apertura Dashboard da cache e' nella sezione 8, con i limiti della strumentazione indicati. Fase 2 A-6/A-7, B-1..B-4 e C-2 passano; C-1 verifica i golden legacy S/M dopo la rimozione DAO. D4, D5 e D8 decise; D6 (Fase 3) rimandata fuori da questo merge per decisione del proprietario. Livello D completato per le voci eseguite su Redmi con DB reale (`1.144.844` messaggi): parita' 0 differenze (`global_stats_v5`, `global_slow_v4`, chat 80, `senderBreakdown` 172 barre), "Per Persona" chiuso come non riprodotto, analisi lessicale e chiusura forzata OK, anomalia Dashboard chiarita (immagini sticker Root pre-esistente fuori ambito), Lite stesso ZIP riuscito; non eseguiti a rischio basso (intervallo personalizzato, grafici/tooltip, rinomina/eliminazione Lite). Build type di misura rimossi dal repo; casi limite coperti da test JVM (`ba50c046`).
-Riferimento codice: branch `master`, commit `0e05756`.
+Data: 2026-11-27 (aggiornato 2026-12-02 per Fase 4 e rivalutazione Fase 3)
+Stato: FASI 0-2 COMPLETATE; FASE 3 SOSPESA/NON PRIORITARIA; FASE 4 PIANIFICATA (non ancora eseguita). Fase 0 completata secondo i criteri espliciti; cache fredda controllata non misurata. C-2 confrontato con `origin/master` precedente a entrambe le fasi, non con uno snapshot tra Fase 1 e Fase 2. Patch 1.1-1.6 e 2.1-2.6 implementate. Fase 1: test A/C lessicali, C-3 e C-6 passano; soglie lessicali a 1 e 3 worker raggiunte con il percorso baseline. Il confronto di apertura Dashboard da cache e' nella sezione 8, con i limiti della strumentazione indicati. Fase 2 A-6/A-7, B-1..B-4 e C-2 passano; C-1 verifica i golden legacy S/M dopo la rimozione DAO. D4, D5 e D8 decise; D6 (Fase 3) rimandata fuori da quel merge e rivalutata come sospesa il 2026-12-02. Livello D completato per le voci eseguite su Redmi con DB reale (`1.144.844` messaggi): parita' 0 differenze (`global_stats_v5`, `global_slow_v4`, chat 80, `senderBreakdown` 172 barre), "Per Persona" chiuso come non riprodotto, analisi lessicale e chiusura forzata OK, anomalia Dashboard chiarita (immagini sticker Root pre-esistente fuori ambito), Lite stesso ZIP riuscito; non eseguiti a rischio basso (intervallo personalizzato, grafici/tooltip, rinomina/eliminazione Lite). Build type di misura rimossi dal repo; casi limite coperti da test JVM (`ba50c046`).
+Riferimento codice Fasi 0-2 (storico): branch `master`, commit `0e05756` (package `com.whatstats`).
+Riferimento codice Fase 4 (corrente): branch `chatstat`, commit `a899f8af` (package `it.luigiscialpi.chatstat`).
 Task o Jira: da associare.
 
-Obiettivo: DB da circa 1M messaggi. Dashboard, ChatDetailScreen e "Analisi lessicale" sono state misurate su Redmi Note 9 Pro con DB WhatsApp reale. Le misure e i limiti Debug sono in sezione 8.
+Obiettivo: DB da circa 1M messaggi. Dashboard, ChatDetailScreen e "Analisi lessicale" sono state misurate su Redmi Note 9 Pro con DB WhatsApp reale. Le misure e i limiti Debug sono in sezione 8. La Fase 4 estende le ottimizzazioni a Radar Parole (`WordSearch`) e Media Gallery / Media & Link (`MediaStats` e query `all_media`).
 
 Il documento e' scritto per un esecutore (AI o persona) che NON conosce il codice. La sezione 6 definisce i test che l'AI esegue dopo ogni fase.
 
@@ -16,7 +17,7 @@ Il documento e' scritto per un esecutore (AI o persona) che NON conosce il codic
 2. Decisioni
 3. Fatti verificati e trappole
 4. Baseline misurata
-5. Piano di sviluppo (Fasi 0-3)
+5. Piano di sviluppo (Fasi 0-4)
 6. Piano di test
 7. Fuori scope
 8. Registro risultati
@@ -48,11 +49,15 @@ Il documento e' scritto per un esecutore (AI o persona) che NON conosce il codic
 
 Ridurre i tempi di lettura. Nessun numero mostrato cambia.
 
-Dentro:
+Dentro (Fasi 1-2):
 - Analisi lessicale (parole ed emoji), globale e per chat.
 - Query delle distribuzioni (oraria, settimanale, giorno del mese, mese dell'anno, anno, trend mensile).
 - Memoria usata durante l'analisi.
 - Progress e cancellazione dell'analisi.
+
+Dentro (Fase 4):
+- Radar Parole (`WordSearchScreen` / `WordSearchViewModel` / `MessageDao.searchWordFrequency`, `searchWordMessages`, `AnalyticsRepository.getWordSuggestions`).
+- Media Gallery e Media & Link (`MediaStatsViewModel`, `MediaGallerySheet`, `MessageDao.getMediaFiles`, `getMediaStats`, `getMediaCount`, `getLinkStats`, `getLinkStatsBySender`, opzionale `getTopDomains`).
 
 Fuori: scrittura dell'import Lite. Gia' ottimizzata: transazione unica, prepared statement, indici creati dopo l'insert.
 
@@ -63,19 +68,23 @@ Fuori: scrittura dell'import Lite. Gia' ottimizzata: transazione unica, prepared
 | ID | Argomento | Decisione | Stato |
 |---|---|---|---|
 | D1 | Semantica | Tutti gli output identici al codice attuale. Prova: sezione 6. | Decisa |
-| D2 | File indice `.gz` e chiavi cache | Invariati in Fase 1 e 2. Nessun bump di versione. | Decisa |
+| D2 | File indice `.gz` e chiavi cache | Invariati in Fase 1, 2 e 4. Nessun bump di versione. | Decisa |
 | D3 | Soglie di accettazione | Relative alla baseline misurata nello stesso ambiente. Mai assolute. | Decisa |
 | D4 | Worker paralleli lessicale | 3. Il pool WAL di Android ha tipicamente 4 connessioni: ne resta 1 per la UI. Verificare su device che il valore regga. | Decisa |
 | D5 | Parimerito nelle top-N parole/emoji | Conteggio decrescente, poi parola crescente. Oggi l'ordine dipende dall'ordine di inserzione nella mappa e con il parallelismo cambierebbe. Cambia l'ordine visibile dei parimerito rispetto a oggi: e' voluto. | Decisa |
-| D6 | Pre-aggregazione (Fase 3) | Proposta: file SQLite separato `stats_agg_<ns>.db`, non tabelle dentro `msgstore.db`. | Rimandata |
+| D6 | Pre-aggregazione (Fase 3) | Proposta: file SQLite separato `stats_agg_<ns>.db`, non tabelle dentro `msgstore.db`. Rivalutata il 2026-12-02: costi su disco, complessita' di migrazione/invalidazione e copertura solo parziale dei colli di bottiglia residui superano il beneficio attuale. | Sospesa (non prioritaria) |
 | D7 | Librerie di test | Niente Robolectric, niente MockK. Logica pura in classi senza dipendenze Android, testate in JVM. | Proposta |
 | D8 | Test a livello repository | `AnalyticsRepository` viene costruito esplicitamente nel test Android con dipendenze reali; niente `hilt-android-testing`. | Decisa |
+| D9 | Rimozione `searchWordDirect` (Fase 4) | Rimuovere la prima chiamata `analyticsRepository.searchWordDirect` in `WordSearchViewModel.search()`. Il risultato finale resta identico (`searchWord` sovrascriveva comunque `_results`); scompare solo la lista intermedia con JID/numeri non risolti e si elimina il `catch` che inghiottiva `CancellationException`. | Decisa |
+| D10 | Anteprima messaggi `WordSearch` (Fase 4) | Non aggiungere `LIMIT` SQL o paginazione DB in `searchWordMessages` senza approvazione del proprietario: `WordMessageSheet` mostra il totale `messages.size`, i rimanenti su "Carica altri" e il toggle di ordinamento. | Rimandata (serve decisione UI) |
+| D11 | FTS / indici sottostringa `WordSearch` (Fase 4) | Non introdurre tabelle FTS o trigram nella prima iterazione della Fase 4. La ricerca default usa sottostringhe (`LIKE '%x%'`, es. `casa` trova anche `casale` e `incasato`), non coperte da FTS3/4 standard, e FTS5 trigram richiede SQLite >= 3.34 (non garantito su Android API 26-33). Valutare solo dopo misure reali C-9 sul telefono post 4.1-4.2. | Decisa |
+| D12 | Streaming `getTopDomains` (Fase 4) | Opzionale e a bassa priorita' (patch 4.4): salva picco di memoria caricando i testi link in streaming, non migliora il tempo SQL. Richiede scelta sul calcolo di `onProgress` senza `texts.size`. | Proposta |
 
 ---
 
 ## 3. Fatti verificati e trappole
 
-Verificati leggendo il codice. File sotto `app/src/main/java/com/whatstats/`.
+Verificati leggendo il codice. Nota sul rename: nelle sottosezioni 3.1-3.4 i percorsi storici si riferiscono a `com/whatstats/`; sul codice attuale (branch `chatstat`, sottosezioni 3.5-3.6 e Fase 4) i file stanno sotto `app/src/main/java/it/luigiscialpi/chatstat/`.
 
 ### 3.1 Analisi lessicale
 
@@ -118,6 +127,35 @@ Verificati leggendo il codice. File sotto `app/src/main/java/com/whatstats/`.
 4. `.gitignore` esclude `*.db`. I DB sintetici si generano. Non si committano.
 5. Sandbox cloud usato per scrivere questo piano: `ANDROID_HOME` assente. Il wrapper Gradle non scarica la distribuzione. I livelli A e C non erano eseguibili li'.
 
+### 3.5 Radar Parole (WordSearch)
+
+Verificati sul codice attuale (`it/luigiscialpi/chatstat/`):
+
+1. **Doppia scansione in `WordSearchViewModel.search`** (`ui/screen/wordsearch/WordSearchViewModel.kt` ~311-362): chiama `analyticsRepository.searchWordDirect(...)` (che invoca `messageDao.searchWordFrequency` con `limit` di default 20 e senza risolvere i nomi o `@lid`) dentro `try { ... } catch (e2: Exception) { }`, imposta `_results`, poi chiama `analyticsRepository.searchWord(...)` (che invoca di nuovo `messageDao.searchWordFrequency` con `limit` 50 in Lite / 20 in Root e risolve nomi e `@lid`). Effetti: ogni ricerca scandisce `message` due volte, mostra un flash intermedio con numeri grezzi al posto dei nomi e il `catch (e2: Exception)` inghiotte `CancellationException` se l'utente annulla durante la prima chiamata. `searchWordDirect` non ha altri chiamanti.
+2. **Regex compilata per ogni riga** (`data/db/dao/MessageDao.kt`, `countOccurrences` ~1204-1235): in modalita' `isExactMatch = true`, compila `Pattern.compile("(?<!\\p{L})" + Pattern.quote(searchWord) + "(?!\\p{L})", flags)` su ogni messaggio restituito dal cursore sia in `searchWordFrequency` (~1367, ~1376) sia in `searchWordMessages` (~1509, ~1517 tramite `textContains`). In modalita' `isExactMatch = false`, esegue `searchWord.lowercase()` per ogni riga. Inoltre `searchWordMessages` chiama `countOccurrences` per contare tutte le occorrenze quando gli basta sapere `> 0`.
+3. **Suggerimenti ordinati prima di filtrare** (`data/repository/AnalyticsRepository.kt`, `getWordSuggestions` ~1807-1831): quando l'indice lessicale `.gz` esiste su disco/RAM, chiama `LexicalRanking.orderedEntries(index.wordFrequencies)` ordinando l'intera mappa del vocabolario a ogni tasto prima di `.filter { it.key.startsWith(normalizedQuery) }.take(10)`.
+4. **`DEBOUNCE_MS` dichiarato ma inutilizzato** (`WordSearchViewModel.kt` ~117, ~213-228): `DEBOUNCE_MS = 300L` e' definito nel companion object, ma `onSearchQueryChange` lancia subito `getWordSuggestions` (che senza indice `.gz` esegue `getWordSuggestionsFromDb` con `LIKE '%prefix%' LIMIT 500` a ogni tasto). Trappola: se si aggiunge `delay(DEBOUNCE_MS)` in `onSearchQueryChange`, `startSearch()` (~230) deve annullare `suggestionsJob?.cancel()` (e cosi' `cancelSearch()`), perche' il click su un chip suggerimento (`WordSearchScreen.kt` ~321-322) chiama `onSearchQueryChange(suggestion)` seguito subito da `startSearch()`: senza cancel, il job debounced riapparirebbe dopo 300 ms sovrascrivendo `_suggestions = emptyList()`.
+5. **Anteprima messaggi e N+1 gruppi senza `subject`** (`MessageDao.kt` `searchWordMessages` ~1413-1545; `AnalyticsRepository.kt` `getWordMessages` ~1031-1082; `WordSearchScreen.kt` `WordMessageSheet` ~572-725): `searchWordMessages` materializza in RAM tutti i messaggi corrispondenti (`List<WordMessageResult>`), anche se `WordMessageSheet` ne mostra 50 alla volta (`displayedCount = 50`). Tuttavia la sheet visualizza il totale `messages.size`, i rimanenti in "Carica altri" e l'ordinamento crescente/decrescente, quindi aggiungere un `LIMIT` SQL cambia la UI (D10). Inoltre in `getWordMessages` (~1073-1076), per i gruppi senza `subject` (`chatDisplayName.endsWith("@g.us")`), `contactDao.resolveContactName` viene chiamato dentro `raw.map` per ogni messaggio (N+1 query).
+6. **Indice testo e `LIKE '%x%'`** (`data/db/RootIndexes.kt` ~48): `idx_message_chat_text ON message (chat_row_id, message_type) WHERE text_data IS NOT NULL` esiste solo in Root (assente in `LiteDatabase.kt`) e non contiene `text_data`. In ricerca globale `searchWordFrequency` esegue `SCAN message`; in ricerca per chat usa `idx_message_chat_text`. Il tokenizer lessicale della Fase 1 non si applica perche' la ricerca default cerca sottostringhe arbitrarie (D11).
+
+### 3.6 Media Gallery, Media Stats e Link Stats
+
+Verificati sul codice attuale (`MessageDao.kt`, `AnalyticsRepository.kt`, `RootIndexes.kt`, `LiteDatabase.kt`, `DB_Messages.md`) e su SQLite 3.53.4:
+
+1. **Cinque query usano la CTE `all_media` in `MessageDao.kt`**:
+   - `getMediaFiles` (~2325, `JOIN all_media`): alimenta `MediaGallerySheet` tramite `MediaStatsViewModel.loadMediaGalleryForContact` (`MediaStatsViewModel.kt` ~483).
+   - `getMediaStats` (~745, `JOIN all_media`): alimenta `getQuickChatStats` -> `ChatDetailScreen` (misurato a 1.106-1.735 ms su Redmi chat 80 in sezione 8).
+   - `getMediaCount` (~969, `JOIN all_media`): alimenta `getQuickGlobalStats` -> `DashboardScreen` (misurato a 196-2.532 ms su Redmi in sezione 8).
+   - `getLinkStats` (~1639, `LEFT JOIN all_media`): alimenta l'apertura globale di `MediaStatsScreen`.
+   - `getLinkStatsBySender` (~1711, `LEFT JOIN all_media`): alimenta l'apertura di `MediaStatsScreen` per chat e il breakdown dei gruppi.
+2. **Piano di esecuzione attuale (`EXPLAIN QUERY PLAN`)**: la CTE `WITH all_media AS (SELECT ... FROM message_media UNION ALL SELECT ... FROM addon_message_media)` forza SQLite a eseguire `CO-ROUTINE all_media` o `MATERIALIZE all_media` con `SCAN message_media`, `SCAN addon_message_media` e `AUTOMATIC COVERING INDEX (message_row_id=?)` anche per chat piccole (`chat_row_id = ?`). Su DB reale WhatsApp `message_media` ha 52 colonne con BLOB (`media_key`, `first_scan_sidecar`) e `addon_message_media` 25 colonne (`DB_Messages.md` ~3, ~651).
+3. **Trappola indice mancante su `addon_message_media`**: `RootIndexes.kt` (~34) e `LiteDatabase.kt` (~316) indicizzano `message_media (message_row_id)` (`idx_message_media_row`), ma ne' `RootIndexes`, ne' `LiteDatabase`, ne' WhatsApp (`DB_Messages.md`) creano un indice su `addon_message_media (message_row_id)`. Riscrivendo `getMediaFiles` o `getMediaStats` come `UNION ALL` senza questo indice, il ramo `addon_message_media` fa comunque `SCAN mm` e `USE TEMP B-TREE FOR ORDER BY`. Aggiungendo `idx_addon_media_row ON addon_message_media (message_row_id)` (protetto da try/catch per-indice in `RootIndexes.createAll` come da patch 2.6), `getMediaFiles` con filtro chat/jid usa `MERGE (UNION ALL)` guidato da `idx_message_cover_chat` su entrambi i rami senza `TEMP B-TREE`.
+4. **Trappola `ORDER BY` nei composti `UNION ALL`**: in SQLite l'`ORDER BY` finale di un `UNION ALL` ordina l'output composto e non ammette prefissi di tabella (`m.timestamp`). Servono alias espliciti nella `SELECT` (es. `m.timestamp AS timestamp` e `ORDER BY timestamp DESC`).
+5. **Trappola `LEFT JOIN all_media` in `getLinkStats` e `getLinkStatsBySender`**: non puo' essere riscritta come semplice `UNION ALL` (raddoppierebbe i messaggi solo testo/link) ne' con un `LEFT JOIN` su `addon_message_media` che testi `amm.mime_type IS NULL` (senza riga corrispondente in `addon_message_media`, `amm.mime_type` e' sempre `NULL`). Inoltre nella query attuale un messaggio con `message_type IN (1, 2, 3, 13)` e nessuna riga in `message_media`/`addon_message_media` viene conteggiato come media (`mm.mime_type IS NULL`), mentre se ha solo righe con `mime_type = 'application/pdf'` viene escluso. Sostituendo `LEFT JOIN all_media` con predicati `EXISTS`/`NOT EXISTS` e `SUM(CASE ... THEN 1 ELSE 0 END)` su `message m` (i `JOIN` verso `chat` e `jid` sono 1:1 su chiave primaria), la semantica resta identica per ogni combinazione di righe e spariscono sia `MATERIALIZE all_media` sia `USE TEMP B-TREE FOR count(DISTINCT)`.
+6. **`getTopDomains` e `getLinkTexts`**: `AnalyticsRepository.getTopDomains` (~1230-1289) carica tutta la lista `List<Pair<String, Long>>` da `messageDao.getLinkTexts` (~2176-2242) prima di applicare `urlPattern`. Lo streaming riduce i picchi RAM ma non migliora i tempi SQL; `onProgress` usa `texts.size` (D12).
+7. **Thumbnail video e durate gia' efficienti**: `MessageDao.getMessageThumbnail` (~2496) interroga `message_thumbnail` per chiave primaria (`message_row_id PRIMARY KEY`); `getMediaFiles` (~2365) legge `message_media.media_duration` direttamente nella query della galleria (`addon_message_media` non ha `media_duration`, quindi restituisce `NULL`).
+8. **Gap dell'harness attuale (`tools/perf/gen_synthetic_db.py`)**: lo script crea `message_media` e `addon_message_media` vuote nello schema `lite`; nello schema `root` crea `message_media` vuota e NON crea `addon_message_media` (`MessageDaoPerfTest.kt` ~157 la crea a mano per C-2). Nessun oracolo o test copre oggi `WordSearch` o `MediaStats`.
+
 ---
 
 ## 4. Baseline misurata
@@ -142,7 +180,7 @@ Limiti: Android e' piu' lento in assoluto. I rapporti sono indicativi. Le 5 quer
 
 ## 5. Piano di sviluppo
 
-Ordine obbligatorio: Fase 0, poi 1, poi 2. La Fase 3 parte solo dopo approvazione di un design separato.
+Ordine obbligatorio: Fasi 0-2 completate su `master`. La Fase 3 e' sospesa (vedi rivalutazione sotto). La Fase 4 si applica sul branch corrente `chatstat` (package `it.luigiscialpi.chatstat`) partendo dal passo 4.0.
 
 ### Fase 0 - Harness e baseline
 
@@ -213,23 +251,47 @@ Fatto quando: A-6, A-7, B-2, B-3, C-1 passano. Query legacy rimosse solo dopo av
 
 ### Fase 3 - Pre-aggregazione persistente
 
-Solo scheda di design. NON implementare senza approvazione.
+Stato: **SOSPESA / NON PRIORITARIA** (rivalutazione 2026-12-02 dopo chiusura Fasi 0-2 su DB reale 1,14M messaggi e pianificazione Fase 4). NON implementare senza riapertura esplicita.
 
-Idea: tabelle riassuntive in un file SQLite separato (D6). Dashboard e filtri leggono tabelle piccole: millisecondi, anche per filtri oggi non in cache.
+Idea: tabelle riassuntive in un file SQLite separato (D6) per leggere Dashboard, ChatDetail e filtri temporali in millisecondi.
 
-Tabelle proposte:
+Tabelle proposte nel design originale:
 - `agg_activity(bucket_utc_15m, chat_id, sender_key, cnt)`
 - `agg_word(month, chat_id, sender_key, word, cnt)`
 - `agg_emoji(month, chat_id, sender_key, emoji, cnt)`
 - `agg_meta(last_processed_ts, text_count, db_signature, schema_version)`
 
-Punti da risolvere nel design:
-- Costruzione incrementale col delta `lastProcessedTimestamp` (gia' usato dall'indice gz).
-- Lite: popolare durante l'import (`TextChatParser`, `LiteDbWriter`).
-- Invalidazione negli stessi punti dell'attuale cache (README sezione 3): `clearCache`, `clearRootCache`, `clearLiteCache`, `notifyLiteImportDone`, `notifyLiteChatDeleted`, `notifyLiteRenameChat`, `fullReset`.
-- Parole con filtro: oggi l'indice mensile e' approssimato (range >= 28 giorni) e sotto usa SQL esatto. Mantenere questa semantica.
-- Migrazione dal formato `.gz`. `PRAGMA user_version`.
-- Test: parita' con golden, invalidazione, migrazione, cancellazione a meta' costruzione.
+Rivalutazione 2026-12-02 (numeri reali da sezione 8 su Redmi Note 9 Pro, 1.144.844 messaggi):
+- **Cosa risolverebbe ancora:** (1) eliminerebbe il picco RAM di ~128 MB dovuto al caricamento di `word_index_monthly.gz` in memoria; (2) renderebbe incrementali sul delta i refresh Root di `getQuickGlobalStats` dopo un nuovo backup (oggi 13,7 s `benchrelease`, 16,1 s Debug); (3) velocizzerebbe i filtri temporali di `ChatDetail` su chat enormi (oggi ~5 s per filtro 1 anno su 429k messaggi) e il primo `getSlowChatStats` (se pre-aggregato per chat e mittente).
+- **Perche' non conviene svilupparla ora:**
+  1. I percorsi piu' frequenti sono gia' coperti: apertura `ALL_TIME` da cache in ~10-21 ms repository / ~966 ms avvio freddo; Dashboard senza cache scesa da 52 s a 11,6-13,7 s; filtri Dashboard gia' a 0,8-1,4 s (Debug); lessicale globale da 157-322 s a 10,7-17,4 s; `getQuickChatStats` su 429k messaggi a 3,3 s (destinata a scendere ancora eliminando `all_media` da `getMediaStats` nella patch 4.3, oggi 1,1-1,7 s).
+  2. Gran parte del tempo residuo di `getSlowChatStats` (15,7 s `benchrelease` su 429k messaggi) dipende da query SQL che Fase 3 non elimina: `getConversationStartersBySender` (6,5-11,9 s), `getMessageCountBySender` (4,9-5,5 s), `getAverageResponseTime` (4,2-4,5 s) e `getLongestMessage` (3,7 s).
+  3. Esplosione di cardinalita' e spazio su disco: `word_index_monthly.gz` senza `chat_id` ne' `sender_key` contiene gia' 1,42M righe; moltiplicato per `(month, chat_id, sender_key)` in `agg_word`, produrrebbe milioni di righe SQLite + B-tree su dispositivi gia' stretti di spazio (il Redmi di prova aveva 2,7 GB liberi al 98% di utilizzo, dopo +47-122 MiB per gli indici su `msgstore.db`). Inoltre migliaia/milioni di `UPSERT` SQLite rallenterebbero il primo build rispetto alle mappe in memoria.
+  4. Costo alto di manutenzione e bug surface: doppio DB, migrazione `.gz`, invalidazione sincronizzata su 7 percorsi (`clearCache`, `clearRootCache`, `clearLiteCache`, `notifyLiteImportDone`, `notifyLiteChatDeleted`, `notifyLiteChatRenamed`, `fullReset`), gestione cancellazioni/modifiche in Root (un delta `ts > lastTs` non intercetta messaggi eliminati), cancellazione a meta' costruzione.
+- **Condizioni per riaprire:** solo se emergono `OutOfMemoryError` su `word_index_monthly.gz` (comunque mitigabili senza DB separato, es. shard annuali o lettura in streaming) oppure se i refresh Root o i filtri ChatDetail diventano prioritari; in quel caso valutare una Fase 3 ridotta al solo `agg_activity` (tabella leggera senza vocabolario).
+
+### Fase 4 - Radar Parole e Media/Link
+
+#### 4.0 Brief operativo per l'esecutore (AI)
+
+Contesto e regole specifiche per questa fase:
+- Branch corrente: `chatstat`, package `it.luigiscialpi.chatstat` (sorgenti sotto `app/src/main/java/it/luigiscialpi/chatstat/`, test JVM sotto `app/src/test/java/it/luigiscialpi/chatstat/`, androidTest sotto `app/src/androidTest/java/it/luigiscialpi/chatstat/`). NON cercare file sotto `com/whatstats/`.
+- Prima di modificare qualsiasi file Kotlin/SQL: completa la patch 4.0 (estensione generatore sintetico senza alterare le righe `message`/`chat`/`jid` dei golden S/M di Fase 2, creazione oracolo Python `tools/perf/phase4_oracle.py`, rilevazione baseline).
+- Ordine di esecuzione obbligatorio: `4.0` -> `4.1` -> `4.2` -> `4.3`. Esegui poi le misure sul dispositivo (`C-7`, `C-8`, `C-9`).
+- Stop espliciti (NON implementare senza ok del proprietario): `4.5` (`LIMIT` su `searchWordMessages`, cambia la UI della bottom sheet) e `4.6` (FTS / indice sottostringhe per `LIKE '%x%'`, da valutare solo dopo i tempi reali `C-9` sul telefono).
+- Dopo ogni patch Kotlin esegui: `./gradlew ktlintFormat`, `./gradlew ktlintCheck`, `./gradlew :app:compileDebugKotlin :app:compileReleaseKotlin`, `./gradlew :app:testDebugUnitTest`. Esegui Livello B su Python e Livello C via `adb` se il device e' collegato, registrando tutti i numeri in sezione 8.
+
+| Patch | Cosa | Test |
+|---|---|---|
+| 4.0 | Estendi `tools/perf/gen_synthetic_db.py`: crea `addon_message_media` anche in schema `root`; popola `message_media` (~15-20% dei messaggi o media types `1,2,3,9,20`, inclusi `image/*`, `video/*`, `audio/*`, `application/pdf`, alcuni `mime_type IS NULL`, `media_duration`, `file_size`) e `addon_message_media` (0, 1 o >1 righe per messaggio, anche con `mime_type` misti) usando un `random.Random` separato DOPO l'inserimento di `message`/`chat`/`jid` per non alterare i golden S/M di Fase 2. Aggiungi `tools/perf/phase4_oracle.py` con le query legacy e i casi di parita' Fase 4. Registra la baseline (Python B-5/B-6 + device C-8/C-9 se disponibile). | B-5, B-6 (baseline), C-1/C-2 (non regressione golden S/M) |
+| 4.1 | `WordSearchViewModel.kt` + `AnalyticsRepository.kt` + `LexicalRanking.kt`: (a) rimuovi la chiamata a `searchWordDirect` in `WordSearchViewModel.search()`, lasciando solo `analyticsRepository.searchWord(...)` (rimuovi `searchWordDirect` se senza chiamanti, D9); (b) applica `delay(DEBOUNCE_MS)` in `onSearchQueryChange` prima di `getWordSuggestions` e chiama `suggestionsJob?.cancel()` dentro `startSearch()` e `cancelSearch()`; (c) in `AnalyticsRepository.getWordSuggestions`, filtra `startsWith(normalizedQuery)` PRIMA di ordinare tramite helper puro `LexicalRanking.topMatchingEntries` (stesso tie-break D5). | A-9, check manuale/unit debounce |
+| 4.2 | `domain/wordsearch/WordSearchMatcher.kt` (nuovo, puro JVM) + `MessageDao.kt` + `AnalyticsRepository.kt`: precompila `Pattern` (con `(?<!\p{L})` + `Pattern.quote(term)` + `(?!\p{L})` e stessi flag) e `term.lowercase()` una sola volta per termine prima del loop cursore in `searchWordFrequency` e `searchWordMessages` (in `searchWordMessages` usa `matcher.find()` senza contare tutte le occorrenze). In `AnalyticsRepository.getWordMessages` risolvi in batch/mappa locale gli eventuali JID `@g.us` di gruppi senza `subject` invece di chiamare `contactDao.resolveContactName` dentro `raw.map`. | A-10, C-7 |
+| 4.3 | `RootIndexes.kt` + `LiteDatabase.kt` + `MessageDao.kt`: (a) aggiungi `idx_addon_media_row ON addon_message_media (message_row_id)` in `RootIndexes.INDEXES` (protetto dal try/catch di `createAll`) e in `LiteDatabase.createSchema` (se `hasChatRows`) + `ensureIndexes()`; (b) rimuovi la CTE `WITH all_media` da tutte e 5 le query in `MessageDao.kt` (`getMediaFiles`, `getMediaStats`, `getMediaCount` riscritte come due rami `UNION ALL` / somma di due `COUNT(*)`; `getLinkStats` e `getLinkStatsBySender` riscritte con `EXISTS`/`NOT EXISTS` e `SUM(CASE ... THEN 1 ELSE 0 END)` mantenendo identica semantica per `message_type IN (1,2,3,13)`, `mime_type IS NULL`, `application/pdf` e `includeStickers`); estrai helper privato condiviso per filtri/proiezioni `getMediaFiles` e usa `ORDER BY timestamp DESC` (alias esplicito senza prefisso `m.`). | B-5, B-6, C-8 |
+| 4.4 | Opzionale (bassa priorita', D12): trasforma `MessageDao.getLinkTexts` in `forEachLinkText(..., onRow)` in streaming dentro `AnalyticsRepository.getTopDomains` con `ensureActive()`, definendo come emettere `onProgress` senza `texts.size`. | A/C parity `getTopDomains` |
+| 4.5 | Opzionale, **BLOCCATA** dietro decisione UI (D10): paginazione SQL / limite anteprima in `MessageDao.searchWordMessages` e `WordMessageSheet`. Non eseguire senza ok esplicito del proprietario. | - |
+| 4.6 | Condizionale, **SOLO DOPO MISURE C-9 SU TELEFONO REALE** (D11): se `searchWordFrequency` con singolo scan e regex precompilata resta troppo lenta su 1,14M messaggi reali, preparare design separato per accelerare `LIKE '%x%'` (FTS5 trigram se SQLite >= 3.34 / fallback, o pre-filtro FTS limitato a `isExactMatch = true`). | C-9 |
+
+Fatto quando: A-9, A-10, B-5, B-6 passano; C-7, C-8, C-9 eseguiti su device (o annotati `NON ESEGUITO` con comando se senza adb); golden S/M Fase 2 invariati; soglie Fase 4 in 6.6 raggiunte; Livello D compilato dal proprietario.
 
 ---
 
@@ -252,6 +314,8 @@ Li esegue l'AI dopo ogni fase.
 | Distribuzioni | Funzioni DAO attuali, tenute in vita fino alla patch 2.5. Poi i golden (6.4). |
 | Ora locale | CSV prodotto da SQLite `'localtime'` (B-1). |
 | Output a livello DAO | Golden S registrati in Fase 0. |
+| Radar Parole (Fase 4) | `countOccurrences` legacy + `LexicalRanking.orderedEntries` filtrato + `phase4_oracle.py`. |
+| Media & Link (Fase 4) | Query CTE `all_media` legacy congelate in `tools/perf/phase4_oracle.py` prima della patch 4.3. |
 
 ### 6.3 Livelli
 
@@ -275,8 +339,9 @@ Generatore: `tools/perf/gen_synthetic_db.py --schema {lite,root} --messages N --
 Seed fisso: 1. Stesso seed = stesso DB.
 
 Schema:
-- `root`: colonne come `docs/DBs Structures/DB_Messages.md` (23 colonne in `message`) + `chat`, `jid`, `jid_map` (`lid_row_id` PRIMARY KEY), `message_media`, `call_log`.
-- `lite`: come `LiteDatabase.createSchema`.
+- `root`: colonne come `docs/DBs Structures/DB_Messages.md` (23 colonne in `message`) + `chat`, `jid`, `jid_map` (`lid_row_id` PRIMARY KEY), `message_media`, `addon_message_media` (da aggiungere in patch 4.0), `call_log`.
+- `lite`: come `LiteDatabase.createSchema` (include gia' `message_media` e `addon_message_media`).
+- Popolamento media (patch 4.0): generato con un `random.Random` dedicato DOPO l'inserimento di `message`/`chat`/`jid`, in modo da non alterare i golden S/M di Fase 2. Copre `message_media` (~15-20% dei messaggi o tipi `1,2,3,9,20`, inclusi `image/*`, `video/*`, `audio/*`, `application/pdf`, `NULL` e `media_duration`) e `addon_message_media` (messaggi con 0, 1 o >1 righe e `mime_type` misti).
 
 Distribuzione:
 - 200 chat. Pesi di Zipf con esponente 0,9. Poche chat enormi.
@@ -304,7 +369,7 @@ Golden: output delle API attuali su S, serializzati con `toString()` dei data cl
 
 ### 6.5 Catalogo test
 
-Livello A (JVM, `app/src/test/java/com/whatstats/domain/...`):
+Livello A (JVM, `app/src/test/java/it/luigiscialpi/chatstat/domain/...`; storico Fasi 1-2 era `com/whatstats/`):
 
 | ID | Fase | Cosa | Oracolo |
 |---|---|---|---|
@@ -316,6 +381,8 @@ Livello A (JVM, `app/src/test/java/com/whatstats/domain/...`):
 | A-6 | 2 | `ActivityAggregator` contro CSV `localtime` per Europe/Rome, America/New_York, Asia/Kolkata, Asia/Kathmandu, Australia/Lord_Howe, UTC. Include bordi DST e offset da 30 e 45 minuti | CSV da B-1 |
 | A-7 | 2 | Semantica: chiave mittente, filtro tipi, orfani, `dayOfWeek` 0 = domenica, ordine del breakdown per code point, `timestamp` 0 | Funzioni DAO attuali |
 | A-8 | 1 | Tie-break top-N (D5): conteggio decrescente, poi parola crescente. Risultato indipendente dal numero di worker | Test stesso |
+| A-9 | 4 | Suggerimenti prefisso (`LexicalRanking.topMatchingEntries`): risultato e ordine (conteggio desc, parola asc, `take(10)`) identici al filtro dopo `orderedEntries` su vocabolari sintetici con parimerito e prefissi assenti | `LexicalRanking.orderedEntries` filtrato |
+| A-10 | 4 | `WordSearchMatcher`: conteggio e match booleano (`isCaseSensitive` x `isExactMatch` x termini con spazi/metacaratteri regex/accenti/U+0130/emoji) identici a `countOccurrences` legacy | `countOccurrences` legacy |
 
 Livello B (Python, `tools/perf/`):
 
@@ -325,8 +392,10 @@ Livello B (Python, `tools/perf/`):
 | B-2 | 2 | La nuova SELECT a righe, aggregata con il riferimento Python, produce le stesse distribuzioni delle query attuali su S e M, per ogni fuso. Include i casi forzati. |
 | B-3 | 2 | `EXPLAIN QUERY PLAN`: le nuove query usano `COVERING INDEX`. Le query invariate restano invariate. |
 | B-4 | 2 | Tempi delle query attuali e nuove su M e L. Tabella baseline e dopo. |
+| B-5 | 4 | `EXPLAIN QUERY PLAN` (`tools/perf/phase4_oracle.py`): con `idx_addon_media_row`, `getMediaFiles` (chat, jid, chat+jid) usa `MERGE (UNION ALL)` su `idx_message_cover_chat` senza `SCAN message_media`, `SCAN addon_message_media` o `TEMP B-TREE FOR ORDER BY`; `getMediaStats`, `getMediaCount`, `getLinkStats`, `getLinkStatsBySender` non eseguono `CO-ROUTINE all_media` / `MATERIALIZE all_media` / `AUTOMATIC COVERING INDEX`. |
+| B-6 | 4 | Parita' SQL in Python: le 5 query media/link riscritte danno righe identiche alle query `all_media` originali su dataset sintetico `root` e `lite` con casi edge (0/1/>1 righe `addon_message_media`, `mime_type` `NULL` e `application/pdf`, `message_type` `1,2,3,9,13,20`, `includeStickers` false/true). Tempi prima/dopo su M/L e chat piccola vs grande. |
 
-Livello C (device, `app/src/androidTest/java/com/whatstats/perf/`):
+Livello C (device, `app/src/androidTest/java/it/luigiscialpi/chatstat/perf/`):
 
 | ID | Fase | Cosa |
 |---|---|---|
@@ -336,6 +405,9 @@ Livello C (device, `app/src/androidTest/java/com/whatstats/perf/`):
 | C-4 | 1 | Cancellazione durante la scansione: la scansione si ferma, nessun file indice parziale (il `.tmp` non viene rinominato). Riportare il tempo di arresto. |
 | C-5 | 1 | Progress: monotono non decrescente, arriva a 100, almeno 20 aggiornamenti su L. |
 | C-6 | 1 | Compatibilita' file indice: file `.gz` scritto dal codice vecchio letto dal nuovo, e viceversa. Delta merge corretto. |
+| C-7 | 4 | Parita' `WordSearch` su S (`root` e `lite`): `searchWordFrequency`, `searchWordMessages` e `AnalyticsRepository.getWordMessages` (inclusi gruppi senza `subject`, `isCaseSensitive`, `isExactMatch`, `onlyQuestions`, `multiWordMode` 0/1/2) prima e dopo 4.1-4.2. |
+| C-8 | 4 | Parita', `EXPLAIN QUERY PLAN` su SQLite Android e tempi di `getMediaFiles` (chat piccola vs grande), `getMediaStats`, `getMediaCount`, `getLinkStats`, `getLinkStatsBySender` su `root`/`lite` S e L (3 esecuzioni prima/dopo). Verifica anche `RootIndexes` / `LiteDatabase` con `idx_addon_media_row`. |
+| C-9 | 4 | Tempi su L e su telefono reale di `WordSearchViewModel.search` / `searchWordFrequency` (`isExactMatch = false` e `true`) prima e dopo 4.1-4.2 (3 esecuzioni), per decidere se aprire la patch 4.6 (FTS). |
 
 Livello D (manuale, Luigi):
 - Dashboard: 6 grafici, tooltip, dettaglio esteso. Valori uguali a prima.
@@ -345,6 +417,8 @@ Livello D (manuale, Luigi):
 - Lite: elimina chat. Rinomina chat.
 - Analisi lessicale: barra di avanzamento si muove. Cancellazione funziona.
 - Cambio fuso orario del device: la cache `ALL_TIME` resta con il vecchio fuso. Comportamento gia' presente, non e' una regressione.
+- Radar Parole (Fase 4): digitazione rapida (debounce 300 ms fluido, nessun riapparire suggerimenti dopo click su chip o avvio ricerca), nessuna lista intermedia coi numeri al posto dei nomi, modalita' "parola esatta" e anteprima messaggi invariate.
+- Media Gallery / Media & Link (Fase 4): apertura schermata Media globale e per chat, breakdown gruppi, apertura galleria su chat piccola e grande, anteprime video e durate invariate.
 
 ### 6.6 Criteri di accettazione
 
@@ -359,6 +433,11 @@ Relativi (D3). Stesso device, stessa build. Build Release per i tempi. Eseguire 
 | 2 | `getQuickChatStats` sulla chat piu' grande di L | <= baseline / 3 |
 | 1, 2 | Apertura da cache | <= baseline + 10% |
 | 1, 2 | Differenze nei test di parita' | 0 |
+| 4 | `WordSearch` end-to-end (`search()` su L, eliminata doppia scansione) | <= baseline / 1,8 (atteso ~2x) |
+| 4 | `searchWordFrequency` con `isExactMatch = true` su parola comune (L) | <= baseline / 1,5 |
+| 4 | `getMediaFiles` su chat piccola in L (con `message_media` + `addon_message_media` popolati) | <= baseline / 5 (o <= 10 ms) |
+| 4 | `getMediaStats` e `getLinkStatsBySender` su chat piccola in L | <= baseline / 3 |
+| 4 | Differenze nei test di parita' (A-9, A-10, B-6, C-7, C-8) | 0 |
 
 Riferimento desktop (sezione 4): lessicale 4,7x con 1 thread, 7,8x con 2. Distribuzioni: 52x sul solo motore SQL. Le soglie sopra sono volutamente piu' basse.
 
@@ -409,6 +488,8 @@ L'APK strumentabile NON e' identico all'APK di distribuzione. Confrontare baseli
 Non pubblicare questo APK come Release ordinaria. Un nuovo runner o nuovi accessi Kotlin richiedono riverifica dell'ABI.
 
 #### Build e installazione
+
+Nota per Fase 4 (branch `chatstat`): l'applicationId corrente e' `it.luigiscialpi.chatstat` (non `com.whatstats`), quindi i comandi seguenti usano `/sdcard/Android/data/it.luigiscialpi.chatstat/files/perf`, package runner `it.luigiscialpi.chatstat.test/androidx.test.runner.AndroidJUnitRunner` e classi sotto `it.luigiscialpi.chatstat.perf.*`. I comandi sotto conservano i riferimenti storici delle Fasi 0-2.
 
 Usare un device dedicato. Target e app pubblicata condividono `com.whatstats`.
 Non disinstallare un'app esistente per aggirare errori di firma: si perdono dati.
@@ -499,8 +580,8 @@ Nessuna classe `androidx.test.*` deve essere definita nell'APK target.
 - Scrittura dell'import Lite.
 - Cambi alla semantica di qualunque statistica.
 - Rimozione di indici esistenti (serve prima `EXPLAIN QUERY PLAN` sul DB reale).
-- Radar Parole, Media Gallery, Log Chiamate, Highlights e Badge.
-- Modifiche UI, salvo la barra di avanzamento della patch 1.3.
+- Log Chiamate, Highlights e Badge. (Radar Parole e Media Gallery / Media & Link entrano in Fase 4.)
+- Modifiche UI, salvo la barra di avanzamento della patch 1.3 e la rimozione della lista intermedia non risolta in 4.1 (`searchWordDirect`); la limitazione dell'anteprima messaggi (`4.5`) resta fuori fino a approvazione prodotto.
 
 ---
 
@@ -974,6 +1055,48 @@ Checkpoint: patch 1.1-1.6 implementate. Test A/C lessicali, C-3 e C-6 passano. E
 
 Report per fase: aggiungere una tabella (template in 6.7) per ogni fase chiusa.
 
+### Baseline Fase 4 (passo 4.0), 2026-12-02
+
+**Desktop Python (SQLite 3.53.4), `root_L.db` e `lite_L.db` (1.000.000 messaggi, seed 1):**
+- `B-5` (`EXPLAIN QUERY PLAN`): PASS su `root_S`, `lite_S`, `root_L`, `lite_L`. Con `idx_addon_media_row`, `getMediaFiles` (`chat`, `jid`, `chat+jid small`) usa `MERGE (UNION ALL)` su `idx_message_cover_chat` senza `TEMP B-TREE FOR ORDER BY`.
+- `B-6` (parita' SQL Python): PASS su `root_S` e `lite_S`, `68` casi verificati (`0` differenze).
+- Non regressione Fase 2: `legacy_sql_oracle.py` su `root_S` prima/dopo estensione `gen_synthetic_db.py` = `0` differenze.
+
+Tempi desktop `root_L.db` (mediana su 3 run, ms):
+
+| Metrica | Legacy (ms) | Riscritta (ms) | Rapporto |
+|---|---:|---:|---:|
+| `getMediaFiles_small_chat` (112 righe) | 76,60 | 0,82 | 93,4x |
+| `getMediaFiles_large_chat` (13.761 righe) | 100,94 | 39,30 | 2,57x |
+| `getMediaStats_small_chat` | 47,39 | 0,78 | 60,8x |
+| `getMediaStats_large_chat` | 66,87 | 40,75 | 1,64x |
+| `getMediaCount_global` | 52,64 | 50,36 | 1,05x |
+| `getLinkStats_global` (20 righe) | 1.562,81 | 177,84 | 8,79x |
+| `getLinkStatsBySender_small_chat` | 50,61 | 2,28 | 22,2x |
+| `getLinkStatsBySender_large_chat` | 227,44 | 82,07 | 2,77x |
+| `searchWordFrequency` SQL `LIKE '%ciao%'` | 852,21 | - | - |
+
+**Device Samsung SM-A366B (Android 17, APK Release R8 opt-in `-PreleaseAndroidTest=true`), `PhaseFourPerfTest`:**
+- `recordsPhaseFourBaselineAndParityOnSmallDatabases` (`root_S`, `lite_S`): PASS (`7,482 s`).
+- `measuresPhaseFourMediaAndWordSearchOnLargeDatabases`, `root_L` (3 run, ms, `r1, r2, r3 (mediana)`):
+
+| Metrica | `root_L` run 1, 2, 3 (mediana) | `lite_L` run 1 (ms) |
+|---|---:|---:|
+| `getMediaFilesSmall` | 130, 154, 189 (154) | 3.579 |
+| `getMediaFilesLarge` | 210, 230, 348 (230) | 1.019.556 |
+| `getMediaStatsSmall` | 104, 440, 137 (137) | 131 |
+| `getMediaStatsLarge` | 167, 765, 204 (204) | 844 |
+| `getMediaCountGlobal` | 163, 163, 178 (163) | 1.516 |
+| `getLinkStatsGlobal` | 3.710, 9.536, 3.871 (3.871) | 9.985 |
+| `getLinkStatsBySenderSmall` | 121, 121, 126 (121) | 136 |
+| `getLinkStatsBySenderLarge` | 573, 1.932, 693 (693) | 2.362 |
+| `searchWordSubstrGlobal` (`ciao`) | 5.865, 14.333, 5.308 (5.865) | 13.209 |
+| `searchWordExactGlobal` (`ciao`) | 87.471, 107.708, 51.004 (87.471) | NON ESEGUITO |
+| `searchWordExactLargeChat` (`ciao`) | 16.860, 6.908, 6.359 (6.908) | NON ESEGUITO |
+| `searchWordRareGlobal` (`parola00001`) | 2.030, 1.219, 1.157 (1.219) | NON ESEGUITO |
+
+Nota `lite_L`: serie interrotta dopo `getMediaFilesLarge` = `1.019.556 ms` (~17 min) sul primo run; `lite_L` r2/r3 non eseguiti. Su `root_L`, `searchWordExactGlobal` compila `Pattern` per riga e impiega `87,5 s` mediani per una singola chiamata (~175 s con la doppia scansione attuale di `WordSearchViewModel`).
+
 ---
 
 ## 9. Checklist di chiusura
@@ -1001,4 +1124,10 @@ Report per fase: aggiungere una tabella (template in 6.7) per ogni fase chiusa.
 - [x] README sezione 3 (cache e prestazioni) aggiornata se cambia qualcosa di visibile.
 - [x] Build type di misura rimossi dal repo (decisione del proprietario, 2026-12-01).
 - [x] Periodo senza messaggi e chat solo media: coperti dai test JVM del commit `ba50c046`; query su DB reale non eseguita (nessuno strumento sul Redmi).
+- [x] Rivalutazione Fase 3 completata (2026-12-02): sospesa come non prioritaria (D6).
+- [x] Fase 4, passo 4.0: esteso `tools/perf/gen_synthetic_db.py` (`message_media` + `addon_message_media` con RNG isolato), creato `tools/perf/phase4_oracle.py`, baseline registrata e golden S/M Fase 2 verificati invariati.
+- [ ] Fase 4, patch 4.1-4.2: doppia scansione rimossa, debounce/suggerimenti e precompilazione `WordSearchMatcher` + batch `@g.us`; A-9, A-10 e C-7 passano.
+- [ ] Fase 4, patch 4.3: indice `idx_addon_media_row` e riscrittura 5 query `all_media`; B-5, B-6 e C-8 passano; soglie 6.6 raggiunte e report in sezione 8.
+- [ ] Fase 4, misure C-9 su telefono reale e decisione esplicita su 4.5 (anteprima) e 4.6 (FTS).
+- [ ] Fase 4, Livello D manuale e verifica `ktlintCheck` + compilazioni Debug/Release + `testDebugUnitTest`.
 - [x] Nessun commit fatto senza autorizzazione esplicita.
