@@ -941,34 +941,6 @@ class AnalyticsRepository
         }
 
         /**
-         * Ricerca frequenza parola - versione diretta senza risoluzione nomi
-         */
-        suspend fun searchWordDirect(
-            word: String,
-            chatId: Long? = null,
-            startTime: Long? = null,
-            endTime: Long? = null,
-            isCaseSensitive: Boolean = false,
-            isExactMatch: Boolean = false,
-            onlyQuestions: Boolean = false,
-            multiWordMode: Int = 0,
-        ): List<WordSearchResult> =
-            withContext(Dispatchers.IO) {
-                val results =
-                    messageDao.searchWordFrequency(
-                        word,
-                        chatId,
-                        startTime,
-                        endTime,
-                        isCaseSensitive,
-                        isExactMatch,
-                        onlyQuestions,
-                        multiWordMode,
-                    )
-                results
-            }
-
-        /**
          * Ricerca frequenza parola con filtro temporale e opzionalmente per chat.
          */
         suspend fun searchWord(
@@ -1820,9 +1792,7 @@ class AnalyticsRepository
                     }
 
                 if (index != null) {
-                    return@withContext LexicalRanking.orderedEntries(index.wordFrequencies)
-                        .filter { it.key.startsWith(normalizedQuery) }
-                        .take(10)
+                    return@withContext LexicalRanking.topMatchingEntries(index.wordFrequencies, normalizedQuery)
                         .map { it.key }
                 }
 

@@ -15,6 +15,7 @@ import it.luigiscialpi.chatstat.data.root.FileExtractor
 import it.luigiscialpi.chatstat.ui.state.FilterStateHolder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -220,6 +221,7 @@ class WordSearchViewModel
             if (query.length >= 3) {
                 suggestionsJob =
                     viewModelScope.launch {
+                        delay(DEBOUNCE_MS)
                         _suggestions.value = analyticsRepository.getWordSuggestions(query, chatIdFlow.value)
                     }
             } else {
@@ -229,6 +231,7 @@ class WordSearchViewModel
 
         fun startSearch() {
             val query = _searchQuery.value
+            suggestionsJob?.cancel()
             _suggestions.value = emptyList()
             if (query.length >= 2) {
                 _isSearching.value = true
@@ -242,6 +245,7 @@ class WordSearchViewModel
 
         fun cancelSearch() {
             searchJob?.cancel()
+            suggestionsJob?.cancel()
             _isSearching.value = false
             _isLoading.value = false
         }
@@ -319,27 +323,6 @@ class WordSearchViewModel
                     } else {
                         analyticsRepository.getTimeRangeBounds(_selectedTimeRange.value, _customDateRange.value)
                     }
-                // Try direct query first
-                try {
-                    val directResults =
-                        analyticsRepository.searchWordDirect(
-                            query,
-                            chatIdFlow.value,
-                            startTime,
-                            endTime,
-                            _isCaseSensitive.value,
-                            _isExactMatch.value,
-                            _onlyQuestions.value,
-                            _multiWordMode.value.ordinal,
-                        )
-                    if (directResults.isNotEmpty()) {
-                        _results.value = directResults.map { it.copy(avatarPath = getAvatarPath(it.jid)) }
-                    }
-                } catch (e2: Exception) {
-                    // Ignored
-                }
-
-                // Then try via repository
                 val searchResults =
                     analyticsRepository.searchWord(
                         query,
