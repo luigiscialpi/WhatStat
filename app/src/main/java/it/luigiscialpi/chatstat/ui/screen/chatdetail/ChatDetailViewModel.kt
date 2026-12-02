@@ -286,7 +286,7 @@ class ChatDetailViewModel
                             loadTopStickers()
                         }
                     } catch (e: Exception) {
-                        android.util.Log.w("WhatStat", "Slow stats failed: ${e.message}")
+                        android.util.Log.w("ChatStat", "Slow stats failed: ${e.message}")
                     } finally {
                         _isLoadingSlow.value = false
                         _loadingProgressSlow.value = null
@@ -357,7 +357,7 @@ class ChatDetailViewModel
                         }
                         _headerInfo.value = _headerInfo.value?.copy(name = quickStats.contactName)
                     }.onFailure { e ->
-                        android.util.Log.w("WhatStat", "refreshHeaderOnly (chatId=-1): ${e.message}")
+                        android.util.Log.w("ChatStat", "refreshHeaderOnly (chatId=-1): ${e.message}")
                     }
                 }
                 return
@@ -410,7 +410,7 @@ class ChatDetailViewModel
                             }
                     }
                 }.onFailure { e ->
-                    android.util.Log.w("WhatStat", "refreshHeaderOnly: ${e.message}")
+                    android.util.Log.w("ChatStat", "refreshHeaderOnly: ${e.message}")
                 }
             }
         }

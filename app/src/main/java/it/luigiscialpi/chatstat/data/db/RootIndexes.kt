@@ -76,7 +76,7 @@ internal object RootIndexes {
             try {
                 db.execSQL(index.sql)
             } catch (e: Exception) {
-                Log.w("WhatStat", "Failed to create index ${index.name}: ${e.message}")
+                Log.w("ChatStat", "Failed to create index ${index.name}: ${e.message}")
                 failed.add(index.name)
             }
         }

@@ -215,7 +215,7 @@ private suspend fun writeHighlightPng(
 
         // Opaque pill behind the label so it reads on both the light and dark
         // card backgrounds, instead of relying on translucent white over the theme color.
-        val watermarkText = "WhatStat - Made by L.Scialpi"
+        val watermarkText = "ChatStat - Made by L.Scialpi"
         val textPaint =
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = 0xFFFFFFFF.toInt()

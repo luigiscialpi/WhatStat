@@ -236,7 +236,7 @@ class AnalyticsRepository
                 if (!forceRefresh && timeRange == TimeRange.ALL_TIME) {
                     val cached = cacheManager.getGlobalStats()
                     if (cached != null) {
-                        android.util.Log.d("WhatStat", "Quick GlobalStats from cache")
+                        android.util.Log.d("ChatStat", "Quick GlobalStats from cache")
                         onProgress(100)
                         // Enrich con prediction aggiornate (dipendono da 'now')
                         val predictionState =
@@ -434,7 +434,7 @@ class AnalyticsRepository
                     // 1) DataStore (velocissimo se la sessione non è cambiata)
                     val cached = cacheManager.getGlobalSlowStats()
                     if (cached != null) {
-                        android.util.Log.d("WhatStat", "Slow GlobalStats from DataStore cache")
+                        android.util.Log.d("ChatStat", "Slow GlobalStats from DataStore cache")
                         onProgress(100)
                         return@withContext GlobalStats(
                             totalMessages = 0, totalChats = 0, totalContacts = 0, totalMediaFiles = 0,
@@ -472,7 +472,7 @@ class AnalyticsRepository
                                 globalQuery = true,
                             )
                         } catch (e: Exception) {
-                            android.util.Log.w("WhatStat", "getGlobalTopStickers failed: ${e.message}")
+                            android.util.Log.w("ChatStat", "getGlobalTopStickers failed: ${e.message}")
                             emptyList()
                         }
                     onProgress(100)
@@ -501,7 +501,7 @@ class AnalyticsRepository
                     if (monthlyIndex != null &&
                         monthlyIndex.lastProcessedTimestamp >= resolvedEnd - 86_400_000L * 7
                     ) {
-                        android.util.Log.d("WhatStat", "Word index: monthly for range=${rangeSpanDays}d")
+                        android.util.Log.d("ChatStat", "Word index: monthly for range=${rangeSpanDays}d")
                         val (mw, me) = computeFromMonthlyIndex(monthlyIndex, resolvedStart, resolvedEnd)
                         topWords = mw
                         topEmojis = me
@@ -511,7 +511,7 @@ class AnalyticsRepository
                             try {
                                 messageDao.getGlobalWordsAndEmojis(startTime, endTime, limit, limit)
                             } catch (e: Exception) {
-                                android.util.Log.w("WhatStat", "getGlobalWordsAndEmojis failed: ${e.message}")
+                                android.util.Log.w("ChatStat", "getGlobalWordsAndEmojis failed: ${e.message}")
                                 Pair(emptyList(), emptyList())
                             }
                         topWords = tw
@@ -531,7 +531,7 @@ class AnalyticsRepository
                                 globalQuery = true,
                             )
                         } catch (e: Exception) {
-                            android.util.Log.w("WhatStat", "getGlobalTopStickers failed: ${e.message}")
+                            android.util.Log.w("ChatStat", "getGlobalTopStickers failed: ${e.message}")
                             emptyList()
                         }
                     onProgress(100)
@@ -561,7 +561,7 @@ class AnalyticsRepository
                 if (startTime == null && endTime == null) {
                     val cached = cacheManager.getChatQuickStats(chatId)
                     if (cached != null) {
-                        android.util.Log.d("WhatStat", "Quick ChatStats #$chatId from cache")
+                        android.util.Log.d("ChatStat", "Quick ChatStats #$chatId from cache")
                         // Enrich con prediction aggiornate
                         val predictionState =
                             MilestonePredictionCalculator.buildState(
@@ -746,7 +746,7 @@ class AnalyticsRepository
                 if (startTime == null && endTime == null) {
                     val cached = cacheManager.getChatSlowStats(chatId)
                     if (cached != null) {
-                        android.util.Log.d("WhatStat", "Slow ChatStats #$chatId from DataStore cache")
+                        android.util.Log.d("ChatStat", "Slow ChatStats #$chatId from DataStore cache")
                         onProgress(100)
                         return@withContext cached
                     }
@@ -1683,9 +1683,9 @@ class AnalyticsRepository
                 }
 
             if (sinceTs > 0L) {
-                android.util.Log.d("WhatStat", "Word index global: delta from ts=$sinceTs")
+                android.util.Log.d("ChatStat", "Word index global: delta from ts=$sinceTs")
             } else {
-                android.util.Log.d("WhatStat", "Word index global: full rebuild (count=$currentMsgCount)")
+                android.util.Log.d("ChatStat", "Word index global: full rebuild (count=$currentMsgCount)")
             }
 
             val delta =
@@ -1697,7 +1697,7 @@ class AnalyticsRepository
                 )
 
             if (delta.maxTimestamp == 0L && sinceTs > 0L) {
-                android.util.Log.d("WhatStat", "Word index global: no new messages")
+                android.util.Log.d("ChatStat", "Word index global: no new messages")
                 return existing!!.wordFrequencies to existing.emojiFrequencies
             }
 
@@ -1753,9 +1753,9 @@ class AnalyticsRepository
                 }
 
             if (sinceTs > 0L) {
-                android.util.Log.d("WhatStat", "Word index chat #$chatId: delta from ts=$sinceTs")
+                android.util.Log.d("ChatStat", "Word index chat #$chatId: delta from ts=$sinceTs")
             } else {
-                android.util.Log.d("WhatStat", "Word index chat #$chatId: full rebuild (count=$currentMsgCount)")
+                android.util.Log.d("ChatStat", "Word index chat #$chatId: full rebuild (count=$currentMsgCount)")
             }
 
             // Streaming: non carica tutti i testi in memoria

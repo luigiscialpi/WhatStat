@@ -43,7 +43,7 @@ run_instrumentation() {
 record_metric() {
     local label="$1"
     local metric
-    metric="$(awk -v needle="WhatStatPerf: buildLexicalDeltaStream $label " 'index($0, needle) { last=$0 } END { print last }' "$PERFTRACE_CAPTURE")"
+    metric="$(awk -v needle="ChatStatPerf: buildLexicalDeltaStream $label " 'index($0, needle) { last=$0 } END { print last }' "$PERFTRACE_CAPTURE")"
     if [[ -z "$metric" ]]; then
         printf 'Missing PerfTrace metric for %s\n' "$label" >&2
         exit 1

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">WhatStat</string>
+    <string name="app_name">ChatStat</string>
 
     <!-- Navigation & Common -->
     <string name="back_desc">वापस</string>
@@ -61,7 +61,7 @@
     <string name="click_year_prefix">वर्ष %s</string>
 
     <!-- Setup Screen -->
-    <string name="setup_title">WhatStat</string>
+    <string name="setup_title">ChatStat</string>
     <string name="setup_subtitle">आपकी WhatsApp चैट्स का पूर्ण विश्लेषण।\nसभी डेटा डिवाइस पर ही रहता है।</string>
     <string name="tab_lite">Lite</string>
     <string name="tab_root">Root</string>
@@ -107,7 +107,7 @@
     <string name="lite_guide_step1">अपने डिवाइस पर WhatsApp खोलें।</string>
     <string name="lite_guide_step2">एक चैट खोलें, ऊपर दाईं ओर तीन बिंदुओं (...) पर टैप करें, फिर चैट निर्यात करें पर टैप करें।</string>
     <string name="lite_guide_step3">मीडिया के बिना या मीडिया शामिल करें &lt;b&gt;(अनुशंसित!)&lt;/b&gt; चुनें, फिर शेयर करें पर टैप करें।</string>
-    <string name="lite_guide_step4">शेयर मेनू में WhatStat चुनें। चैट स्वतः आयात हो जाएगी। वैकल्पिक रूप से ZIP सहेजें (या आप इसे किसी मित्र से भी मंगवा सकते हैं!) और नीचे दिए बटन से मैन्युअल रूप से आयात करें।</string>
+    <string name="lite_guide_step4">शेयर मेनू में ChatStat चुनें। चैट स्वतः आयात हो जाएगी। वैकल्पिक रूप से ZIP सहेजें (या आप इसे किसी मित्र से भी मंगवा सकते हैं!) और नीचे दिए बटन से मैन्युअल रूप से आयात करें।</string>
     <string name="start_analysis">विश्लेषण शुरू करें</string>
     <string name="decrypt_db_button">डेटाबेस डिक्रिप्ट करें</string>
     <string name="button_replace">बदलें</string>
@@ -142,7 +142,7 @@
 
     <!-- Errors (Service) -->
     <string name="error_root_not_available">Root उपलब्ध नहीं है। सुनिश्चित करें कि Magisk इंस्टॉल है और ऐप को Root अनुमतियां मिली हैं।</string>
-    <string name="error_root_not_granted">Root अनुमतियां अस्वीकृत। Magisk खोलें और WhatStat को अनुमतियां दें।</string>
+    <string name="error_root_not_granted">Root अनुमतियां अस्वीकृत। Magisk खोलें और ChatStat को अनुमतियां दें।</string>
     <string name="error_key_not_found">की फ़ाइल नहीं मिली। क्या WhatsApp इंस्टॉल है?</string>
     <string name="error_crypt14_not_found">एन्क्रिप्टेड डेटाबेस नहीं मिला। सुनिश्चित करें कि WhatsApp में लोकल बैकअप चालू है।</string>
     <string name="error_crypt15_detected">Crypt15 (E2E) बैकअप मिला। WhatsApp सेटिंग में एंड-टू-एंड एन्क्रिप्टेड बैकअप बंद करें।</string>
@@ -333,7 +333,7 @@
     <string name="tutorial_next">आगे</string>
     <string name="tutorial_start">शुरू करें</string>
     <string name="tutorial_next_wait">%ds प्रतीक्षा करें</string>
-    <string name="tutorial_title_welcome">WhatStat में आपका स्वागत है</string>
+    <string name="tutorial_title_welcome">ChatStat में आपका स्वागत है</string>
     <string name="tutorial_desc_welcome">अपनी WhatsApp चैट सुरक्षित तरीके से विश्लेषित करें। आपका डेटा कभी डिवाइस से बाहर नहीं जाता।</string>
     <string name="tutorial_title_modes">दो मोड</string>
     <string name="tutorial_desc_modes">Root: लाइव डेटाबेस से पूरी विश्लेषण। Lite: बिना root WhatsApp एक्सपोर्ट ZIP आयात करें।</string>
@@ -341,7 +341,7 @@
     <string name="tutorial_import_step_1">अपने डिवाइस पर WhatsApp खोलें।</string>
     <string name="tutorial_import_step_2">एक चैट खोलें, ऊपर दाईं ओर तीन डॉट्स (...) दबाएं, फिर Export chat चुनें।</string>
     <string name="tutorial_import_step_3">Include media (अनुशंसित) चुनें, फिर Share दबाएं।</string>
-    <string name="tutorial_import_step_4">शेयर मेनू से WhatStat चुनें, या ZIP सेव करके मैन्युअली आयात करें।</string>
+    <string name="tutorial_import_step_4">शेयर मेनू से ChatStat चुनें, या ZIP सेव करके मैन्युअली आयात करें।</string>
     <string name="tutorial_title_dashboard">डैशबोर्ड और सांख्यिकी</string>
     <string name="tutorial_desc_dashboard">कुल, गतिविधि चार्ट, प्रेषक विभाजन और रुझान एक नजर में देखें।</string>
     <string name="tutorial_title_radar">वर्ड रडार</string>
@@ -358,7 +358,7 @@
     <string name="tutorial_desc_ready">पहला विश्लेषण शुरू करने के लिए शुरू करें दबाएं। इस ट्यूटोरियल को आप कभी भी मेनू से फिर खोल सकते हैं।</string>
 
     <!-- Drawer -->
-    <string name="drawer_app_name">WhatStat</string>
+    <string name="drawer_app_name">ChatStat</string>
     <string name="whatstat_drawer_theme">ऐप थीम</string>
     <string name="whatstat_drawer_language">भाषा बदलें</string>
     <string name="whatstat_drawer_cache">डेटा हटाएं</string>
@@ -379,10 +379,10 @@
     <string name="dialog_clear_data_message_both">इससे सभी डेटा स्थायी रूप से हट जाएगा: Root डेटाबेस, सभी आयातित Lite चैट, मीडिया फ़ाइलें और कैशे। आपको सेटअप फिर से चलाना होगा।</string>
     <string name="dialog_clear">हटाएं</string>
     <string name="dialog_about_title">जानकारी</string>
-    <string name="dialog_about_message">WhatStat\nसंस्करण: %s\n\nWhatStat आपके WhatsApp चैट को पूरी तरह स्थानीय रूप से प्रोसेस करता है। कोई भी डेटा बाहरी सर्वर पर नहीं भेजा जाता है।</string>
+    <string name="dialog_about_message">ChatStat\nसंस्करण: %s\n\nChatStat आपके WhatsApp चैट को पूरी तरह स्थानीय रूप से प्रोसेस करता है। कोई भी डेटा बाहरी सर्वर पर नहीं भेजा जाता है।</string>
     <string name="dialog_close">बंद करें</string>
     <string name="force_update_dialog_title">अपडेट आवश्यक</string>
-    <string name="force_update_dialog_message_default">WhatStat का नया संस्करण उपलब्ध है। जारी रखने के लिए अपडेट करें।</string>
+    <string name="force_update_dialog_message_default">ChatStat का नया संस्करण उपलब्ध है। जारी रखने के लिए अपडेट करें।</string>
     <string name="force_update_dialog_button">अपडेट करें</string>
     <string name="loading_calculating">गणना हो रही है...</string>
 
@@ -397,7 +397,7 @@
 
     <!-- New DB Update -->
     <string name="new_db_available_title">नया बैकअप उपलब्ध</string>
-    <string name="new_db_available_desc">एक नया व्हाट्सएप बैकअप उपलब्ध है। क्या आप WhatStat डेटा अपडेट करना चाहेंगे?</string>
+    <string name="new_db_available_desc">एक नया व्हाट्सएप बैकअप उपलब्ध है। क्या आप ChatStat डेटा अपडेट करना चाहेंगे?</string>
     <string name="new_db_update_button">अभी अपडेट करें</string>
 
     <!-- Lite fallback chat names -->
@@ -408,7 +408,7 @@
     <string name="used_n_times">%1$s बार उपयोग किया गया</string>
 
     <!-- SetupService notification -->
-    <string name="setup_service_channel_name">WhatStat सेटअप</string>
+    <string name="setup_service_channel_name">ChatStat सेटअप</string>
     <string name="setup_service_channel_desc">डेटाबेस डिक्रिप्शन की प्रगति दिखाता है</string>
     <string name="setup_service_notif_title">डेटाबेस डिक्रिप्शन</string>
     <string name="setup_service_progress">प्रगति: %d%%</string>
@@ -554,7 +554,7 @@
     <string name="highlight_reply_average_detail">औसत जवाब: %1$s</string>
     <string name="highlight_you_start_most_detail">%1$d%% बातचीत आपने शुरू की</string>
     <string name="monthly_reminder_notif_title">आपके आँकड़े इंतज़ार कर रहे हैं!</string>
-    <string name="monthly_reminder_notif_body">आपने काफ़ी समय से WhatStat नहीं खोला। अपने चैट आँकड़े अपडेट करने के लिए टैप करें।</string>
+    <string name="monthly_reminder_notif_body">आपने काफ़ी समय से ChatStat नहीं खोला। अपने चैट आँकड़े अपडेट करने के लिए टैप करें।</string>
     <string name="monthly_reminder_notif_channel_name">मासिक अनुस्मारक</string>
     <string name="monthly_reminder_notif_channel_desc">WhatsApp आँकड़े जाँचने के लिए मासिक सूचना</string>
     <string name="drawer_monthly_reminder">मासिक अनुस्मारक</string>

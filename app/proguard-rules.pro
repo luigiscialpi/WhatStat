@@ -1,4 +1,4 @@
-# ProGuard rules for WhatStat
+# ProGuard rules for ChatStat
 
 # ── Offuscamento Aggressivo ───────────────────────────────────────
 -repackageclasses ''

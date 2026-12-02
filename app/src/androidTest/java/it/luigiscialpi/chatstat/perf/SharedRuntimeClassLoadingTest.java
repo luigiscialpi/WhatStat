@@ -28,14 +28,14 @@ public class SharedRuntimeClassLoadingTest {
         }) {
             Class<?> sharedClass = Class.forName(name, true, targetLoader);
             assertSame(sharedClass, Class.forName(name, true, getClass().getClassLoader()));
-            Log.i("WhatStatClassLoading", name + " loader=" + sharedClass.getClassLoader());
+            Log.i("ChatStatClassLoading", name + " loader=" + sharedClass.getClassLoader());
         }
         assertTrue(Class.forName("kotlin.Lazy", true, targetLoader).isInterface());
         assertTrue(Class.forName("kotlin.jvm.functions.Function0", true, targetLoader).isInterface());
         assertTrue(DatabaseProvider.class.isInterface());
         assertSame(MessageDao.class, Class.forName(MessageDao.class.getName(), true, targetLoader));
         ApplicationInfo target = instrumentation.getTargetContext().getApplicationInfo();
-        Log.i("WhatStatClassLoading", "target=" + target.packageName
+        Log.i("ChatStatClassLoading", "target=" + target.packageName
                 + " debuggable=" + ((target.flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0)
                 + " apk=" + target.sourceDir
                 + " dao=" + MessageDao.class.getName());

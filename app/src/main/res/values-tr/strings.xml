@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">WhatStat</string>
+    <string name="app_name">ChatStat</string>
 
     <!-- Navigation & Common -->
     <string name="back_desc">Geri</string>
@@ -61,7 +61,7 @@
     <string name="click_year_prefix">Yıl %s</string>
 
     <!-- Setup Screen -->
-    <string name="setup_title">WhatStat</string>
+    <string name="setup_title">ChatStat</string>
     <string name="setup_subtitle">WhatsApp sohbetlerinizin eksiksiz analizi.\nTüm veriler cihazda kalır.</string>
     <string name="tab_lite">Lite</string>
     <string name="tab_root">Root</string>
@@ -107,7 +107,7 @@
     <string name="lite_guide_step1">Cihazınızda WhatsApp\'ı açın.</string>
     <string name="lite_guide_step2">Bir sohbet açın, sağ üstteki üç noktaya (...) dokunun ve ardından Sohbeti dışa aktar\'a dokunun.</string>
     <string name="lite_guide_step3">Medyasız veya Medyayı dahil et &lt;b&gt;(önerilen!)&lt;/b&gt; seçeneğini belirleyin, ardından Paylaş\'a dokunun.</string>
-    <string name="lite_guide_step4">Paylaşım menüsünde WhatStat\'ı seçin. Sohbet otomatik olarak içe aktarılacaktır. Alternatif olarak ZIP\'i kaydedip (veya bir arkadaşınızın size göndermesini sağlayabilirsiniz!) aşağıdaki düğmeyle manuel olarak içe aktarabilirsiniz.</string>
+    <string name="lite_guide_step4">Paylaşım menüsünde ChatStat\'ı seçin. Sohbet otomatik olarak içe aktarılacaktır. Alternatif olarak ZIP\'i kaydedip (veya bir arkadaşınızın size göndermesini sağlayabilirsiniz!) aşağıdaki düğmeyle manuel olarak içe aktarabilirsiniz.</string>
     <string name="start_analysis">Analizi başlat</string>
     <string name="decrypt_db_button">Veritabanı şifresini çöz</string>
     <string name="button_replace">Değiştir</string>
@@ -142,7 +142,7 @@
 
     <!-- Errors (Service) -->
     <string name="error_root_not_available">Root kullanılamıyor. Magisk\'in yüklü olduğundan ve uygulamanın root izinlerine sahip olduğundan emin ol.</string>
-    <string name="error_root_not_granted">Root izinleri reddedildi. Magisk\'i aç ve WhatStat\'a izin ver.</string>
+    <string name="error_root_not_granted">Root izinleri reddedildi. Magisk\'i aç ve ChatStat\'a izin ver.</string>
     <string name="error_key_not_found">Anahtar dosyası bulunamadı. WhatsApp yüklü mü?</string>
     <string name="error_crypt14_not_found">Şifreli veritabanı bulunamadı. WhatsApp\'ta yerel yedeklemenin açık olduğundan emin ol.</string>
     <string name="error_crypt15_detected">Crypt15 (E2E) yedeklemesi tespit edildi. WhatsApp ayarlarında uçtan uca şifreli yedeklemeyi devre dışı bırak.</string>
@@ -333,7 +333,7 @@
     <string name="tutorial_next">Ileri</string>
     <string name="tutorial_start">Basla</string>
     <string name="tutorial_next_wait">Bekle %ds</string>
-    <string name="tutorial_title_welcome">WhatStat\'e hos geldiniz</string>
+    <string name="tutorial_title_welcome">ChatStat\'e hos geldiniz</string>
     <string name="tutorial_desc_welcome">WhatsApp sohbetlerinizi guvenle analiz edin. Verileriniz cihazdan cikmaz.</string>
     <string name="tutorial_title_modes">Iki mod</string>
     <string name="tutorial_desc_modes">Root: canli veritabanindan tam analiz. Lite: root olmadan WhatsApp disa aktarim ZIP dosyasini ice aktar.</string>
@@ -341,7 +341,7 @@
     <string name="tutorial_import_step_1">Cihazinizda WhatsApp\'i acin.</string>
     <string name="tutorial_import_step_2">Bir sohbet acin, sag ustteki uc noktaya (...) dokunun, sonra Sohbeti disa aktar secin.</string>
     <string name="tutorial_import_step_3">Medyayi dahil et (onerilen) secin, sonra Paylas\'a dokunun.</string>
-    <string name="tutorial_import_step_4">Paylasim menusunden WhatStat\'i secin veya ZIP\'i kaydedip manuel ice aktarim yapin.</string>
+    <string name="tutorial_import_step_4">Paylasim menusunden ChatStat\'i secin veya ZIP\'i kaydedip manuel ice aktarim yapin.</string>
     <string name="tutorial_title_dashboard">Panel ve istatistikler</string>
     <string name="tutorial_desc_dashboard">Toplamlar, aktivite grafiklerini, gonderen dagilimlarini ve trendleri tek bakista gorun.</string>
     <string name="tutorial_title_radar">Kelime radari</string>
@@ -358,7 +358,7 @@
     <string name="tutorial_desc_ready">Ilk analiziniz icin Basla\'ya dokunun. Bu ogreticiyi menuden istediginiz zaman yeniden acabilirsiniz.</string>
 
     <!-- Drawer -->
-    <string name="drawer_app_name">WhatStat</string>
+    <string name="drawer_app_name">ChatStat</string>
     <string name="whatstat_drawer_theme">Uygulama teması</string>
     <string name="whatstat_drawer_language">Dili değiştir</string>
     <string name="whatstat_drawer_cache">Verileri sil</string>
@@ -379,10 +379,10 @@
     <string name="dialog_clear_data_message_both">Bu işlem tüm verileri kalıcı olarak siler: Root veritabanı, tüm içe aktarılan Lite sohbetleri, medya dosyaları ve önbellek. Kurulumu yeniden çalıştırmanız gerekecek.</string>
     <string name="dialog_clear">Sil</string>
     <string name="dialog_about_title">Bilgiler</string>
-    <string name="dialog_about_message">WhatStat\nSürüm: %s\n\nWhatStat, WhatsApp sohbetlerinizi tamamen yerel olarak işler. Veriler dış sunuculara gönderilmez.</string>
+    <string name="dialog_about_message">ChatStat\nSürüm: %s\n\nChatStat, WhatsApp sohbetlerinizi tamamen yerel olarak işler. Veriler dış sunuculara gönderilmez.</string>
     <string name="dialog_close">Kapat</string>
     <string name="force_update_dialog_title">G\u00fcncelleme gerekli</string>
-    <string name="force_update_dialog_message_default">WhatStat\u2019\u0131n yeni bir s\u00fcr\u00fcm\u00fc mevcut. Devam etmek i\u00e7in g\u00fcncelleyin.</string>
+    <string name="force_update_dialog_message_default">ChatStat\u2019\u0131n yeni bir s\u00fcr\u00fcm\u00fc mevcut. Devam etmek i\u00e7in g\u00fcncelleyin.</string>
     <string name="force_update_dialog_button">G\u00fcncelle</string>
     <string name="loading_calculating">Hesaplanıyor...</string>
 
@@ -397,7 +397,7 @@
 
     <!-- New DB Update -->
     <string name="new_db_available_title">Yeni yedekleme mevcut</string>
-    <string name="new_db_available_desc">Yeni bir WhatsApp yedeği mevcut. WhatStat verilerini güncellemek ister misiniz?</string>
+    <string name="new_db_available_desc">Yeni bir WhatsApp yedeği mevcut. ChatStat verilerini güncellemek ister misiniz?</string>
     <string name="new_db_update_button">Şimdi güncelle</string>
 
     <!-- Lite fallback chat names -->
@@ -408,7 +408,7 @@
     <string name="used_n_times">%1$s kez kullanıldı</string>
 
     <!-- SetupService notification -->
-    <string name="setup_service_channel_name">WhatStat Kurulumu</string>
+    <string name="setup_service_channel_name">ChatStat Kurulumu</string>
     <string name="setup_service_channel_desc">Veritabanı şifre çözme ilerlemesini gösterir</string>
     <string name="setup_service_notif_title">Veritabanı Şifre Çözme</string>
     <string name="setup_service_progress">İlerleme: %d%%</string>
@@ -554,7 +554,7 @@
     <string name="highlight_reply_average_detail">Ortalama yanıt: %1$s</string>
     <string name="highlight_you_start_most_detail">Sohbetlerin %1$d%% kadarını sen başlatıyorsun</string>
     <string name="monthly_reminder_notif_title">İstatistiklerin seni bekliyor!</string>
-    <string name="monthly_reminder_notif_body">WhatStat uygulamasini bir suredir acmadin. Sohbet istatistiklerini guncellemek icin dokun.</string>
+    <string name="monthly_reminder_notif_body">ChatStat uygulamasini bir suredir acmadin. Sohbet istatistiklerini guncellemek icin dokun.</string>
     <string name="monthly_reminder_notif_channel_name">Aylık hatırlatıcı</string>
     <string name="monthly_reminder_notif_channel_desc">WhatsApp istatistiklerini kontrol etmek için aylık bildirim</string>
     <string name="drawer_monthly_reminder">Aylık hatırlatıcı</string>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">WhatStat</string>
+    <string name="app_name">ChatStat</string>
 
     <!-- Navigation & Common -->
     <string name="back_desc">Артқа</string>
@@ -61,7 +61,7 @@
     <string name="click_year_prefix">%s жыл</string>
 
     <!-- Setup Screen -->
-    <string name="setup_title">WhatStat</string>
+    <string name="setup_title">ChatStat</string>
     <string name="setup_subtitle">WhatsApp чаттарыңыздың толық талдауы.\nБарлық деректер құрылғыңызда қалады.</string>
     <string name="tab_lite">Lite</string>
     <string name="tab_root">Root</string>
@@ -107,7 +107,7 @@
     <string name="lite_guide_step1">Құрылғыңызда WhatsApp қолданбасын ашыңыз.</string>
     <string name="lite_guide_step2">Чатты ашып, жоғарғы оң жақ бұрыштағы үш нүктені (...) басыңыз, содан кейін "Чатты экспорттау" түймесін түртіңіз.</string>
     <string name="lite_guide_step3">"Медиасыз" немесе "Медианы қосу" &lt;b&gt;(ұсынылады!)&lt;/b&gt; опциясын таңдап, "Бөлісу" түймесін басыңыз.</string>
-    <string name="lite_guide_step4">Бөлісу мәзірінен WhatStat қолданбасын таңдаңыз: чат автоматты түрде импортталады. Сонымен қатар, ZIP файлын сақтап (немесе досыңыздан жіберуді сұрап!), төмендегі түйме арқылы қолмен импорттай аласыз.</string>
+    <string name="lite_guide_step4">Бөлісу мәзірінен ChatStat қолданбасын таңдаңыз: чат автоматты түрде импортталады. Сонымен қатар, ZIP файлын сақтап (немесе досыңыздан жіберуді сұрап!), төмендегі түйме арқылы қолмен импорттай аласыз.</string>
     <string name="start_analysis">Талдауды бастау</string>
     <string name="decrypt_db_button">Деректер базасының шифрын шешу</string>
     <string name="button_replace">Ауыстыру</string>
@@ -142,7 +142,7 @@
 
     <!-- Errors (Service) -->
     <string name="error_root_not_available">Root рұқсаты қолжетімді емес. Magisk орнатылғанына және қолданбаның root рұқсаты бар екеніне көз жеткізіңіз.</string>
-    <string name="error_root_not_granted">Root рұқсаты берілмеді. Magisk қолданбасын ашып, WhatStat-қа рұқсат беріңіз.</string>
+    <string name="error_root_not_granted">Root рұқсаты берілмеді. Magisk қолданбасын ашып, ChatStat-қа рұқсат беріңіз.</string>
     <string name="error_key_not_found">Кілт файлы табылмады. WhatsApp орнатылған ба?</string>
     <string name="error_crypt14_not_found">Шифрланған деректер базасы табылмады. WhatsApp-та жергілікті резервтік көшірме жасау белсенді екеніне көз жеткізіңіз.</string>
     <string name="error_crypt15_detected">Crypt15 (E2E) резервтік көшірмесі анықталды. WhatsApp параметрлерінде ұшынан-ұшына шифрланған резервтік көшірмені өшіріңіз.</string>
@@ -335,7 +335,7 @@
     <string name="tutorial_next">Келесі</string>
     <string name="tutorial_start">Бастау</string>
     <string name="tutorial_next_wait">%dс күтіңіз</string>
-    <string name="tutorial_title_welcome">WhatStat қолданбасына қош келдіңіз</string>
+    <string name="tutorial_title_welcome">ChatStat қолданбасына қош келдіңіз</string>
     <string name="tutorial_desc_welcome">WhatsApp чаттарыңызды қауіпсіз талдаңыз. Деректеріңіз құрылғыңыздан ешқашан шықпайды.</string>
     <string name="tutorial_title_modes">Екі режим</string>
     <string name="tutorial_desc_modes">Root: тікелей деректер базасынан толық талдау. Lite: WhatsApp қолданбасынан "Чатты экспорттау" арқылы жасалған ZIP файлын root-сыз импорттау.</string>
@@ -343,7 +343,7 @@
     <string name="tutorial_import_step_1">Құрылғыңызда WhatsApp қолданбасын ашыңыз.</string>
     <string name="tutorial_import_step_2">Чатты ашып, жоғарғы оң жақтағы үш нүктені (...) басып, "Чатты экспорттау" таңдаңыз.</string>
     <string name="tutorial_import_step_3">"Медианы қосу" (ұсынылады) таңдап, "Бөлісу" түймесін басыңыз.</string>
-    <string name="tutorial_import_step_4">Бөлісу мәзірінен WhatStat қолданбасын таңдаңыз немесе ZIP файлын сақтап, қолмен импорттаңыз.</string>
+    <string name="tutorial_import_step_4">Бөлісу мәзірінен ChatStat қолданбасын таңдаңыз немесе ZIP файлын сақтап, қолмен импорттаңыз.</string>
     <string name="tutorial_title_dashboard">Бақылау тақтасы және статистика</string>
     <string name="tutorial_desc_dashboard">Қорытындыларды, белсенділік графиктерін, жіберушілер бойынша мәліметтерді және трендтерді бір қарағанда көріңіз.</string>
     <string name="tutorial_title_radar">Сөздер радары</string>
@@ -364,7 +364,7 @@
     <string name="tutorial_desc_ready">Алғашқы талдауды бастау үшін "Бастау" түймесін түртіңіз. Бұл нұсқаулықты мәзірден кез келген уақытта қайта аша аласыз.</string>
 
     <!-- Drawer -->
-    <string name="drawer_app_name">WhatStat</string>
+    <string name="drawer_app_name">ChatStat</string>
     <string name="whatstat_drawer_theme">Қолданба тақырыбы</string>
     <string name="whatstat_drawer_language">Тілді өзгерту</string>
     <string name="whatstat_drawer_cache">Деректерді жою</string>
@@ -385,10 +385,10 @@
     <string name="dialog_clear_data_message_both">Барлық деректер біржола жойылады: Root деректер базасы, барлық импортталған Lite чаттары, медиа файлдар және кэш. Реттеуді қайта орындау қажет болады.</string>
     <string name="dialog_clear">Жою</string>
     <string name="dialog_about_title">Ақпарат</string>
-    <string name="dialog_about_message">WhatStat\nНұсқасы: %s\n\nWhatStat сіздің WhatsApp чаттарыңызды толығымен жергілікті түрде өңдейді. Ешқандай дерек сыртқы серверлерге жіберілмейді.</string>
+    <string name="dialog_about_message">ChatStat\nНұсқасы: %s\n\nChatStat сіздің WhatsApp чаттарыңызды толығымен жергілікті түрде өңдейді. Ешқандай дерек сыртқы серверлерге жіберілмейді.</string>
     <string name="dialog_close">Жабу</string>
     <string name="force_update_dialog_title">Жаңарту қажет</string>
-    <string name="force_update_dialog_message_default">WhatStat қолданбасының жаңа нұсқасы қолжетімді. Жалғастыру үшін жаңартыңыз.</string>
+    <string name="force_update_dialog_message_default">ChatStat қолданбасының жаңа нұсқасы қолжетімді. Жалғастыру үшін жаңартыңыз.</string>
     <string name="force_update_dialog_button">Жаңарту</string>
     <string name="loading_calculating">Есептеуде...</string>
 
@@ -403,7 +403,7 @@
 
     <!-- New DB Update -->
     <string name="new_db_available_title">Жаңа резервтік көшірме анықталды</string>
-    <string name="new_db_available_desc">Жаңа WhatsApp резервтік көшірмесі қолжетімді. WhatStat деректерін жаңартқыңыз келе ме?</string>
+    <string name="new_db_available_desc">Жаңа WhatsApp резервтік көшірмесі қолжетімді. ChatStat деректерін жаңартқыңыз келе ме?</string>
     <string name="new_db_update_button">Қазір жаңарту</string>
 
     <!-- Lite fallback chat names -->
@@ -414,7 +414,7 @@
     <string name="used_n_times">%1$s рет қолданылды</string>
 
     <!-- SetupService notification -->
-    <string name="setup_service_channel_name">WhatStat реттеуі</string>
+    <string name="setup_service_channel_name">ChatStat реттеуі</string>
     <string name="setup_service_channel_desc">Шифрды шешу барысын көрсетеді</string>
     <string name="setup_service_notif_title">Деректер базасының шифрын шешу</string>
     <string name="setup_service_progress">Барысы: %d%%</string>
@@ -556,7 +556,7 @@
     <string name="highlight_reply_average_detail">Орташа жауап: %1$s</string>
     <string name="highlight_you_start_most_detail">Әңгімелердің %1$d%%-ын сіз бастадыңыз</string>
     <string name="monthly_reminder_notif_title">Статистикаңыз күтуде!</string>
-    <string name="monthly_reminder_notif_body">WhatStat-ты біраз уақыттан бері ашпадыңыз. Чат статистикасын жаңарту үшін түртіңіз.</string>
+    <string name="monthly_reminder_notif_body">ChatStat-ты біраз уақыттан бері ашпадыңыз. Чат статистикасын жаңарту үшін түртіңіз.</string>
     <string name="monthly_reminder_notif_channel_name">Ай сайынғы еске салу</string>
     <string name="monthly_reminder_notif_channel_desc">WhatsApp статистикасын тексеруге арналған ай сайынғы хабарлама</string>
     <string name="drawer_monthly_reminder">Ай сайынғы еске салу</string>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">WhatStat</string>
+    <string name="app_name">ChatStat</string>
 
     <!-- Navigation & Common -->
     <string name="back_desc">Kembali</string>
@@ -61,7 +61,7 @@
     <string name="click_year_prefix">Tahun %s</string>
 
     <!-- Setup Screen -->
-    <string name="setup_title">WhatStat</string>
+    <string name="setup_title">ChatStat</string>
     <string name="setup_subtitle">Analisis lengkap chat WhatsApp Anda.\nSemua data tetap berada di perangkat.</string>
     <string name="tab_lite">Lite</string>
     <string name="tab_root">Root</string>
@@ -107,7 +107,7 @@
     <string name="lite_guide_step1">Buka WhatsApp di perangkat Anda.</string>
     <string name="lite_guide_step2">Buka chat, ketuk tiga titik (...) di kanan atas, lalu ketuk Ekspor chat.</string>
     <string name="lite_guide_step3">Pilih Tanpa media atau Sertakan media &lt;b&gt;(disarankan!)&lt;/b&gt;, lalu ketuk Bagikan.</string>
-    <string name="lite_guide_step4">Pada menu berbagi, pilih WhatStat: chat akan diimpor secara otomatis. Alternatif lain, simpan file ZIP (atau minta teman Anda mengirimkannya!) dan impor secara manual menggunakan tombol di bawah ini.</string>
+    <string name="lite_guide_step4">Pada menu berbagi, pilih ChatStat: chat akan diimpor secara otomatis. Alternatif lain, simpan file ZIP (atau minta teman Anda mengirimkannya!) dan impor secara manual menggunakan tombol di bawah ini.</string>
     <string name="start_analysis">Mulai analisis</string>
     <string name="decrypt_db_button">Dekripsi Database</string>
     <string name="button_replace">Ganti</string>
@@ -142,7 +142,7 @@
 
     <!-- Errors (Service) -->
     <string name="error_root_not_available">Root tidak tersedia. Pastikan Magisk telah terinstal dan aplikasi memiliki izin root.</string>
-    <string name="error_root_not_granted">Izin root ditolak. Buka Magisk dan berikan izin ke WhatStat.</string>
+    <string name="error_root_not_granted">Izin root ditolak. Buka Magisk dan berikan izin ke ChatStat.</string>
     <string name="error_key_not_found">File kunci tidak ditemukan. Apakah WhatsApp terinstal?</string>
     <string name="error_crypt14_not_found">Database terenkripsi tidak ditemukan. Pastikan cadangan lokal aktif di WhatsApp.</string>
     <string name="error_crypt15_detected">Terdeteksi cadangan crypt15 (E2E). Nonaktifkan cadangan terenkripsi end-to-end di pengaturan WhatsApp Anda.</string>
@@ -335,7 +335,7 @@
     <string name="tutorial_next">Lanjut</string>
     <string name="tutorial_start">Mulai</string>
     <string name="tutorial_next_wait">Tunggu %ds</string>
-    <string name="tutorial_title_welcome">Selamat datang di WhatStat</string>
+    <string name="tutorial_title_welcome">Selamat datang di ChatStat</string>
     <string name="tutorial_desc_welcome">Analisis chat WhatsApp Anda dengan aman. Data Anda tidak pernah meninggalkan perangkat.</string>
     <string name="tutorial_title_modes">Dua mode</string>
     <string name="tutorial_desc_modes">Root: analisis lengkap dari database langsung. Lite: impor file ZIP yang dibuat dari WhatsApp dengan Ekspor chat, tanpa root.</string>
@@ -343,7 +343,7 @@
     <string name="tutorial_import_step_1">Buka WhatsApp di perangkat Anda.</string>
     <string name="tutorial_import_step_2">Buka chat, ketuk tiga titik (...) di kanan atas, lalu ketuk Ekspor chat.</string>
     <string name="tutorial_import_step_3">Pilih Sertakan media (disarankan), lalu ketuk Bagikan.</string>
-    <string name="tutorial_import_step_4">Pilih WhatStat dari menu berbagi, atau simpan ZIP dan impor secara manual.</string>
+    <string name="tutorial_import_step_4">Pilih ChatStat dari menu berbagi, atau simpan ZIP dan impor secara manual.</string>
     <string name="tutorial_title_dashboard">Dasbor dan statistik</string>
     <string name="tutorial_desc_dashboard">Lihat total, grafik aktivitas, rincian per pengirim, dan tren secara sekilas.</string>
     <string name="tutorial_title_radar">Radar kata</string>
@@ -364,7 +364,7 @@
     <string name="tutorial_desc_ready">Ketuk Mulai untuk menjalankan analisis pertama Anda. Anda dapat membuka kembali tutorial ini dari menu kapan saja.</string>
 
     <!-- Drawer -->
-    <string name="drawer_app_name">WhatStat</string>
+    <string name="drawer_app_name">ChatStat</string>
     <string name="whatstat_drawer_theme">Tema Aplikasi</string>
     <string name="whatstat_drawer_language">Ganti Bahasa</string>
     <string name="whatstat_drawer_cache">Hapus Data</string>
@@ -385,10 +385,10 @@
     <string name="dialog_clear_data_message_both">Semua data akan dihapus secara permanen: database Root, semua chat Lite yang diimpor, file media, dan cache. Anda perlu melakukan pengaturan ulang.</string>
     <string name="dialog_clear">Hapus</string>
     <string name="dialog_about_title">Informasi</string>
-    <string name="dialog_about_message">WhatStat\nVersi: %s\n\nWhatStat memproses chat WhatsApp Anda sepenuhnya secara lokal. Tidak ada data yang dikirim ke server eksternal.</string>
+    <string name="dialog_about_message">ChatStat\nVersi: %s\n\nChatStat memproses chat WhatsApp Anda sepenuhnya secara lokal. Tidak ada data yang dikirim ke server eksternal.</string>
     <string name="dialog_close">Tutup</string>
     <string name="force_update_dialog_title">Pembaruan Diperlukan</string>
-    <string name="force_update_dialog_message_default">Versi baru WhatStat telah tersedia. Silakan perbarui untuk melanjutkan.</string>
+    <string name="force_update_dialog_message_default">Versi baru ChatStat telah tersedia. Silakan perbarui untuk melanjutkan.</string>
     <string name="force_update_dialog_button">Perbarui</string>
     <string name="loading_calculating">Menghitung...</string>
 
@@ -403,7 +403,7 @@
 
     <!-- New DB Update -->
     <string name="new_db_available_title">Cadangan baru terdeteksi</string>
-    <string name="new_db_available_desc">Cadangan WhatsApp baru telah tersedia. Apakah Anda ingin memperbarui data WhatStat?</string>
+    <string name="new_db_available_desc">Cadangan WhatsApp baru telah tersedia. Apakah Anda ingin memperbarui data ChatStat?</string>
     <string name="new_db_update_button">Perbarui sekarang</string>
 
     <!-- Lite fallback chat names -->
@@ -414,7 +414,7 @@
     <string name="used_n_times">Digunakan %1$s kali</string>
 
     <!-- SetupService notification -->
-    <string name="setup_service_channel_name">Pengaturan WhatStat</string>
+    <string name="setup_service_channel_name">Pengaturan ChatStat</string>
     <string name="setup_service_channel_desc">Menampilkan kemajuan dekripsi</string>
     <string name="setup_service_notif_title">Dekripsi Database</string>
     <string name="setup_service_progress">Kemajuan: %d%%</string>
@@ -556,7 +556,7 @@
     <string name="highlight_reply_average_detail">Rata-rata balasan: %1$s</string>
     <string name="highlight_you_start_most_detail">Anda memulai %1$d%% percakapan</string>
     <string name="monthly_reminder_notif_title">Statistikmu menunggu!</string>
-    <string name="monthly_reminder_notif_body">Kamu belum membuka WhatStat cukup lama. Ketuk untuk memperbarui statistik chatmu.</string>
+    <string name="monthly_reminder_notif_body">Kamu belum membuka ChatStat cukup lama. Ketuk untuk memperbarui statistik chatmu.</string>
     <string name="monthly_reminder_notif_channel_name">Pengingat bulanan</string>
     <string name="monthly_reminder_notif_channel_desc">Pengingat bulanan untuk memeriksa statistik WhatsApp</string>
     <string name="drawer_monthly_reminder">Pengingat bulanan</string>

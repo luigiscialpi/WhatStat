@@ -99,7 +99,7 @@ class FileExtractor
                 val dataUser = SuFile("/data/user")
                 dataUser.listFiles()?.forEach { userDir ->
                     val sourceDir = SuFile(userDir, "com.whatsapp/files/Avatars")
-                    android.util.Log.d("WhatStat", "Controllo avatar: ${sourceDir.absolutePath} exists=${sourceDir.exists()}")
+                    android.util.Log.d("ChatStat", "Controllo avatar: ${sourceDir.absolutePath} exists=${sourceDir.exists()}")
                     if (sourceDir.exists() && sourceDir.isDirectory) {
                         avatarDestDir.mkdirs()
                         val files = sourceDir.listFiles()
@@ -117,11 +117,11 @@ class FileExtractor
                                     }
                                     count++
                                 } catch (e: Exception) {
-                                    android.util.Log.w("WhatStat", "copyTo failed for ${file.name}: ${e.message}")
+                                    android.util.Log.w("ChatStat", "copyTo failed for ${file.name}: ${e.message}")
                                 }
                             }
                         }
-                        android.util.Log.d("WhatStat", "Avatars extracted: $count file(s) → ${avatarDestDir.absolutePath}")
+                        android.util.Log.d("ChatStat", "Avatars extracted: $count file(s) → ${avatarDestDir.absolutePath}")
                         // Copia anche me.jpg (foto profilo dell'utente corrente)
                         val meFile = SuFile(userDir, "com.whatsapp/files/me.jpg")
                         if (meFile.exists() && meFile.isFile) {
@@ -132,15 +132,15 @@ class FileExtractor
                                         input.copyTo(output)
                                     }
                                 }
-                                android.util.Log.d("WhatStat", "me.jpg extracted")
+                                android.util.Log.d("ChatStat", "me.jpg extracted")
                             } catch (e: Exception) {
-                                android.util.Log.w("WhatStat", "me.jpg copy failed: ${e.message}")
+                                android.util.Log.w("ChatStat", "me.jpg copy failed: ${e.message}")
                             }
                         }
                         return@withContext avatarDestDir
                     }
                 }
-                android.util.Log.w("WhatStat", "Avatars directory non trovata in nessun profilo utente")
+                android.util.Log.w("ChatStat", "Avatars directory non trovata in nessun profilo utente")
                 null
             }
 
@@ -208,14 +208,14 @@ class FileExtractor
             val dataUser = SuFile("/data/user")
             dataUser.listFiles()?.forEach { userDir ->
                 val dbDir = SuFile(userDir, "com.whatsapp/databases")
-                android.util.Log.d("WhatStat", "Controllo: ${dbDir.absolutePath} exists=${dbDir.exists()}")
+                android.util.Log.d("ChatStat", "Controllo: ${dbDir.absolutePath} exists=${dbDir.exists()}")
                 if (dbDir.exists()) {
                     val files = dbDir.listFiles()
-                    android.util.Log.d("WhatStat", "Files in databases: ${files?.map { it.name }}")
+                    android.util.Log.d("ChatStat", "Files in databases: ${files?.map { it.name }}")
 
                     // Prova tutti i file .db che trova
                     files?.forEach { f ->
-                        android.util.Log.d("WhatStat", "  → ${f.name} (${f.length()} bytes)")
+                        android.util.Log.d("ChatStat", "  → ${f.name} (${f.length()} bytes)")
                     }
 
                     val waDb = SuFile(dbDir, "wa.db")
@@ -226,7 +226,7 @@ class FileExtractor
                 }
             }
 
-            throw IOException("wa.db non trovato. Controlla logcat tag WhatStat.")
+            throw IOException("wa.db non trovato. Controlla logcat tag ChatStat.")
         }
 
         /**
@@ -318,7 +318,7 @@ class FileExtractor
                 val f = SuFile(path)
                 "${f.length()}_${f.lastModified()}"
             } catch (e: Exception) {
-                android.util.Log.w("WhatStat", "Failed to hash source crypt14: ${e.message}")
+                android.util.Log.w("ChatStat", "Failed to hash source crypt14: ${e.message}")
                 null
             }
         }
@@ -376,14 +376,14 @@ class FileExtractor
                             copyWithSuFile(walSource.absolutePath, walDest)
                         } catch (e: Exception) {
                             // WAL opzionale: se manca (checkpoint recente), il DB e' gia' completo
-                            android.util.Log.w("WhatStat", "msgstore.db-wal non copiato: ${e.message}")
+                            android.util.Log.w("ChatStat", "msgstore.db-wal non copiato: ${e.message}")
                         }
                     }
                     if (shmSource.exists()) {
                         try {
                             copyWithSuFile(shmSource.absolutePath, shmDest)
                         } catch (e: Exception) {
-                            android.util.Log.w("WhatStat", "msgstore.db-shm non copiato: ${e.message}")
+                            android.util.Log.w("ChatStat", "msgstore.db-shm non copiato: ${e.message}")
                         }
                     }
 
@@ -402,14 +402,14 @@ class FileExtractor
                             try {
                                 copyWithSuFile(waWalSource.absolutePath, File(workDir, "wa.db-wal"))
                             } catch (e: Exception) {
-                                android.util.Log.w("WhatStat", "wa.db-wal non copiato: ${e.message}")
+                                android.util.Log.w("ChatStat", "wa.db-wal non copiato: ${e.message}")
                             }
                         }
                         if (waShmSource.exists()) {
                             try {
                                 copyWithSuFile(waShmSource.absolutePath, File(workDir, "wa.db-shm"))
                             } catch (e: Exception) {
-                                android.util.Log.w("WhatStat", "wa.db-shm non copiato: ${e.message}")
+                                android.util.Log.w("ChatStat", "wa.db-shm non copiato: ${e.message}")
                             }
                         }
                         copyWithSuFile(waDbSource.absolutePath, waDbDest)
@@ -547,7 +547,7 @@ class FileExtractor
                         }
                     }
 
-                    android.util.Log.d("WhatStat", "ZIP copiato ed estratto in: ${destFolder.absolutePath}")
+                    android.util.Log.d("ChatStat", "ZIP copiato ed estratto in: ${destFolder.absolutePath}")
                     destFolder
                 }
             }
@@ -593,10 +593,10 @@ class FileExtractor
                     }
                     sourceZip.delete()
                     tempZip.renameTo(sourceZip)
-                    android.util.Log.d("WhatStat", "source.zip snellito: rimosse ${entriesToRemove.size} entry video/audio")
+                    android.util.Log.d("ChatStat", "source.zip snellito: rimosse ${entriesToRemove.size} entry video/audio")
                 } catch (e: Exception) {
                     tempZip.delete()
-                    android.util.Log.e("WhatStat", "Slim ZIP fallito, mantenuto originale: ${e.message}", e)
+                    android.util.Log.e("ChatStat", "Slim ZIP fallito, mantenuto originale: ${e.message}", e)
                 }
             }
     }

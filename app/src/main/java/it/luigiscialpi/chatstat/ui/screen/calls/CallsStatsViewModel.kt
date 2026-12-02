@@ -95,7 +95,7 @@ class CallsStatsViewModel
                 }.onSuccess { info ->
                     _chatContextName.value = info.displayName
                 }.onFailure { e ->
-                    android.util.Log.w("WhatStat", "refreshContextName (Calls): ${e.message}")
+                    android.util.Log.w("ChatStat", "refreshContextName (Calls): ${e.message}")
                 }
             }
         }

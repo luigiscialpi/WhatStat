@@ -14,7 +14,7 @@ object PerfTrace {
             return block()
         } finally {
             val elapsedMs = TimeUnit.NANOSECONDS.toMillis(SystemClock.elapsedRealtimeNanos() - startNanos)
-            println("WhatStatPerf: $method $dataset $elapsedMs")
+            println("ChatStatPerf: $method $dataset $elapsedMs")
         }
     }
 }

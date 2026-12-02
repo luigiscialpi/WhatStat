@@ -159,7 +159,7 @@ class WordSearchViewModel
                 }.onSuccess { info ->
                     _chatContextName.value = info.displayName
                 }.onFailure { e ->
-                    android.util.Log.w("WhatStat", "refreshContextName (Words): ${e.message}")
+                    android.util.Log.w("ChatStat", "refreshContextName (Words): ${e.message}")
                 }
             }
         }

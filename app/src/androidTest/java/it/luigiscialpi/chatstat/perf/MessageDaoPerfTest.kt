@@ -209,7 +209,7 @@ class MessageDaoPerfTest {
                         endTime = null,
                         onProgress = {},
                     )
-                    println("WhatStatPerf: c2LexicalGlobal $label ${SystemClock.elapsedRealtime() - start}")
+                    println("ChatStatPerf: c2LexicalGlobal $label ${SystemClock.elapsedRealtime() - start}")
 
                     cacheManager.clearRootCache(resetWordIndexes = false)
                     start = SystemClock.elapsedRealtime()
@@ -219,7 +219,7 @@ class MessageDaoPerfTest {
                         forceRefresh = true,
                         onProgress = {},
                     )
-                    println("WhatStatPerf: c2QuickGlobal $label ${SystemClock.elapsedRealtime() - start}")
+                    println("ChatStatPerf: c2QuickGlobal $label ${SystemClock.elapsedRealtime() - start}")
 
                     cacheManager.clearRootCache(resetWordIndexes = false)
                     start = SystemClock.elapsedRealtime()
@@ -229,7 +229,7 @@ class MessageDaoPerfTest {
                         endTime = null,
                         onProgress = {},
                     )
-                    println("WhatStatPerf: c2QuickChat $label ${SystemClock.elapsedRealtime() - start}")
+                    println("ChatStatPerf: c2QuickChat $label ${SystemClock.elapsedRealtime() - start}")
 
                     cacheManager.clearRootCache(resetWordIndexes = true)
                     start = SystemClock.elapsedRealtime()
@@ -239,7 +239,7 @@ class MessageDaoPerfTest {
                         endTime = null,
                         onProgress = {},
                     )
-                    println("WhatStatPerf: c2LexicalChat $label ${SystemClock.elapsedRealtime() - start}")
+                    println("ChatStatPerf: c2LexicalChat $label ${SystemClock.elapsedRealtime() - start}")
                 }
             }
         } finally {
@@ -305,7 +305,7 @@ class MessageDaoPerfTest {
 
             val elapsedMs = SystemClock.elapsedRealtime() - startTime
             assertTrue("Cancellation must stop after the requested threshold", stoppedAtRows >= 4_000)
-            android.util.Log.i("WhatStatPerf", "Cancellation root-L rows=$stoppedAtRows elapsedMs=$elapsedMs")
+            android.util.Log.i("ChatStatPerf", "Cancellation root-L rows=$stoppedAtRows elapsedMs=$elapsedMs")
         }
     }
 

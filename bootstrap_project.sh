@@ -229,7 +229,7 @@ watch_loop() {
 
 interactive_menu() {
     echo "" >&2
-    echo "===== WhatStat Bootstrap Menu =====" >&2
+    echo "===== ChatStat Bootstrap Menu =====" >&2
 
     local choice=""
     local default_build_choice="1"

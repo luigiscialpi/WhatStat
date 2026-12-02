@@ -40,7 +40,7 @@ export default {
       return handleTelegramWebhook(request, env);
     }
 
-    return new Response(JSON.stringify({ status: "WhatStat Feedback Worker running" }), {
+    return new Response(JSON.stringify({ status: "ChatStat Feedback Worker running" }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
     });

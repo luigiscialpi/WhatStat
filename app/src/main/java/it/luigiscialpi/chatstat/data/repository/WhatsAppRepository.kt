@@ -105,7 +105,7 @@ class WhatsAppRepository
 
                     if (liveResult.isSuccess) {
                         // Flusso Live: skip decifratura, DB gia' in chiaro con WAL integrato
-                        android.util.Log.d("WhatStat", "Live DB extraction succeeded")
+                        android.util.Log.d("ChatStat", "Live DB extraction succeeded")
                         val liveFiles = liveResult.getOrThrow()
                         outputDb = liveFiles.msgstoreDb
                         waDbFile = liveFiles.waDbFile
@@ -120,7 +120,7 @@ class WhatsAppRepository
                     } else {
                         // Fallback: vecchio flusso crypt14 + key + decifrazione
                         android.util.Log.w(
-                            "WhatStat",
+                            "ChatStat",
                             "Live DB failed, fallback to crypt14: ${liveResult.exceptionOrNull()?.message}",
                         )
                         val extractResult = fileExtractor.extractAll()
@@ -181,7 +181,7 @@ class WhatsAppRepository
                                 ?: cacheManager.calculateFileHash(outputDb.absolutePath)
                         if (dbSignature != null) {
                             if (cacheManager.isRootDbChanged(dbSignature)) {
-                                android.util.Log.d("WhatStat", "DB changed, clearing root cache")
+                                android.util.Log.d("ChatStat", "DB changed, clearing root cache")
                                 cacheManager.clearRootCache()
                             }
                             cacheManager.saveRootDbHash(dbSignature)
@@ -300,7 +300,7 @@ class WhatsAppRepository
                         val dbHash = cacheManager.calculateFileHash(hashSource.absolutePath)
                         if (dbHash != null) {
                             if (cacheManager.isRootDbChanged(dbHash)) {
-                                android.util.Log.d("WhatStat", "DB changed (manual), clearing cache")
+                                android.util.Log.d("ChatStat", "DB changed (manual), clearing cache")
                                 cacheManager.clearRootCache()
                             }
                             cacheManager.saveRootDbHash(dbHash)
@@ -347,11 +347,11 @@ class WhatsAppRepository
                             // Calcola la signature WAL-aware del DB sorgente live
                             val currentSignature = fileExtractor.calculateSourceDbSignature()
 
-                            android.util.Log.d("WhatStat", "tryRestoreSession: sourceSignature=$currentSignature")
+                            android.util.Log.d("ChatStat", "tryRestoreSession: sourceSignature=$currentSignature")
 
                             if (currentSignature != null && cacheManager.isRootDbChanged(currentSignature)) {
                                 // DB sorgente cambiato - permettiamo all'utente di scegliere
-                                android.util.Log.d("WhatStat", "DB changed, letting user decide")
+                                android.util.Log.d("ChatStat", "DB changed, letting user decide")
 
                                 _setupState.update {
                                     it.copy(
@@ -380,7 +380,7 @@ class WhatsAppRepository
                     } catch (e: Exception) {
                         // Se non riusciamo ad aprire, facciamo finta di nulla e chiediamo il setup
                         // NON cancellare msgstore.db: potrebbe essere un errore transiente su wa.db
-                        android.util.Log.w("WhatStat", "tryRestoreSession failed: ${e.message}")
+                        android.util.Log.w("ChatStat", "tryRestoreSession failed: ${e.message}")
                     }
                 }
                 false

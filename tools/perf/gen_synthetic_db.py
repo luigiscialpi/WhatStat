@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate deterministic SQLite databases for WhatStat performance work."""
+"""Generate deterministic SQLite databases for ChatStat performance work."""
 
 from __future__ import annotations
 

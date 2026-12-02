@@ -1334,7 +1334,7 @@ class MessageDao
                 WHERE ${conditions.joinToString(" AND ")}
                 """.trimIndent()
 
-            android.util.Log.d("WhatStat", "searchWordFrequency: chatId=$chatId, word=$word")
+            android.util.Log.d("ChatStat", "searchWordFrequency: chatId=$chatId, word=$word")
 
             val cursor = database.getMsgDb().rawQuery(query, args.toTypedArray())
 
@@ -1391,7 +1391,7 @@ class MessageDao
                 }
             }
 
-            android.util.Log.d("WhatStat", "searchWordFrequency results: ${counts.size} senders")
+            android.util.Log.d("ChatStat", "searchWordFrequency results: ${counts.size} senders")
 
             return counts.entries
                 .sortedByDescending { it.value }
@@ -2136,7 +2136,7 @@ class MessageDao
                     }
                 }
             } catch (e: Exception) {
-                android.util.Log.w("WhatStat", "buildEmojiFrequencyMap error: ${e.message}")
+                android.util.Log.w("ChatStat", "buildEmojiFrequencyMap error: ${e.message}")
             }
             return freq
         }

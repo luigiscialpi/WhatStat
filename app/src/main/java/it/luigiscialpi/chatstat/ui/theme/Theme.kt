@@ -76,7 +76,7 @@ private val LightColorScheme =
 
 @Composable
 @Suppress("FunctionName")
-fun WhatStatTheme(
+fun ChatStatTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
@@ -98,7 +98,7 @@ fun WhatStatTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = WhatStatTypography,
+        typography = ChatStatTypography,
         content = content,
     )
 }

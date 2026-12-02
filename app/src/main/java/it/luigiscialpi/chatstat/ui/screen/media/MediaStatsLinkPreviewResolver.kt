@@ -388,7 +388,7 @@ private const val LINK_PREVIEW_UNKNOWN_DOMAIN = "unknown"
 private const val YOUTUBE_OEMBED_ENDPOINT = "https://www.youtube.com/oembed"
 private val LINK_PREVIEW_USER_AGENTS =
     listOf(
-        "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 WhatStat/1.0",
+        "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 ChatStat/1.0",
         "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) " +
             "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
         "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",

@@ -1,4 +1,4 @@
-name: Build & Release WhatStat
+name: Build & Release ChatStat
 
 # Si attiva quando crei un nuovo tag (es. v1.0.0)
 on:

@@ -243,7 +243,7 @@ private fun WelcomeTutorialPage() {
                 )
             }
             Text(
-                text = "WhatStat",
+                text = "ChatStat",
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.Bold,
                 color = colorScheme.primary,

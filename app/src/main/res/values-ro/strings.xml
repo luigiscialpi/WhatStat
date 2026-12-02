@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">WhatStat</string>
+    <string name="app_name">ChatStat</string>
 
     <!-- Navigation & Common -->
     <string name="back_desc">Înapoi</string>
@@ -61,7 +61,7 @@
     <string name="click_year_prefix">Anul %s</string>
 
     <!-- Setup Screen -->
-    <string name="setup_title">WhatStat</string>
+    <string name="setup_title">ChatStat</string>
     <string name="setup_subtitle">Analiză completă a chaturilor tale WhatsApp.\nToate datele rămân pe dispozitiv.</string>
     <string name="tab_lite">Lite</string>
     <string name="tab_root">Root</string>
@@ -107,7 +107,7 @@
     <string name="lite_guide_step1">Deschide WhatsApp pe dispozitivul tău.</string>
     <string name="lite_guide_step2">Deschide un chat, apasă pe cele trei puncte (...) din dreapta sus și selectează Mai multe &gt; Exportați chatul.</string>
     <string name="lite_guide_step3">Alege Fără fișiere media sau Includeți fișierele media &lt;b&gt;(recomandat!)&lt;/b&gt;, apoi apasă pe Trimite.</string>
-    <string name="lite_guide_step4">Din meniul de trimitere, selectează WhatStat: chatul va fi importat automat. Alternativ, salvează fișierul ZIP (sau roagă un prieten să ți-l trimită!) și importă-l manual folosind butonul de mai jos.</string>
+    <string name="lite_guide_step4">Din meniul de trimitere, selectează ChatStat: chatul va fi importat automat. Alternativ, salvează fișierul ZIP (sau roagă un prieten să ți-l trimită!) și importă-l manual folosind butonul de mai jos.</string>
     <string name="start_analysis">Pornește analiza</string>
     <string name="decrypt_db_button">Decriptează baza de date</string>
     <string name="button_replace">Înlocuiește</string>
@@ -142,7 +142,7 @@
 
     <!-- Errors (Service) -->
     <string name="error_root_not_available">Root-ul nu este disponibil. Asigură-te că Magisk este instalat și că aplicația are permisiuni de root.</string>
-    <string name="error_root_not_granted">Permisiunea de root a fost refuzată. Deschide Magisk și acordă permisiunea pentru WhatStat.</string>
+    <string name="error_root_not_granted">Permisiunea de root a fost refuzată. Deschide Magisk și acordă permisiunea pentru ChatStat.</string>
     <string name="error_key_not_found">Fișierul cheie nu a fost găsit. Este WhatsApp instalat?</string>
     <string name="error_crypt14_not_found">Baza de date criptată nu a fost găsită. Asigură-te că backup-ul local este activ în WhatsApp.</string>
     <string name="error_crypt15_detected">A fost detectat un backup crypt15 (E2E). Dezactivează backup-ul criptat capăt-la-capăt din setările WhatsApp.</string>
@@ -335,7 +335,7 @@
     <string name="tutorial_next">Înainte</string>
     <string name="tutorial_start">Pornește</string>
     <string name="tutorial_next_wait">Așteaptă %ds</string>
-    <string name="tutorial_title_welcome">Bun venit la WhatStat</string>
+    <string name="tutorial_title_welcome">Bun venit la ChatStat</string>
     <string name="tutorial_desc_welcome">Analizează chaturile WhatsApp în siguranță. Datele tale nu părăsesc niciodată dispozitivul.</string>
     <string name="tutorial_title_modes">Două moduri</string>
     <string name="tutorial_desc_modes">Root: analiză completă din baza de date directă. Lite: importă fișiere ZIP create din WhatsApp prin Exportați chatul, fără root.</string>
@@ -343,7 +343,7 @@
     <string name="tutorial_import_step_1">Deschide WhatsApp pe dispozitivul tău.</string>
     <string name="tutorial_import_step_2">Deschide chatul, apasă pe cele trei puncte (...) din dreapta sus, apoi pe Mai multe &gt; Exportați chatul.</string>
     <string name="tutorial_import_step_3">Selectează Includeți fișierele media (recomandat), apoi apasă pe Trimite.</string>
-    <string name="tutorial_import_step_4">Alege WhatStat din meniul de trimitere, sau salvează ZIP-ul și importă-l manual.</string>
+    <string name="tutorial_import_step_4">Alege ChatStat din meniul de trimitere, sau salvează ZIP-ul și importă-l manual.</string>
     <string name="tutorial_title_dashboard">Tablou de bord și statistici</string>
     <string name="tutorial_desc_dashboard">Vezi dintr-o privire totalurile, graficele de activitate, detalierea pe expeditori și tendințele.</string>
     <string name="tutorial_title_radar">Radar cuvinte</string>
@@ -364,7 +364,7 @@
     <string name="tutorial_desc_ready">Apasă pe Pornește pentru a rula prima ta analiză. Poți redeschide acest ghid din meniu oricând dorești.</string>
 
     <!-- Drawer -->
-    <string name="drawer_app_name">WhatStat</string>
+    <string name="drawer_app_name">ChatStat</string>
     <string name="whatstat_drawer_theme">Tema aplicației</string>
     <string name="whatstat_drawer_language">Schimbă limba</string>
     <string name="whatstat_drawer_cache">Șterge datele</string>
@@ -385,10 +385,10 @@
     <string name="dialog_clear_data_message_both">Toate datele vor fi șterse definitiv: baza de date Root, toate chaturile Lite importate, fișierele media și memoria cache. Va trebui să configurezi totul de la început.</string>
     <string name="dialog_clear">Șterge</string>
     <string name="dialog_about_title">Despre</string>
-    <string name="dialog_about_message">WhatStat\nVersiune: %s\n\nWhatStat procesează chaturile WhatsApp complet local. Nicio dată nu este trimisă către servere externe.</string>
+    <string name="dialog_about_message">ChatStat\nVersiune: %s\n\nChatStat procesează chaturile WhatsApp complet local. Nicio dată nu este trimisă către servere externe.</string>
     <string name="dialog_close">Închide</string>
     <string name="force_update_dialog_title">Actualizare obligatorie</string>
-    <string name="force_update_dialog_message_default">O nouă versiune WhatStat este disponibilă. Te rugăm să o actualizezi pentru a continua.</string>
+    <string name="force_update_dialog_message_default">O nouă versiune ChatStat este disponibilă. Te rugăm să o actualizezi pentru a continua.</string>
     <string name="force_update_dialog_button">Actualizează</string>
     <string name="loading_calculating">Se calculează...</string>
 
@@ -403,7 +403,7 @@
 
     <!-- New DB Update -->
     <string name="new_db_available_title">Backup nou detectat</string>
-    <string name="new_db_available_desc">Un nou backup WhatsApp este disponibil. Vrei să actualizezi datele WhatStat?</string>
+    <string name="new_db_available_desc">Un nou backup WhatsApp este disponibil. Vrei să actualizezi datele ChatStat?</string>
     <string name="new_db_update_button">Actualizează acum</string>
 
     <!-- Lite fallback chat names -->
@@ -414,7 +414,7 @@
     <string name="used_n_times">Folosit de %1$s ori</string>
 
     <!-- SetupService notification -->
-    <string name="setup_service_channel_name">Configurare WhatStat</string>
+    <string name="setup_service_channel_name">Configurare ChatStat</string>
     <string name="setup_service_channel_desc">Afișează progresul decriptării</string>
     <string name="setup_service_notif_title">Decriptare bază de date</string>
     <string name="setup_service_progress">Progres: %d%%</string>
@@ -556,7 +556,7 @@
     <string name="highlight_reply_average_detail">Răspuns mediu: %1$s</string>
     <string name="highlight_you_start_most_detail">Începi tu %1$d%% dintre conversații</string>
     <string name="monthly_reminder_notif_title">Statisticile tale te așteaptă!</string>
-    <string name="monthly_reminder_notif_body">Nu ai deschis WhatStat de ceva timp. Atinge pentru a actualiza statisticile chat-urilor tale.</string>
+    <string name="monthly_reminder_notif_body">Nu ai deschis ChatStat de ceva timp. Atinge pentru a actualiza statisticile chat-urilor tale.</string>
     <string name="monthly_reminder_notif_channel_name">Memento lunar</string>
     <string name="monthly_reminder_notif_channel_desc">Memento lunar pentru a verifica statisticile WhatsApp</string>
     <string name="drawer_monthly_reminder">Memento lunar</string>

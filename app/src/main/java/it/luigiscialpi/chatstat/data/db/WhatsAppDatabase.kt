@@ -78,9 +78,9 @@ class WhatsAppDatabase
             val db = msgDb ?: return
             val failed = RootIndexes.createAll(db)
             if (failed.isEmpty()) {
-                android.util.Log.d("WhatStat", "Database indexes created successfully")
+                android.util.Log.d("ChatStat", "Database indexes created successfully")
             } else {
-                android.util.Log.w("WhatStat", "Failed to create indexes: ${failed.joinToString()}")
+                android.util.Log.w("ChatStat", "Failed to create indexes: ${failed.joinToString()}")
             }
         }
 

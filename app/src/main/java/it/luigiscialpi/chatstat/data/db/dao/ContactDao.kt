@@ -192,7 +192,7 @@ class ContactDao
                     }
                 }
             } catch (e: Exception) {
-                android.util.Log.e("WhatStat", "Error resolving @lid JIDs", e)
+                android.util.Log.e("ChatStat", "Error resolving @lid JIDs", e)
             }
             return lidToReal
         }

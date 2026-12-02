@@ -44,7 +44,7 @@ import it.luigiscialpi.chatstat.ui.MainViewModel
 import it.luigiscialpi.chatstat.ui.component.FeedbackDialog
 import it.luigiscialpi.chatstat.ui.feedback.FeedbackViewModel
 import it.luigiscialpi.chatstat.ui.navigation.appNavigation
-import it.luigiscialpi.chatstat.ui.theme.WhatStatTheme
+import it.luigiscialpi.chatstat.ui.theme.ChatStatTheme
 import it.luigiscialpi.chatstat.update.ForceUpdateState
 import it.luigiscialpi.chatstat.update.RemoteWarningState
 import it.luigiscialpi.chatstat.util.DebugLogManager
@@ -147,7 +147,7 @@ class MainActivity : ComponentActivity() {
 
             // Il locale e' gestito esclusivamente da attachBaseContext (SharedPreferences, sincrono).
             // Nessun override in setContent: evita race condition con DataStore asincrono.
-            WhatStatTheme(darkTheme = darkTheme) {
+            ChatStatTheme(darkTheme = darkTheme) {
                 val forceUpdateState by mainViewModel.forceUpdateState.collectAsState()
                 val remoteWarningState by mainViewModel.remoteWarningState.collectAsState()
                 val telemetryReady by mainViewModel.telemetryReady.collectAsState()

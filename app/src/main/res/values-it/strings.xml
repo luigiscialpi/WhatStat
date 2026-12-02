@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">WhatStat</string>
+    <string name="app_name">ChatStat</string>
 
     <!-- Navigation & Common -->
     <string name="back_desc">Indietro</string>
@@ -61,7 +61,7 @@
     <string name="click_year_prefix">Anno %s</string>
 
     <!-- Setup Screen -->
-    <string name="setup_title">WhatStat</string>
+    <string name="setup_title">ChatStat</string>
     <string name="setup_subtitle">Analisi completa delle tue chat WhatsApp.\nTutti i dati rimangono sul dispositivo.</string>
     <string name="tab_lite">Lite</string>
     <string name="tab_root">Root</string>
@@ -107,7 +107,7 @@
     <string name="lite_guide_step1">Apri WhatsApp sul tuo dispositivo.</string>
     <string name="lite_guide_step2">Apri una chat, tocca i tre puntini (...) in alto a destra, poi tocca Esporta chat.</string>
     <string name="lite_guide_step3">Scegli Senza media o Includi media &lt;b&gt;(consigliato!)&lt;/b&gt;, poi tocca Condividi.</string>
-    <string name="lite_guide_step4">Nel menu di condivisione seleziona WhatStat: la chat verrà importata automaticamente. In alternativa, salva il file ZIP (o puoi fartelo inviare da un amico!) e importalo manualmente con il pulsante qui sotto.</string>
+    <string name="lite_guide_step4">Nel menu di condivisione seleziona ChatStat: la chat verrà importata automaticamente. In alternativa, salva il file ZIP (o puoi fartelo inviare da un amico!) e importalo manualmente con il pulsante qui sotto.</string>
     <string name="start_analysis">Inizia analisi</string>
     <string name="decrypt_db_button">Decifra Database</string>
     <string name="button_replace">Sostituisci</string>
@@ -142,7 +142,7 @@
 
     <!-- Errors (Service) -->
     <string name="error_root_not_available">Root non disponibile. Assicurati che Magisk sia installato e che l\'app abbia i permessi root.</string>
-    <string name="error_root_not_granted">Permessi root negati. Apri Magisk e concedi i permessi a WhatStat.</string>
+    <string name="error_root_not_granted">Permessi root negati. Apri Magisk e concedi i permessi a ChatStat.</string>
     <string name="error_key_not_found">File chiave non trovato. WhatsApp è installato?</string>
     <string name="error_crypt14_not_found">Database cifrato non trovato. Assicurati che il backup locale sia attivo in WhatsApp.</string>
     <string name="error_crypt15_detected">Rilevato backup crypt15 (E2E). Disattiva il backup crittografato end-to-end nelle impostazioni di WhatsApp.</string>
@@ -335,7 +335,7 @@
     <string name="tutorial_next">Avanti</string>
     <string name="tutorial_start">Inizia</string>
     <string name="tutorial_next_wait">Aspetta %ds</string>
-    <string name="tutorial_title_welcome">Benvenuto in WhatStat</string>
+    <string name="tutorial_title_welcome">Benvenuto in ChatStat</string>
     <string name="tutorial_desc_welcome">Analizza le tue chat WhatsApp in sicurezza. I tuoi dati non lasciano mai il dispositivo.</string>
     <string name="tutorial_title_modes">Due modalità</string>
     <string name="tutorial_desc_modes">Root: analisi completa dal database live. Lite: importa il file ZIP creato da WhatsApp con Esporta chat, senza root.</string>
@@ -343,7 +343,7 @@
     <string name="tutorial_import_step_1">Apri WhatsApp sul tuo dispositivo.</string>
     <string name="tutorial_import_step_2">Apri una chat, tocca i tre puntini (...) in alto a destra, poi tocca Esporta chat.</string>
     <string name="tutorial_import_step_3">Scegli Includi media (consigliato), poi tocca Condividi.</string>
-    <string name="tutorial_import_step_4">Seleziona WhatStat dal menu di condivisione, oppure salva lo ZIP e importalo manualmente.</string>
+    <string name="tutorial_import_step_4">Seleziona ChatStat dal menu di condivisione, oppure salva lo ZIP e importalo manualmente.</string>
     <string name="tutorial_title_dashboard">Dashboard e statistiche</string>
     <string name="tutorial_desc_dashboard">Guarda totali, grafici attività, breakdown per mittente e trend in un colpo d\'occhio.</string>
     <string name="tutorial_title_radar">Radar parole</string>
@@ -364,7 +364,7 @@
     <string name="tutorial_desc_ready">Tocca Inizia per avviare la tua prima analisi. Puoi riaprire questo tutorial dal menu in qualsiasi momento.</string>
 
     <!-- Drawer -->
-    <string name="drawer_app_name">WhatStat</string>
+    <string name="drawer_app_name">ChatStat</string>
     <string name="whatstat_drawer_theme">Tema App</string>
     <string name="whatstat_drawer_language">Cambia Lingua</string>
     <string name="whatstat_drawer_cache">Elimina Dati</string>
@@ -385,10 +385,10 @@
     <string name="dialog_clear_data_message_both">Verranno eliminati definitivamente tutti i dati: database Root, tutte le chat Lite importate, i file media e la cache. Sarà necessario rieseguire il setup.</string>
     <string name="dialog_clear">Elimina</string>
     <string name="dialog_about_title">Informazioni</string>
-    <string name="dialog_about_message">WhatStat\nVersione: %s\n\nWhatStat elabora le tue chat WhatsApp interamente in locale. Nessun dato viene inviato a server esterni.</string>
+    <string name="dialog_about_message">ChatStat\nVersione: %s\n\nChatStat elabora le tue chat WhatsApp interamente in locale. Nessun dato viene inviato a server esterni.</string>
     <string name="dialog_close">Chiudi</string>
     <string name="force_update_dialog_title">Aggiornamento richiesto</string>
-    <string name="force_update_dialog_message_default">È disponibile una nuova versione di WhatStat. Aggiorna per continuare.</string>
+    <string name="force_update_dialog_message_default">È disponibile una nuova versione di ChatStat. Aggiorna per continuare.</string>
     <string name="force_update_dialog_button">Aggiorna</string>
     <string name="loading_calculating">Calcolo in corso...</string>
 
@@ -403,7 +403,7 @@
 
     <!-- New DB Update -->
     <string name="new_db_available_title">Nuovo backup rilevato</string>
-    <string name="new_db_available_desc">È disponibile un nuovo backup di WhatsApp. Vuoi aggiornare i dati di WhatStat?</string>
+    <string name="new_db_available_desc">È disponibile un nuovo backup di WhatsApp. Vuoi aggiornare i dati di ChatStat?</string>
     <string name="new_db_update_button">Aggiorna adesso</string>
 
     <!-- Lite fallback chat names -->
@@ -414,7 +414,7 @@
     <string name="used_n_times">Usato %1$s volte</string>
 
     <!-- SetupService notification -->
-    <string name="setup_service_channel_name">Setup WhatStat</string>
+    <string name="setup_service_channel_name">Setup ChatStat</string>
     <string name="setup_service_channel_desc">Mostra l\'avanzamento della decifratura</string>
     <string name="setup_service_notif_title">Decifratura Database</string>
     <string name="setup_service_progress">Progresso: %d%%</string>
@@ -558,7 +558,7 @@
     <string name="highlight_reply_average_detail">Risposta media: %1$s</string>
     <string name="highlight_you_start_most_detail">Il %1$d%% delle conversazioni le inizi tu</string>
     <string name="monthly_reminder_notif_title">Le tue statistiche ti aspettano!</string>
-    <string name="monthly_reminder_notif_body">Non apri WhatStat da un po\'. Tocca per aggiornare le statistiche delle tue chat.</string>
+    <string name="monthly_reminder_notif_body">Non apri ChatStat da un po\'. Tocca per aggiornare le statistiche delle tue chat.</string>
     <string name="monthly_reminder_notif_channel_name">Promemoria mensile</string>
     <string name="monthly_reminder_notif_channel_desc">Promemoria mensile per controllare le statistiche di WhatsApp</string>
     <string name="drawer_monthly_reminder">Promemoria mensile</string>

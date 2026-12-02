@@ -184,7 +184,7 @@ class MediaStatsViewModel
                 }.onSuccess { info ->
                     _chatContextName.value = info.displayName
                 }.onFailure { e ->
-                    android.util.Log.w("WhatStat", "refreshContextName (Media): ${e.message}")
+                    android.util.Log.w("ChatStat", "refreshContextName (Media): ${e.message}")
                 }
             }
         }

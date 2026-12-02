@@ -263,7 +263,7 @@ class DashboardViewModel
                 } catch (e: CancellationException) {
                     // Annullato
                 } catch (e: Exception) {
-                    android.util.Log.w("WhatStat", "Slow stats failed: ${e.message}")
+                    android.util.Log.w("ChatStat", "Slow stats failed: ${e.message}")
                 } finally {
                     _isLoadingSlow.value = false
                     _loadingProgressSlow.value = null

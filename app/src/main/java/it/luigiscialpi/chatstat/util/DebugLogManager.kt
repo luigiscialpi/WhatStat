@@ -53,7 +53,7 @@ object DebugLogManager {
             logFile?.writeText(current.joinToString(ENTRY_SEPARATOR))
         }
 
-        android.util.Log.d("WhatStatDebug", logLine)
+        android.util.Log.d("ChatStatDebug", logLine)
     }
 
     @Synchronized

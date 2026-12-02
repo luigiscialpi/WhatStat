@@ -7,14 +7,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /**
- * Tipografia premium per WhatStat.
+ * Tipografia premium per ChatStat.
  * Usa il font di sistema (sans-serif) ottimizzato per lettura su mobile.
  *
  * Per una versione con Google Fonts (Inter, Outfit, etc.), aggiungere
  * la dipendenza `androidx.compose.ui:ui-text-google-fonts` e configurare
  * un GoogleFont provider.
  */
-val WhatStatTypography =
+val ChatStatTypography =
     Typography(
         // ── Display ──────────────────────────────────────────────────
         displayLarge =

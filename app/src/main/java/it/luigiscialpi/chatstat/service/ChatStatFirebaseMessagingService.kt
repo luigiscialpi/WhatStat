@@ -8,19 +8,19 @@ import it.luigiscialpi.chatstat.util.DebugLogManager
 import javax.inject.Inject
 
 @AndroidEntryPoint
-class WhatStatFirebaseMessagingService : FirebaseMessagingService() {
+class ChatStatFirebaseMessagingService : FirebaseMessagingService() {
     @Inject
     lateinit var notificationHelper: FeedbackNotificationHelper
 
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        DebugLogManager.log("WhatStatFirebaseMessagingService.onNewToken | token=${token.take(10)}...")
+        DebugLogManager.log("ChatStatFirebaseMessagingService.onNewToken | token=${token.take(10)}...")
     }
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
         super.onMessageReceived(remoteMessage)
         DebugLogManager.log(
-            "WhatStatFirebaseMessagingService.onMessageReceived | from=${remoteMessage.from} data=${remoteMessage.data}",
+            "ChatStatFirebaseMessagingService.onMessageReceived | from=${remoteMessage.from} data=${remoteMessage.data}",
         )
         // Se la notifica riguarda un feedback reply o contiene il payload appropriato
         notificationHelper.showReplyNotification()

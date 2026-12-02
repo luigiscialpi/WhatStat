@@ -1,7 +1,7 @@
 {
   "name": "whatstat-feedback-worker",
   "version": "1.0.0",
-  "description": "Cloudflare Worker for WhatStat in-app feedback notifications and Telegram replies",
+  "description": "Cloudflare Worker for ChatStat in-app feedback notifications and Telegram replies",
   "main": "src/index.ts",
   "scripts": {
     "dev": "wrangler dev",
