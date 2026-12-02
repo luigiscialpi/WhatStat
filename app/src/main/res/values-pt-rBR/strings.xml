@@ -335,6 +335,8 @@
     <string name="tutorial_next_wait">Aguarde %ds</string>
     <string name="tutorial_title_welcome">Bem-vindo ao ChatStat</string>
     <string name="tutorial_desc_welcome">Analise suas conversas do WhatsApp com seguranca. Seus dados nunca saem do dispositivo.</string>
+    <string name="tutorial_migration_note_title">O WhatStat agora se chama ChatStat</string>
+    <string name="tutorial_migration_note">O ChatStat é a continuação do WhatStat: o mesmo app, só que melhor. Seus dados não são transferidos, então importe suas conversas novamente para recuperar suas estatísticas. Depois você pode desinstalar o WhatStat.</string>
     <string name="tutorial_title_modes">Dois modos</string>
     <string name="tutorial_desc_modes">Root: analise completa do banco ao vivo. Lite: importe um ZIP exportado do WhatsApp sem root.</string>
     <string name="tutorial_title_import">Como importar uma conversa</string>
