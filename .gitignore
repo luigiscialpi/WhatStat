@@ -45,3 +45,7 @@ cloudflare-worker/dist/
 # Local Android performance logs
 /tools/perf/logs/
 
+# Python bytecode
+__pycache__/
+*.pyc
+
