@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.URI
+import java.util.UUID
 import java.util.regex.Pattern
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -1357,10 +1358,6 @@ class AnalyticsRepository
             withContext(Dispatchers.IO) {
                 onProgress?.invoke(0)
 
-                // Query SQL e scansione filesystem in parallelo.
-                // La scansione è lenta perché le directory WhatsApp contengono i file
-                // di TUTTE le chat, ma viene eseguita una sola volta per sessione
-                // (cachedMediaIndex): dalla seconda apertura è istantanea.
                 val isLite = activeDatabaseProvider.isLiteMode
                 val base =
                     if (isLite) {
@@ -1369,24 +1366,26 @@ class AnalyticsRepository
                         detectWhatsAppBase()
                     }
 
-                lateinit var rawList: List<it.luigiscialpi.chatstat.data.db.model.MediaStat>
-                var existingFiles: Set<String>? = null
-
-                coroutineScope {
-                    val rawDeferred = async { messageDao.getMediaFiles(chatId, jid, startTime, endTime, includeStickers = isLite) }
-                    val indexDeferred = if (!isLite) async { getOrBuildMediaIndex(base) } else null
-
-                    rawList = rawDeferred.await()
-                    existingFiles = indexDeferred?.await()
-                }
-                onProgress?.invoke(90)
+                var existingFiles = if (!isLite) getCachedMediaIndex(base) else null
+                val rawList = messageDao.getMediaFiles(chatId, jid, startTime, endTime, includeStickers = isLite)
+                onProgress?.invoke(50)
 
                 if (rawList.isEmpty()) {
                     onProgress?.invoke(100)
                     return@withContext emptyList()
                 }
 
-                val result = mutableListOf<it.luigiscialpi.chatstat.data.db.model.MediaStat>()
+                if (!isLite && existingFiles == null) {
+                    existingFiles =
+                        if (rawList.size <= MEDIA_PROBE_THRESHOLD) {
+                            checkExistingMediaPaths(rawList, base)
+                        } else {
+                            getOrBuildMediaIndex(base)
+                        }
+                }
+                onProgress?.invoke(90)
+
+                val result = mutableListOf<MediaStat>()
                 for (stat in rawList) {
                     if (isLite) {
                         if (stat.filePath.startsWith("zip://")) {
@@ -1405,16 +1404,7 @@ class AnalyticsRepository
                             }
                         }
                     } else {
-                        val direct = "$base/${stat.filePath}"
-                        val sent =
-                            if (stat.filePath.contains("Media/") && !stat.filePath.contains("/Sent/")) {
-                                val relDir = stat.filePath.substringBeforeLast("/", "")
-                                val fileName = stat.filePath.substringAfterLast("/")
-                                "$base/$relDir/Sent/$fileName"
-                            } else {
-                                null
-                            }
-
+                        val (direct, sent) = buildMediaCandidatePaths(stat.filePath, base)
                         val found =
                             when {
                                 existingFiles != null && direct in existingFiles -> direct
@@ -1439,32 +1429,80 @@ class AnalyticsRepository
                 messageDao.getMessageThumbnail(messageRowId)
             }
 
-        /**
-         * Restituisce l'indice dei file presenti nella cartella Media di WhatsApp.
-         * Priorità: 1) in-memory, 2) file gzippato su cacheDir, 3) find via root (lento).
-         * Il risultato viene salvato sia in memoria che su disco per le sessioni successive.
-         * La cache viene azzerata da CacheManager.clearCache() quando viene rilevato un
-         * nuovo backup WhatsApp.
-         */
-        private fun getOrBuildMediaIndex(base: String): Set<String> {
-            // 1) In-memory (stessa sessione)
-            cacheManager.mediaFileIndex?.let { return it }
-            // 2) Disco (sessioni precedenti) — ignorato se l'indice e vuoto (potrebbe
-            //    essere un residuo di un fallimento root precedente).
+        private fun getCachedMediaIndex(base: String): Set<String>? {
+            cacheManager.mediaFileIndex?.let { cached ->
+                if (cached.isNotEmpty() && cached.first().startsWith(base)) return cached
+            }
             cacheManager.loadMediaIndexFromDisk()?.let { index ->
-                if (index.isNotEmpty()) {
+                if (index.isNotEmpty() && index.first().startsWith(base)) {
                     cacheManager.mediaFileIndex = index
                     return index
                 }
             }
-            // 3) Scansione root — lenta, una tantum
-            val result = Shell.cmd("find \"$base/Media\" -maxdepth 3 -type f 2>/dev/null").exec()
-            // Filtra solo righe che iniziano con '/' per escludere eventuali messaggi stderr
-            // che FLAG_REDIRECT_STDERR potrebbe far confluire in result.out.
-            val index: Set<String> = result.out.filter { it.startsWith("/") }.toHashSet()
+            return null
+        }
+
+        private fun checkExistingMediaPaths(
+            rawList: List<MediaStat>,
+            base: String,
+        ): Set<String> {
+            val probeFile = File(context.cacheDir, "media_probe_${UUID.randomUUID()}.txt")
+            return try {
+                probeFile.bufferedWriter().use { writer ->
+                    val seen = HashSet<String>(rawList.size * 2)
+                    for (stat in rawList) {
+                        val (direct, sent) = buildMediaCandidatePaths(stat.filePath, base)
+                        if (seen.add(direct)) {
+                            writer.write(direct)
+                            writer.newLine()
+                        }
+                        if (sent != null && seen.add(sent)) {
+                            writer.write(sent)
+                            writer.newLine()
+                        }
+                    }
+                }
+                val escapedProbe = probeFile.absolutePath.replace("'", "'\\''")
+                val result =
+                    Shell.cmd(
+                        "while IFS= read -r p; do [ -f \"\$p\" ] && printf '%s\\n' \"\$p\"; done < '$escapedProbe'",
+                    ).exec()
+                result.out.filter { it.startsWith("/") }.toHashSet()
+            } finally {
+                probeFile.delete()
+            }
+        }
+
+        /**
+         * Restituisce l'indice dei file presenti nelle cartelle media di WhatsApp.
+         * Usa /data/media/0 quando disponibile per evitare l'overhead FUSE di /sdcard.
+         */
+        private fun getOrBuildMediaIndex(base: String): Set<String> {
+            getCachedMediaIndex(base)?.let { return it }
+
+            val outFile = File(context.cacheDir, "media_index_scan_${UUID.randomUUID()}.txt")
+            val index: Set<String> =
+                try {
+                    outFile.writeText("")
+                    val escapedBase = "$base/Media".replace("'", "'\\''")
+                    val escapedOut = outFile.absolutePath.replace("'", "'\\''")
+                    val dirsArg = MEDIA_SCAN_SUBDIRS.joinToString(" ") { "'$escapedBase/$it'" }
+                    val cmd =
+                        "for d in $dirsArg; do [ -d \"\$d\" ] && find \"\$d\" -maxdepth 2 -type f 2>/dev/null; done " +
+                            "> '$escapedOut' && chmod 644 '$escapedOut'"
+                    Shell.cmd(cmd).exec()
+                    if (outFile.exists() && outFile.length() > 0L) {
+                        outFile.bufferedReader().useLines { lines ->
+                            lines.filter { it.startsWith("/") }.toHashSet()
+                        }
+                    } else {
+                        emptySet()
+                    }
+                } finally {
+                    outFile.delete()
+                }
+
             cacheManager.mediaFileIndex = index
-            // Non salvare un indice vuoto su disco: potrebbe indicare un fallimento
-            // temporaneo della shell root. Cosi la prossima sessione ritenta il rebuild.
             if (index.isNotEmpty()) {
                 cacheManager.saveMediaIndexToDisk(index)
             }
@@ -1475,15 +1513,38 @@ class AnalyticsRepository
 
         private fun detectWhatsAppBase(): String {
             cachedWhatsAppBase?.let { return it }
-            val scoped = "/sdcard/Android/media/com.whatsapp/WhatsApp"
             val base =
-                try {
-                    if (SuFile("$scoped/Media").exists()) scoped else "/sdcard/WhatsApp"
-                } catch (_: Exception) {
-                    "/sdcard/WhatsApp"
+                resolveWhatsAppBasePath(WHATSAPP_BASE_CANDIDATES) { candidate ->
+                    try {
+                        SuFile("$candidate/Media").exists()
+                    } catch (_: Exception) {
+                        false
+                    }
                 }
             cachedWhatsAppBase = base
             return base
+        }
+
+        companion object {
+            private const val MEDIA_PROBE_THRESHOLD = 300
+            private val WHATSAPP_BASE_CANDIDATES =
+                listOf(
+                    "/data/media/0/Android/media/com.whatsapp/WhatsApp",
+                    "/sdcard/Android/media/com.whatsapp/WhatsApp",
+                    "/data/media/0/WhatsApp",
+                    "/sdcard/WhatsApp",
+                )
+            private val MEDIA_SCAN_SUBDIRS =
+                listOf(
+                    "WhatsApp Images",
+                    "WhatsApp Video",
+                    "WhatsApp Audio",
+                    "WhatsApp Voice Notes",
+                    "WhatsApp Animated Gifs",
+                    "WhatsApp Video Notes",
+                    "WhatsApp Stickers",
+                    "WhatsApp Documents",
+                )
         }
 
         // =========================================================================
@@ -1838,4 +1899,25 @@ internal fun resolveWordMessageChatNames(
         val resolvedName = names[message.chatDisplayName] ?: message.chatDisplayName.substringBefore("@")
         message.copy(chatDisplayName = resolvedName)
     }
+}
+
+internal fun resolveWhatsAppBasePath(
+    candidates: List<String>,
+    exists: (String) -> Boolean,
+): String = candidates.firstOrNull { exists(it) } ?: "/sdcard/WhatsApp"
+
+internal fun buildMediaCandidatePaths(
+    statPath: String,
+    base: String,
+): Pair<String, String?> {
+    val direct = "$base/$statPath"
+    val sent =
+        if (statPath.contains("Media/") && !statPath.contains("/Sent/")) {
+            val relDir = statPath.substringBeforeLast("/", "")
+            val fileName = statPath.substringAfterLast("/")
+            "$base/$relDir/Sent/$fileName"
+        } else {
+            null
+        }
+    return direct to sent
 }

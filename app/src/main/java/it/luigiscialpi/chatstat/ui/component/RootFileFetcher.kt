@@ -129,6 +129,13 @@ class RootFileFetcher(
         private const val CACHE_PREFIX = "media_"
         private const val CACHE_SUFFIX = ".tmp"
 
+        internal fun toDirectRootPath(path: String): String =
+            when {
+                path.startsWith("/sdcard/") -> "/data/media/0/" + path.removePrefix("/sdcard/")
+                path.startsWith("/storage/emulated/0/") -> "/data/media/0/" + path.removePrefix("/storage/emulated/0/")
+                else -> path
+            }
+
         /** Serializza il trimming per evitare race tra copie concorrenti (Coil IO). */
         private val cacheTrimLock = Any()
 
@@ -153,12 +160,12 @@ class RootFileFetcher(
                 return dest
             }
 
-            // Copia via root usando cp con path escaped. Gli spazi vengono quotati
-            // racchiudendo l'intero path tra virgolette singole e facendo escape di
-            // eventuali virgolette singole presenti nel path stesso.
-            val escaped = absolutePath.replace("'", "'\\''")
+            val directPath = toDirectRootPath(absolutePath)
             val destEscaped = dest.absolutePath // cacheDir non ha mai spazi
-            val result = Shell.cmd("cp '$escaped' '$destEscaped'").exec()
+            var result = Shell.cmd("cp '${directPath.replace("'", "'\\''")}' '$destEscaped'").exec()
+            if ((!result.isSuccess || !dest.exists() || dest.length() == 0L) && directPath != absolutePath) {
+                result = Shell.cmd("cp '${absolutePath.replace("'", "'\\''")}' '$destEscaped'").exec()
+            }
 
             return if (result.isSuccess && dest.exists() && dest.length() > 0L) {
                 // Dopo ogni nuova copia, sfoltisce la cache se supera il tetto.

@@ -149,19 +149,26 @@ internal fun MediaGallerySheet(
 
     val sortedAll =
         remember(currentFiles, sortAscending) {
-            if (sortAscending) {
-                currentFiles.sortedBy { it.timestamp }
-            } else {
-                currentFiles.sortedByDescending { it.timestamp }
-            }
+            if (sortAscending) currentFiles.asReversed() else currentFiles
         }
     val visibleItems = sortedAll.take(displayedCount)
     val hasMore = displayedCount < sortedAll.size
 
     // Contatori basati sui file della tab attiva
-    val photoCount = currentFiles.count { it.mimeType.startsWith("image/") }
-    val videoCount = currentFiles.count { it.mimeType.startsWith("video/") }
-    val audioCount = currentFiles.count { it.mimeType.startsWith("audio/") }
+    val (photoCount, videoCount, audioCount) =
+        remember(currentFiles) {
+            var photos = 0
+            var videos = 0
+            var audio = 0
+            for (item in currentFiles) {
+                when {
+                    item.mimeType.startsWith("image/") -> photos++
+                    item.mimeType.startsWith("video/") -> videos++
+                    item.mimeType.startsWith("audio/") -> audio++
+                }
+            }
+            Triple(photos, videos, audio)
+        }
     val stickerCount = stickers.size
 
     Column(
@@ -724,7 +731,7 @@ private fun MediaDurationBadge(
     LaunchedEffect(filePath, precomputed) {
         // Fallback solo se il DB non ha la durata (raro): legge dal file via
         // MediaMetadataRetriever, con copia root se il path non e accessibile.
-        if (precomputed != null) return@LaunchedEffect
+        if (precomputed != null || filePath.startsWith("zip://")) return@LaunchedEffect
         duration =
             withContext(Dispatchers.IO) {
                 // Estrae la durata da un path locale leggibile.
