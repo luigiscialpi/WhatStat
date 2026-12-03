@@ -33,6 +33,11 @@ internal object RootIndexes {
                 "idx_message_media_row",
                 "CREATE INDEX IF NOT EXISTS idx_message_media_row ON message_media (message_row_id)",
             ),
+            // Indice per addon_message_media (JOIN nelle query media/link)
+            IndexDef(
+                "idx_addon_media_row",
+                "CREATE INDEX IF NOT EXISTS idx_addon_media_row ON addon_message_media (message_row_id)",
+            ),
             // Indice per chat.jid_row_id (JOIN chat -> jid)
             IndexDef(
                 "idx_chat_jid",

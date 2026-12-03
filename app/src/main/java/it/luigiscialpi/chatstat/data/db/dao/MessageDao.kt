@@ -751,15 +751,24 @@ class MessageDao
         ): List<MediaTypeStat> {
             // In Root Mode gli sticker (message_type=20) non hanno mime_type e vengono esclusi.
             // In Lite Mode il LiteDbWriter li importa con mime_type='image/webp', quindi vanno inclusi.
-            val stickerFilter = if (includeStickers) "" else "AND m.message_type != 20"
-            val queryBuilder =
-                StringBuilder(
-                    """
-                    WITH all_media AS (
-                        SELECT message_row_id, mime_type, file_size FROM message_media
-                        UNION ALL
-                        SELECT message_row_id, mime_type, file_size FROM addon_message_media
-                    )
+            val conditions = mutableListOf("m.chat_row_id = ?", "m.message_type != 7")
+            val args = mutableListOf(chatId.toString())
+            if (!includeStickers) conditions.add("m.message_type != 20")
+
+            if (startTime != null) {
+                conditions.add("m.timestamp >= ?")
+                args.add(startTime.toString())
+            }
+            if (endTime != null) {
+                conditions.add("m.timestamp <= ?")
+                args.add(endTime.toString())
+            }
+
+            val whereClause = conditions.joinToString(" AND ")
+            val query =
+                """
+                SELECT mime_type, COUNT(*) AS count, COALESCE(SUM(file_size), 0) AS total_size
+                FROM (
                     SELECT
                         CASE
                             WHEN mm.mime_type IS NOT NULL THEN mm.mime_type
@@ -769,33 +778,32 @@ class MessageDao
                             WHEN m.message_type = 13 THEN 'video/mp4'
                             ELSE 'unknown'
                         END AS mime_type,
-                        COUNT(*) AS count,
-                        COALESCE(SUM(mm.file_size), 0) AS total_size
+                        mm.file_size AS file_size
                     FROM message m
-                    JOIN all_media mm ON m._id = mm.message_row_id
-                    WHERE m.chat_row_id = ? AND m.message_type != 7 $stickerFilter
-                    """.trimIndent(),
+                    JOIN message_media mm ON m._id = mm.message_row_id
+                    WHERE $whereClause
+
+                    UNION ALL
+
+                    SELECT
+                        CASE
+                            WHEN mm.mime_type IS NOT NULL THEN mm.mime_type
+                            WHEN m.message_type = 1 THEN 'image/jpeg'
+                            WHEN m.message_type = 2 THEN 'audio/ogg'
+                            WHEN m.message_type = 3 THEN 'video/mp4'
+                            WHEN m.message_type = 13 THEN 'video/mp4'
+                            ELSE 'unknown'
+                        END AS mime_type,
+                        mm.file_size AS file_size
+                    FROM message m
+                    JOIN addon_message_media mm ON m._id = mm.message_row_id
+                    WHERE $whereClause
                 )
-            val args = mutableListOf(chatId.toString())
+                GROUP BY mime_type
+                ORDER BY count DESC
+                """.trimIndent()
 
-            if (startTime != null) {
-                queryBuilder.append(" AND m.timestamp >= ?")
-                args.add(startTime.toString())
-            }
-            if (endTime != null) {
-                queryBuilder.append(" AND m.timestamp <= ?")
-                args.add(endTime.toString())
-            }
-
-            queryBuilder.append(" GROUP BY CASE ")
-            queryBuilder.append("WHEN mm.mime_type IS NOT NULL THEN mm.mime_type ")
-            queryBuilder.append("WHEN m.message_type = 1 THEN 'image/jpeg' ")
-            queryBuilder.append("WHEN m.message_type = 2 THEN 'audio/ogg' ")
-            queryBuilder.append("WHEN m.message_type = 3 THEN 'video/mp4' ")
-            queryBuilder.append("WHEN m.message_type = 13 THEN 'video/mp4' ")
-            queryBuilder.append("ELSE 'unknown' END ORDER BY count DESC")
-
-            val cursor = database.getMsgDb().rawQuery(queryBuilder.toString(), args.toTypedArray())
+            val cursor = database.getMsgDb().rawQuery(query, (args + args).toTypedArray())
             return cursor.use { parseMediaStats(it) }
         }
 
@@ -975,32 +983,31 @@ class MessageDao
             // La clausola base esclude sempre i messaggi di sistema (type 7).
             // La condizione sugli sticker (type 20) viene aggiunta solo in Root Mode;
             // in Lite Mode gli sticker hanno mime_type e devono essere conteggiati.
-            val stickerFilter = if (includeStickers) "" else "AND m.message_type != 20"
-            val queryBuilder =
-                StringBuilder(
-                    """
-                    WITH all_media AS (
-                        SELECT message_row_id FROM message_media
-                        UNION ALL
-                        SELECT message_row_id FROM addon_message_media
-                    )
-                    SELECT COUNT(*) 
-                    FROM message m
-                    JOIN all_media mm ON m._id = mm.message_row_id
-                    WHERE m.message_type != 7 $stickerFilter
-                    """.trimIndent(),
-                )
+            val conditions = mutableListOf("m.message_type != 7")
+            if (!includeStickers) conditions.add("m.message_type != 20")
             val args = mutableListOf<String>()
             if (startTime != null) {
-                queryBuilder.append(" AND m.timestamp >= ?")
+                conditions.add("m.timestamp >= ?")
                 args.add(startTime.toString())
             }
             if (endTime != null) {
-                queryBuilder.append(" AND m.timestamp <= ?")
+                conditions.add("m.timestamp <= ?")
                 args.add(endTime.toString())
             }
 
-            val cursor = database.getMsgDb().rawQuery(queryBuilder.toString(), args.toTypedArray())
+            val whereClause = conditions.joinToString(" AND ")
+            val query =
+                """
+                SELECT
+                    (SELECT COUNT(*) FROM message m
+                     JOIN message_media mm ON m._id = mm.message_row_id
+                     WHERE $whereClause)
+                    +
+                    (SELECT COUNT(*) FROM message m
+                     JOIN addon_message_media mm ON m._id = mm.message_row_id
+                     WHERE $whereClause)
+                """.trimIndent()
+            val cursor = database.getMsgDb().rawQuery(query, (args + args).toTypedArray())
             return cursor.use { if (it.moveToFirst()) it.getInt(0) else 0 }
         }
 
@@ -1600,31 +1607,23 @@ class MessageDao
                 args.add(endTime.toString())
             }
 
-            // Condizione per includere sticker nel conteggio media se richiesto
-            val stickerJoin = if (includeStickers) "" else "AND m.message_type != 20"
-            val stickerCase = if (includeStickers) "OR m.message_type = 20" else ""
+            val mediaCondition = linkMediaExistsCondition(includeStickers)
 
             val query =
                 """
-                             WITH all_media AS (
-                                 SELECT message_row_id, mime_type FROM message_media
-                                 UNION ALL
-                                 SELECT message_row_id, mime_type FROM addon_message_media
-                             )
-                             SELECT
-                                 j.raw_string AS jid,
-                                 j.raw_string AS display_name,
-                COUNT(DISTINCT CASE WHEN m.text_data LIKE 'http%' OR m.text_data LIKE 'https%' THEN m._id ELSE NULL END) AS total_links,
-                                  COUNT(DISTINCT CASE WHEN mm.mime_type LIKE 'image/%' OR mm.mime_type LIKE 'video/%' OR mm.mime_type LIKE 'audio/%' OR (mm.mime_type IS NULL AND m.message_type IN (1, 2, 3, 13)) $stickerCase THEN m._id ELSE NULL END) AS media_count
-                              FROM message m
-                              INNER JOIN chat c ON m.chat_row_id = c._id
-                              INNER JOIN jid j ON c.jid_row_id = j._id
-                              LEFT JOIN all_media mm ON m._id = mm.message_row_id $stickerJoin
-                              WHERE ${conditions.joinToString(" AND ")}
-                              GROUP BY j.raw_string
-                              HAVING total_links > 0 OR media_count > 0
-                              ORDER BY (total_links + media_count) DESC
-                              LIMIT $limit
+                SELECT
+                    j.raw_string AS jid,
+                    j.raw_string AS display_name,
+                    SUM(CASE WHEN m.text_data LIKE 'http%' OR m.text_data LIKE 'https%' THEN 1 ELSE 0 END) AS total_links,
+                    SUM(CASE WHEN $mediaCondition THEN 1 ELSE 0 END) AS media_count
+                FROM message m
+                INNER JOIN chat c ON m.chat_row_id = c._id
+                INNER JOIN jid j ON c.jid_row_id = j._id
+                WHERE ${conditions.joinToString(" AND ")}
+                GROUP BY j.raw_string
+                HAVING total_links > 0 OR media_count > 0
+                ORDER BY (total_links + media_count) DESC
+                LIMIT $limit
                 """.trimIndent()
 
             val cursor = database.getMsgDb().rawQuery(query, args.toTypedArray())
@@ -1667,43 +1666,36 @@ class MessageDao
                 args.add(endTime.toString())
             }
 
-            val stickerJoin = if (includeStickers) "" else "AND m.message_type != 20"
-            val stickerCase = if (includeStickers) "OR m.message_type = 20" else ""
+            val mediaCondition = linkMediaExistsCondition(includeStickers)
 
             // Usa from_me + chat_jid per distinguere correttamente nelle chat 1-a-1
             val query =
                 """
-                             WITH all_media AS (
-                                 SELECT message_row_id, mime_type FROM message_media
-                                 UNION ALL
-                                 SELECT message_row_id, mime_type FROM addon_message_media
-                             )
-                             SELECT
-                                 CASE
-                                     WHEN m.from_me = 1 THEN 'me@s.whatsapp.net'
-                                     WHEN sender_jid.raw_string IS NOT NULL THEN sender_jid.raw_string
-                                     ELSE COALESCE(chat_jid.raw_string, 'other@s.whatsapp.net')
-                                 END AS sender_jid,
-                                 CASE
-                                     WHEN m.from_me = 1 THEN 'Tu'
-                                     WHEN sender_jid.raw_string IS NOT NULL THEN sender_jid.raw_string
-                                     ELSE chat_jid.raw_string
-                                 END AS sender_name,
-                COUNT(DISTINCT CASE WHEN m.text_data LIKE 'http%' OR m.text_data LIKE 'https%' THEN m._id ELSE NULL END) AS total_links,
-                                  COUNT(DISTINCT CASE WHEN mm.mime_type LIKE 'image/%' OR mm.mime_type LIKE 'video/%' OR mm.mime_type LIKE 'audio/%' OR (mm.mime_type IS NULL AND m.message_type IN (1, 2, 3, 13)) $stickerCase THEN m._id ELSE NULL END) AS media_count
-                              FROM message m
-                              LEFT JOIN jid sender_jid ON m.sender_jid_row_id = sender_jid._id AND m.sender_jid_row_id > 0
-                              LEFT JOIN chat c ON m.chat_row_id = c._id
-                              LEFT JOIN jid chat_jid ON c.jid_row_id = chat_jid._id
-                              LEFT JOIN all_media mm ON m._id = mm.message_row_id $stickerJoin
-                              WHERE ${conditions.joinToString(" AND ")}
-                              GROUP BY m.from_me, CASE
-                                  WHEN m.from_me = 1 THEN 'me@s.whatsapp.net'
-                                  WHEN sender_jid.raw_string IS NOT NULL THEN sender_jid.raw_string
-                                  ELSE COALESCE(chat_jid.raw_string, 'other@s.whatsapp.net')
-                              END
-                              HAVING total_links > 0 OR media_count > 0
-                              ORDER BY (total_links + media_count) DESC
+                SELECT
+                    CASE
+                        WHEN m.from_me = 1 THEN 'me@s.whatsapp.net'
+                        WHEN sender_jid.raw_string IS NOT NULL THEN sender_jid.raw_string
+                        ELSE COALESCE(chat_jid.raw_string, 'other@s.whatsapp.net')
+                    END AS sender_jid,
+                    CASE
+                        WHEN m.from_me = 1 THEN 'Tu'
+                        WHEN sender_jid.raw_string IS NOT NULL THEN sender_jid.raw_string
+                        ELSE chat_jid.raw_string
+                    END AS sender_name,
+                    SUM(CASE WHEN m.text_data LIKE 'http%' OR m.text_data LIKE 'https%' THEN 1 ELSE 0 END) AS total_links,
+                    SUM(CASE WHEN $mediaCondition THEN 1 ELSE 0 END) AS media_count
+                FROM message m
+                LEFT JOIN jid sender_jid ON m.sender_jid_row_id = sender_jid._id AND m.sender_jid_row_id > 0
+                LEFT JOIN chat c ON m.chat_row_id = c._id
+                LEFT JOIN jid chat_jid ON c.jid_row_id = chat_jid._id
+                WHERE ${conditions.joinToString(" AND ")}
+                GROUP BY m.from_me, CASE
+                    WHEN m.from_me = 1 THEN 'me@s.whatsapp.net'
+                    WHEN sender_jid.raw_string IS NOT NULL THEN sender_jid.raw_string
+                    ELSE COALESCE(chat_jid.raw_string, 'other@s.whatsapp.net')
+                END
+                HAVING total_links > 0 OR media_count > 0
+                ORDER BY (total_links + media_count) DESC
                 """.trimIndent()
 
             val cursor = database.getMsgDb().rawQuery(query, args.toTypedArray())
@@ -1722,6 +1714,57 @@ class MessageDao
                 }
             }
         }
+
+        private fun linkMediaExistsCondition(includeStickers: Boolean): String {
+            val messageMediaMatch =
+                "(mm.mime_type LIKE 'image/%' OR mm.mime_type LIKE 'video/%' OR mm.mime_type LIKE 'audio/%' " +
+                    "OR (mm.mime_type IS NULL AND m.message_type IN (1, 2, 3, 13)))"
+            val addonMediaMatch =
+                "(amm.mime_type LIKE 'image/%' OR amm.mime_type LIKE 'video/%' OR amm.mime_type LIKE 'audio/%' " +
+                    "OR (amm.mime_type IS NULL AND m.message_type IN (1, 2, 3, 13)))"
+            val mediaExists =
+                """
+                (
+                    EXISTS (SELECT 1 FROM message_media mm WHERE mm.message_row_id = m._id AND $messageMediaMatch)
+                    OR EXISTS (SELECT 1 FROM addon_message_media amm WHERE amm.message_row_id = m._id AND $addonMediaMatch)
+                    OR (
+                        m.message_type IN (1, 2, 3, 13)
+                        AND NOT EXISTS (SELECT 1 FROM message_media mm WHERE mm.message_row_id = m._id)
+                        AND NOT EXISTS (SELECT 1 FROM addon_message_media amm WHERE amm.message_row_id = m._id)
+                    )
+                )
+                """.trimIndent()
+
+            return if (includeStickers) {
+                "(m.message_type = 20 OR $mediaExists)"
+            } else {
+                "(m.message_type != 20 AND $mediaExists)"
+            }
+        }
+
+        private fun buildMediaFilesBranch(
+            tableName: String,
+            mediaDurationExpr: String,
+            whereClause: String,
+        ): String =
+            """
+            SELECT
+                mm.file_path AS file_path,
+                CASE
+                    WHEN mm.mime_type IS NOT NULL THEN mm.mime_type
+                    WHEN m.message_type = 1 THEN 'image/jpeg'
+                    WHEN m.message_type = 2 THEN 'audio/ogg'
+                    WHEN m.message_type = 3 THEN 'video/mp4'
+                    WHEN m.message_type = 13 THEN 'video/mp4'
+                    ELSE 'application/octet-stream'
+                END AS mime_type,
+                m.timestamp AS timestamp,
+                mm.message_row_id AS message_row_id,
+                $mediaDurationExpr
+            FROM message m
+            JOIN $tableName mm ON m._id = mm.message_row_id
+            WHERE $whereClause
+            """.trimIndent()
 
         private fun parseWordSearchResults(cursor: Cursor): List<it.luigiscialpi.chatstat.data.db.model.WordSearchResult> =
             buildList {
@@ -2283,32 +2326,6 @@ class MessageDao
                     "NULL AS media_duration"
                 }
 
-            val queryBuilder =
-                StringBuilder(
-                    """
-                    WITH all_media AS (
-                        SELECT message_row_id, file_path, mime_type, $messageMediaDurationExpr FROM message_media
-                        UNION ALL
-                        SELECT message_row_id, file_path, mime_type, NULL FROM addon_message_media
-                    )
-                    SELECT
-                        mm.file_path AS file_path,
-                        CASE
-                            WHEN mm.mime_type IS NOT NULL THEN mm.mime_type
-                            WHEN m.message_type = 1 THEN 'image/jpeg'
-                            WHEN m.message_type = 2 THEN 'audio/ogg'
-                            WHEN m.message_type = 3 THEN 'video/mp4'
-                            WHEN m.message_type = 13 THEN 'video/mp4'
-                            ELSE 'application/octet-stream'
-                        END AS mime_type,
-                        m.timestamp AS timestamp,
-                        mm.message_row_id AS message_row_id,
-                        mm.media_duration AS media_duration
-                    FROM message m
-                    JOIN all_media mm ON m._id = mm.message_row_id
-                    """.trimIndent(),
-                )
-
             val conditions = mutableListOf<String>()
             val args = mutableListOf<String>()
 
@@ -2366,10 +2383,16 @@ class MessageDao
                     "OR (mm.mime_type IS NULL AND m.message_type IN (1, 2, 3, 13))" +
                     "$stickerOr)",
             )
-            queryBuilder.append(" WHERE ${conditions.joinToString(" AND ")}")
-            queryBuilder.append(" ORDER BY m.timestamp DESC")
+            val whereClause = conditions.joinToString(" AND ")
+            val query =
+                """
+                ${buildMediaFilesBranch("message_media", messageMediaDurationExpr, whereClause)}
+                UNION ALL
+                ${buildMediaFilesBranch("addon_message_media", "NULL AS media_duration", whereClause)}
+                ORDER BY timestamp DESC
+                """.trimIndent()
 
-            val cursor = database.getMsgDb().rawQuery(queryBuilder.toString(), args.toTypedArray())
+            val cursor = database.getMsgDb().rawQuery(query, (args + args).toTypedArray())
             return cursor.use { cursor ->
                 buildList {
                     while (cursor.moveToNext()) {

@@ -15,6 +15,7 @@ class RootIndexesTest {
             "idx_message_chat_type_from",
             "idx_message_sender_jid",
             "idx_message_media_row",
+            "idx_addon_media_row",
             "idx_chat_jid",
             "idx_call_log_jid",
             "idx_message_chat_text",
@@ -24,7 +25,7 @@ class RootIndexesTest {
         )
 
     @Test
-    fun createsAllTenIndexesOnCompleteSchema() {
+    fun createsAllElevenIndexesOnCompleteSchema() {
         SQLiteDatabase.create(null).use { db ->
             createBaseTables(db)
             db.execSQL("CREATE TABLE call_log (_id INTEGER PRIMARY KEY, jid_row_id INTEGER)")
@@ -66,6 +67,7 @@ class RootIndexesTest {
             """.trimIndent(),
         )
         db.execSQL("CREATE TABLE message_media (message_row_id INTEGER)")
+        db.execSQL("CREATE TABLE addon_message_media (message_row_id INTEGER)")
         db.execSQL("CREATE TABLE chat (_id INTEGER PRIMARY KEY, jid_row_id INTEGER)")
     }
 
