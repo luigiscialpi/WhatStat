@@ -257,6 +257,10 @@
     <string name="type_images">Суреттер</string>
     <string name="type_videos">Видеолар</string>
     <string name="type_audio">Аудио</string>
+    <string name="media_filter_all">Барлығы</string>
+    <string name="media_filter_count">%1$s (%2$d)</string>
+    <string name="media_items_count">%1$d элемент</string>
+    <string name="media_gallery_empty">Медиа табылмады</string>
     <string name="type_docs">Құжаттар</string>
     <string name="unit_mb">МБ</string>
     <string name="unit_gb">ГБ</string>

@@ -257,6 +257,10 @@
     <string name="type_images">Fotoğraflar</string>
     <string name="type_videos">Videolar</string>
     <string name="type_audio">Ses</string>
+    <string name="media_filter_all">Tümü</string>
+    <string name="media_filter_count">%1$s (%2$d)</string>
+    <string name="media_items_count">%1$d öğe</string>
+    <string name="media_gallery_empty">Medya bulunamadı</string>
     <string name="type_docs">Belgeler</string>
     <string name="unit_mb">MB</string>
     <string name="unit_gb">GB</string>

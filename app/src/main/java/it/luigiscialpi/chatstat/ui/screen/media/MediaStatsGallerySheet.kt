@@ -10,6 +10,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +37,7 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -90,6 +93,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private enum class MediaTypeFilter { ALL, IMAGES, VIDEOS, AUDIO }
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 @Suppress("FunctionName")
 internal fun MediaGallerySheet(
@@ -120,13 +126,23 @@ internal fun MediaGallerySheet(
     val showStickerTab = isLiteMode && stickers.isNotEmpty()
     // 0 = Galleria, 1 = Sticker
     var activeTab by remember(showStickerTab) { mutableIntStateOf(0) }
-    val currentFiles = if (activeTab == 1) stickers else galleryFiles
+    var mediaTypeFilter by remember { mutableStateOf(MediaTypeFilter.ALL) }
+    val filteredGalleryFiles =
+        remember(galleryFiles, mediaTypeFilter) {
+            when (mediaTypeFilter) {
+                MediaTypeFilter.ALL -> galleryFiles
+                MediaTypeFilter.IMAGES -> galleryFiles.filter { it.mimeType.startsWith("image/") }
+                MediaTypeFilter.VIDEOS -> galleryFiles.filter { it.mimeType.startsWith("video/") }
+                MediaTypeFilter.AUDIO -> galleryFiles.filter { it.mimeType.startsWith("audio/") }
+            }
+        }
+    val currentFiles = if (activeTab == 1) stickers else filteredGalleryFiles
 
-    LaunchedEffect(activeTab) {
+    LaunchedEffect(activeTab, mediaTypeFilter) {
         gridState.scrollToItem(0)
     }
 
-    var displayedCount by remember(activeTab) { mutableIntStateOf(100) }
+    var displayedCount by remember(activeTab, mediaTypeFilter) { mutableIntStateOf(100) }
     var sortAscending by remember { mutableStateOf(false) }
     var selectedImageForPreview by remember { mutableStateOf<MediaStat?>(null) }
     val selectedMedia = remember { mutableStateListOf<MediaStat>() }
@@ -154,13 +170,13 @@ internal fun MediaGallerySheet(
     val visibleItems = sortedAll.take(displayedCount)
     val hasMore = displayedCount < sortedAll.size
 
-    // Contatori basati sui file della tab attiva
+    // Contatori totali per i filtri media.
     val (photoCount, videoCount, audioCount) =
-        remember(currentFiles) {
+        remember(galleryFiles) {
             var photos = 0
             var videos = 0
             var audio = 0
-            for (item in currentFiles) {
+            for (item in galleryFiles) {
                 when {
                     item.mimeType.startsWith("image/") -> photos++
                     item.mimeType.startsWith("video/") -> videos++
@@ -359,6 +375,40 @@ internal fun MediaGallerySheet(
             Spacer(Modifier.height(12.dp))
         }
 
+        if (activeTab == 0) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                listOf(
+                    Triple(MediaTypeFilter.ALL, stringResource(R.string.media_filter_all), galleryFiles.size),
+                    Triple(MediaTypeFilter.IMAGES, stringResource(R.string.type_images), photoCount),
+                    Triple(MediaTypeFilter.VIDEOS, stringResource(R.string.type_videos), videoCount),
+                    Triple(MediaTypeFilter.AUDIO, stringResource(R.string.type_audio), audioCount),
+                ).forEach { (filter, label, count) ->
+                    FilterChip(
+                        selected = mediaTypeFilter == filter,
+                        onClick = { mediaTypeFilter = filter },
+                        label = { Text(stringResource(R.string.media_filter_count, label, count), maxLines = 1) },
+                        leadingIcon =
+                            if (mediaTypeFilter == filter) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
 // Contatori e toggle ordinamento
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -373,14 +423,7 @@ internal fun MediaGallerySheet(
                     if (activeTab == 1) {
                         "$stickerCount ${stringResource(R.string.tab_stickers)}"
                     } else {
-                        val base =
-                            "$photoCount ${stringResource(R.string.type_images)} · " +
-                                "$videoCount ${stringResource(R.string.type_videos)}"
-                        if (audioCount > 0) {
-                            "$base · $audioCount ${stringResource(R.string.type_audio)}"
-                        } else {
-                            base
-                        }
+                        stringResource(R.string.media_items_count, currentFiles.size)
                     }
                 AutoMarquee {
                     Text(
@@ -417,7 +460,7 @@ internal fun MediaGallerySheet(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        stringResource(R.string.no_stickers_found),
+                        stringResource(if (activeTab == 1) R.string.no_stickers_found else R.string.media_gallery_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -433,7 +476,10 @@ internal fun MediaGallerySheet(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        items(visibleItems) { media ->
+                        items(
+                            items = visibleItems,
+                            key = { media -> "${media.messageRowId}:${media.timestamp}:${media.filePath}" },
+                        ) { media ->
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier.padding(4.dp),

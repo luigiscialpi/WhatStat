@@ -257,6 +257,10 @@
     <string name="type_images">तस्वीरें</string>
     <string name="type_videos">वीडियो</string>
     <string name="type_audio">ऑडियो</string>
+    <string name="media_filter_all">सभी</string>
+    <string name="media_filter_count">%1$s (%2$d)</string>
+    <string name="media_items_count">%1$d आइटम</string>
+    <string name="media_gallery_empty">कोई मीडिया नहीं मिला</string>
     <string name="type_docs">दस्तावेज़</string>
     <string name="unit_mb">MB</string>
     <string name="unit_gb">GB</string>

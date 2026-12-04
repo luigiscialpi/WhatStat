@@ -257,6 +257,10 @@
     <string name="type_images">Images</string>
     <string name="type_videos">Vidéos</string>
     <string name="type_audio">Audio</string>
+    <string name="media_filter_all">Tout</string>
+    <string name="media_filter_count">%1$s (%2$d)</string>
+    <string name="media_items_count">%1$d éléments</string>
+    <string name="media_gallery_empty">Aucun média trouvé</string>
     <string name="type_docs">Documents</string>
     <string name="unit_mb">Mo</string>
     <string name="unit_gb">Go</string>
