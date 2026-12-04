@@ -1,0 +1,58 @@
+package it.luigiscialpi.chatstat.data.archive
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+@Serializable
+enum class ArchiveSource {
+    @SerialName("root")
+    ROOT,
+
+    @SerialName("lite")
+    LITE,
+}
+
+@Serializable
+enum class ArchiveVolumeRole(val code: Int) {
+    @SerialName("core")
+    CORE(0),
+
+    @SerialName("media")
+    MEDIA(1),
+}
+
+@Serializable
+data class ArchiveCounts(
+    val chats: Int,
+    val messages: Long,
+    val mediaFiles: Long,
+)
+
+@Serializable
+data class ArchiveVolumeInfo(
+    val role: ArchiveVolumeRole,
+    val index: Int,
+    val fileName: String,
+    val bytes: Long,
+    val entries: Int? = null,
+)
+
+@Serializable
+data class ArchiveManifest(
+    val formatVersion: Int,
+    val archiveId: String,
+    val createdAtMs: Long,
+    val appVersionName: String,
+    val appVersionCode: Int,
+    val source: ArchiveSource,
+    val liteSchemaVersion: Int,
+    val counts: ArchiveCounts,
+    val volumes: List<ArchiveVolumeInfo>,
+    val warnings: List<String> = emptyList(),
+)
+
+val archiveManifestJson: Json =
+    Json {
+        ignoreUnknownKeys = true
+    }

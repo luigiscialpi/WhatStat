@@ -1,0 +1,498 @@
+# WhatStat - Piano di sviluppo: Archivio ChatStat (export/import completo)
+
+Data: 2026-12-04
+Stato: piano pronto. F0 (spike su device reale) e' bloccante per F4. F1-F3 non dipendono da F0.
+
+Scopo: esportare tutto cio' che ChatStat usa per le statistiche (DB messaggi, contatti, avatar, media, preferenze), in modo che sia importabile su un telefono SENZA root e poi ampliabile con nuovi import ZIP in Lite Mode.
+
+Caso d'uso guida: oggi il telefono ha root e ChatStat legge il DB live di WhatsApp. Domani non ci sara' piu' root. L'utente vuole portare tutto sul nuovo telefono, senza perdere statistiche e media, e continuare ad aggiungere chat/messaggi con gli ZIP di WhatsApp.
+
+Questo documento e' scritto per un esecutore che NON conosce il codice. Ogni fase ha: obiettivo, file, cosa fare, criteri di accettazione. Le parti ad alto rischio (SQL di conversione, formato file, ZIP, crittografia) sono specificate in dettaglio: seguile alla lettera.
+
+## Indice
+
+0. Regole per chi esegue
+1. Decisioni prese
+2. Fatti verificati / trappole
+3. F0 - Spike su device (bloccante per F4)
+4. Specifica del formato archivio
+5. Fasi di sviluppo (F1-F7)
+6. Fuori scope
+7. Checklist di chiusura
+
+---
+
+## 0. Regole per chi esegue
+
+- Se un simbolo citato qui (classe, funzione, file) non si trova nel codice, FERMATI e chiedi. Non inventare un'alternativa.
+- Cerca sempre per nome di simbolo, mai fidandoti del solo numero di riga.
+- UNA fase per sessione. Non iniziare la fase successiva senza richiesta esplicita.
+- Leggi `README.md` (indice) e `AGENTS.md` prima di iniziare. Approfondisci solo le sezioni 3, 12, 13, 18 del README.
+- Le regole ktlint e di stile Kotlin sono quelle di `docs/engagement_features_plan.md`, sezione 0 (un parametro per riga con virgola finale, riga max 140, import in ordine lessicografico, niente wildcard, niente FQN inline, `when` multi-riga con graffe).
+- Dopo OGNI task che tocca Kotlin/Compose, esegui in ordine e considera valido solo l'esito di Gradle:
+  1. `./gradlew ktlintFormat`
+  2. `./gradlew ktlintCheck`
+  3. `./gradlew :app:compileDebugKotlin :app:compileReleaseKotlin`
+  4. `./gradlew :app:testDebugUnitTest`
+- Non fare mai commit. Non toccare git.
+- Non modificare il comportamento di: `LiteDbWriter.writeChat`, `LiteModeManager.importAndProcess`, i flussi Root (`SetupService`, `WhatsAppRepository`). I refactor richiesti (F2) sono ESTRAZIONI pure: stesso comportamento, stessi test.
+- Non modificare il costruttore di `AnalyticsRepository` ne' `di/AppModule.kt`. Le nuove classi usano `@Singleton` + `@Inject constructor`.
+- Lavoro pesante sempre su `Dispatchers.IO`. Mai query o I/O grosso sul main thread. Progresso esposto con `StateFlow`.
+- Stringhe utente: tutte in `res/values/strings.xml` E in ogni cartella `res/values-*` esistente (le traduzioni usano i caratteri nativi della lingua, come i file esistenti). Niente stringhe hardcoded in Kotlin/Compose.
+- Codice, commenti e questo documento: solo ASCII, niente emoji.
+- Nel progetto NON ci sono Robolectric ne' sqlite-jdbc: i test JVM (`app/src/test`) non possono usare `android.database`. Quindi: tutta la logica che non tocca SQLite/Android va in classi Kotlin pure (testabili con JUnit4); la parte SQL si verifica con il test di parita' (F2) su device/emulatore.
+- Le verifiche su device reale (root, SAF, Drive, volumi grandi) le fa il proprietario del progetto. Non dichiarare "verificato" cio' che non hai potuto eseguire: scrivilo in chiaro nel report finale.
+
+---
+
+## 1. Decisioni prese
+
+Il proprietario puo' cambiarle; chi esegue NON deve cambiarle di sua iniziativa.
+
+| Argomento | Decisione |
+|---|---|
+| Nome e formato | "Archivio ChatStat", estensione `.chatstat`, insieme di VOLUMI indipendenti (non uno ZIP spezzato) |
+| Modello dati | Archivio sempre in schema Lite (un solo DB), anche se la sorgente e' Root. Si conservano JID reali, chiamate e tabelle di sistema dei gruppi |
+| Volumi | 1 volume `core` (DB, contatti, avatar, preferenze, manifest) + N volumi `media`. Ogni volume e' importabile da solo |
+| Media | Scelta dell'utente: per chat, per tipo, per periodo. "Tutto" e' ammesso |
+| Dimensione volume media | Scelta tra 500 MB, 1 GB, 2 GB (default), 3,5 GB. Mai oltre 50000 entry per volume (vedi trappola T14) |
+| Destinazione | Storage Access Framework (cartella scelta dall'utente). Fallback: share intent per volume. NESSUN SDK cloud, NESSUNA chiamata di rete |
+| Cifratura | Passphrase opzionale. PBKDF2-HMAC-SHA256 + AES-256-GCM a streaming. La passphrase non viene MAI salvata su disco |
+| Import | Sempre in Lite Mode. Se esistono gia' dati Lite: conferma esplicita prima di sovrascrivere |
+| Ampliamento | Merge guidato di un ZIP WhatsApp dentro una chat gia' presente (F6). Sempre confermato dall'utente |
+| Feature solo-Root | Restano nascoste in Lite anche dopo il restore (v1). Riattivarle per capability e' fuori scope |
+| Cache | Non esportate (CacheManager, indici parole, indice media): si rigenerano |
+| Preferenze esportate | `badge_unlocks` (`BadgeUnlockStore`) e `override_map_v1` (`SenderColorOverrideStore`). Le rinomine chat sono gia' nel DB |
+| Telemetria | Nessun evento nuovo in v1 |
+
+---
+
+## 2. Fatti verificati / trappole
+
+Verificati leggendo il codice attuale. Non ri-verificarli, sono gia' certi.
+
+### Sorgente Root
+
+T1. Root copia in `filesDir`: `msgstore.db` (piu' `-wal`/`-shm`), `wa.db`, `avatars/` (incluso `me.jpg`). Vedi `FileExtractor.extractLiveDb` e `extractAvatarDir` (`data/root/FileExtractor.kt`). `tryRestoreSession` (`WhatsAppRepository`) riapre `filesDir/msgstore.db` senza root. Quindi il DB e' gia' locale: la parte "DB" dell'export e' economica.
+
+T2. I media Root NON sono copiati. `RootFileFetcher` (`ui/component/RootFileFetcher.kt`) li copia uno per uno in `cacheDir` con `su cp` (file `media_*.tmp`, cap LRU 250 MB). Percorso sorgente: base WhatsApp (candidati in `AnalyticsRepository.WHATSAPP_BASE_CANDIDATES`, es. `/sdcard/Android/media/com.whatsapp/WhatsApp`) + `message_media.file_path` relativo (es. `Media/WhatsApp Images/IMG-...jpg`). Il file puo' stare anche nella variante `Sent/`: usa la funzione `buildMediaCandidatePaths(statPath, base)` in fondo a `AnalyticsRepository.kt` (ritorna `direct` e `sent`).
+
+T3. `SuFileInputStream` NON e' usabile per i path WhatsApp perche' contengono spazi (commento in `RootFileFetcher`). Il commento in `FileExtractor` stima ~41 ms per ogni `cp`/apertura root: 100.000 file sono circa 70 minuti di soli processi. Per questo esiste lo spike F0.
+
+T4. `build.gradle.kts` ha `libsu:core` e `libsu:io` 5.3.0. Non c'e' `libsu:nio`. Non ci sono Tink ne' zip4j.
+
+### Schema Lite (destinazione)
+
+T5. `LiteDatabase.createSchema` (`data/lite/LiteDatabase.kt`) e' PRIVATO e crea nel file `filesDir/lite_msgstore.db`. Tabelle: `jid`, `chat`, `message`, `message_media`, `lite_chat_metadata`, `jid_map`, `addon_message_media`, `call_log`, `call_log_participant_v3`, `message_system`, `message_system_chat_participant`, `message_system_value_change`. `lite_wa.db` ha solo `wa_contacts(_id, jid UNIQUE, display_name, given_name, number)`.
+
+T6. Le tabelle che i DAO leggono sono solo: `jid`, `message`, `chat`, `jid_map`, `message_media`, `wa_contacts`, `addon_message_media`, `message_system`, `call_log`, `message_thumbnail` (solo Root, per `DbThumbnailFetcher`), `message_system_value_change`, `message_system_chat_participant`, `lite_chat_metadata` (con fallback Root). Lo schema Lite le ha quasi tutte: manca solo `message_thumbnail`.
+
+T7. Quirk di `LiteDbWriter.writeChat` (`data/lite/LiteDbWriter.kt`): `jid.raw_string` e' il NOME del mittente (non un JID); per le chat 1-a-1 anche il JID della chat e' il nome chat; `message.key_id` contiene il nome del mittente; `sender_jid_row_id` e' sempre valorizzato anche nei 1-a-1 (Root invece usa 0); `chat.subject` e' sempre valorizzato; `chat.import_key` e' UNIQUE (indice `idx_chat_import_key`); un re-import con lo stesso `import_key` CANCELLA e riscrive i messaggi della chat.
+
+T8. Differenze di schema Root -> Lite da gestire nella conversione (colonne reali in `docs/DBs Structures/DB_Messages.md`):
+- Root `jid.raw_string` e' nullable e puo' avere duplicati; Lite lo vuole `NOT NULL UNIQUE`. Root `jid.user` e `jid.server` sono NOT NULL.
+- Root `message.key_id` e' NOT NULL; Lite e' nullable.
+- Root `message_system` ha solo `(message_row_id, action_type)`; il Lite ha anche `is_me_joined`.
+- Root `jid_map` ha PK `lid_row_id` e `sort_id`; il Lite ha `_id AUTOINCREMENT`.
+- Root `wa_contacts` ha molte piu' colonne e `jid` non e' UNIQUE.
+- Il Lite NON ha `message_media.media_duration`. `MessageDao.getMediaFiles` controlla la colonna con `hasColumn` UNA volta per processo (cache): se la colonna esiste, usa la durata.
+
+T9. `ChatDao` calcola il nome chat come `COALESCE(c.subject, j.raw_string)`. Nei 1-a-1 Root `subject` e' NULL e il nome si risolve dopo con `resolveContactNames` su `wa_contacts` (`ContactDao`). Quindi nella conversione NON impostare `subject` per i 1-a-1: copia `subject` com'e'.
+
+### Media in Lite e cancellazioni
+
+T10. Percorsi media nel DB Lite: immagini/documenti come `zip://lite_chat_X/source.zip|<entry>` (letti da `ZipFileFetcher`, base `filesDir/lite_media`); video/audio come percorso relativo fisico `lite_chat_X/<file>` (servono seek reali). `AnalyticsRepository.getMediaFiles` in Lite scarta le righe il cui file/zip non esiste: un volume media mancante nasconde solo i suoi media, senza errori.
+
+T11. `LiteDbWriter.getChatMediaFolders` raccoglie le cartelle con prefisso `lite_chat_` e `cleanupMediaFolders` le cancella ricorsivamente a ogni `deleteChat` e re-import. Le cartelle dell'archivio DEVONO chiamarsi `lite_archive_<archiveId>` (mai `lite_chat_`), cosi' una cancellazione di chat non puo' distruggere volumi condivisi tra piu' chat.
+
+T12. `MainViewModel.fullReset(clearLite = true)` e `AnalyticsRepository.fullResetLiteMode` (richiamata anche da `ChatListViewModel` quando si cancella l'ultima chat Lite) cancellano `lite_msgstore.db`, `lite_wa.db` e `lite_media/` ricorsivamente: distruggono anche l'archivio importato. `fullReset(clearRoot = true)` cancella `filesDir/avatars`, che e' condivisa tra Root e Lite. Servono dialoghi di avviso (F3).
+
+T13. `FileProvider` (`res/xml/file_paths.xml`) espone solo `files/lite_media/`. I video/audio da riprodurre devono quindi stare sotto `lite_media/`.
+
+### ZIP, servizi, test
+
+T14. `java.util.zip.ZipOutputStream` con metodo `STORED` richiede `size`, `compressedSize` e `crc` PRIMA di `putNextEntry` (altrimenti `ZipException`). NON usare `STORED`. Usare `DEFLATED` con `setLevel(Deflater.NO_COMPRESSION)`: nessun costo CPU, nessuna pre-lettura per il CRC, lettura sequenziale con `ZipInputStream` ok. Limiti ZIP classico: massimo 65535 entry e 4 GiB totali: un volume si chiude a dimensione target OPPURE a 50000 entry. Nomi entry sempre UTF-8 (`ZipOutputStream(out, Charsets.UTF_8)`).
+
+T15. I servizi foreground esistenti (`SetupService`, `LiteImportService`, `LexicalAnalysisService`) sono dichiarati con `foregroundServiceType="dataSync"` e permessi `FOREGROUND_SERVICE_DATA_SYNC` e `POST_NOTIFICATIONS` sono gia' nel manifest. `LiteImportService` usa il canale `SetupService.CHANNEL_ID` e notification id 1002: i nuovi servizi usano id diversi (1003 export, 1004 import) e vanno dichiarati nel manifest. Da Android 15 il tipo `dataSync` ha un timeout cumulativo (circa 6 ore ogni 24; conferma i valori esatti nella documentazione Android prima di implementare): il servizio deve gestire `onTimeout`, salvare lo stato e fermarsi in modo pulito; l'export deve essere riprendibile.
+
+T16. `AndroidManifest`: `allowBackup="false"`. Se l'utente disinstalla l'app perde tutto: l'archivio e' l'unica protezione.
+
+T17. `ownerName` NON e' persistito globalmente: si sceglie a ogni import ZIP (picker "Chi sei tu?") e finisce solo in `message.from_me`. Il merge (F6) deve richiederlo di nuovo.
+
+T18. In Lite i timestamp del `.txt` hanno risoluzione al minuto; nel DB Root sono in millisecondi UTC. Il dedup del merge deve lavorare al minuto.
+
+T19. Gli sticker Root (`message_type = 20`) sono esclusi dalle query media Root perche' mancano di `mime_type`; in Lite le query li includono (`includeStickers = isLiteMode`). Dopo il restore in Lite gli sticker Root verrebbero contati come media: nella conversione imposta `mime_type = 'image/webp'` se NULL per `message_type = 20`, e nel packing includi anche i file sticker. Differenze nel conteggio media rispetto a Root sono attese e documentate nel test di parita' (F2).
+
+---
+
+## 3. F0 - Spike su device (bloccante per F4)
+
+Tre misure rapide, da fare PRIMA di scrivere F4. Le esegue il proprietario su un device rootato (l'esecutore AI prepara solo uno stub di misura se richiesto). Registra gli esiti nella tabella sotto: F4 usa l'opzione vincente.
+
+| ID | Domanda | Come misurare | Esito |
+|---|---|---|---|
+| S1 | Come leggere 100.000 file WhatsApp via root senza 1 processo per file? | Confronta: (a) `cp` per file (baseline); (b) `libsu:nio` con `RootService` e stream diretto; (c) un solo `su` con `tar -c -T lista` in pipe verso l'app. Misura file/secondo su 5000 file reali | DA COMPILARE |
+| S2 | Un volume da 2 GB scritto via SAF verso Google Drive (`CREATE_DOCUMENT` e `OPEN_DOCUMENT_TREE`) e' affidabile? | Scrivi un file da 2 GB in streaming verso Drive, locale e SD/USB. Annota: riesce? quanto tempo? Drive appare nel picker di cartelle? | DA COMPILARE |
+| S3 | Libreria per lo streaming cifrato e firma esatta | Verifica che `com.google.crypto.tink:tink-android` (classe `AesGcmHkdfStreaming`, pacchetto `subtle`) sia disponibile e leggi la firma del costruttore nella versione scelta. Alternativa: JCA puro con costruzione STREAM a chunk | DA COMPILARE |
+
+Se S2 mostra che Drive e' inaffidabile: il flusso predefinito diventa "scrivi su storage locale/SD, poi share intent per volume".
+
+---
+
+## 4. Specifica del formato archivio
+
+### 4.1 Layout dei file
+
+Per un export con `archiveId` (UUID) si producono file con nome `chatstat-<yyyyMMdd-HHmm>-<tipo>.chatstat`:
+
+- `...-core.chatstat` (1 file)
+- `...-media-001.chatstat`, `...-media-002.chatstat`, ... (N file)
+
+Ogni file e' una sequenza di byte: HEADER in chiaro, poi PAYLOAD. Il payload e' uno ZIP (non cifrato) oppure lo stesso ZIP cifrato a streaming. I tool standard possono lamentare "dati prima dell'archivio": e' atteso.
+
+### 4.2 Header (in chiaro, big endian)
+
+| Offset | Campo | Dimensione |
+|---|---|---|
+| 0 | magic ASCII `CHATSTAT` | 8 byte |
+| 8 | `formatVersion` (v1 = 1) | 2 byte |
+| 10 | `flags`: bit0 = cifrato | 2 byte |
+| 12 | `role`: 0 = core, 1 = media | 1 byte |
+| 13 | `volumeIndex` (core = 0, media da 1) | 4 byte |
+| 17 | `archiveId` (UUID, 2 x long) | 16 byte |
+| 33 | solo se cifrato: `kdfId` (1 = PBKDF2-HMAC-SHA256) | 1 byte |
+| 34 | solo se cifrato: `iterations` | 4 byte |
+| 38 | solo se cifrato: `salt` | 16 byte |
+| fine header | payload | resto del file |
+
+`PBKDF2` con almeno 600000 iterazioni (SHA-256), chiave da 32 byte. Header troppo corto o magic errato: errore "file non valido". `formatVersion` maggiore del supportato: errore "archivio creato da una versione piu' recente di ChatStat".
+
+### 4.3 Contenuto dello ZIP del volume `core`
+
+- `manifest.json` (vedi 4.4)
+- `lite_msgstore.db`
+- `lite_wa.db`
+- `avatars/<file>` (copia di `filesDir/avatars`)
+- `prefs/badge_unlocks.json`, `prefs/sender_colors.json`
+
+### 4.4 `manifest.json`
+
+```json
+{
+  "formatVersion": 1,
+  "archiveId": "uuid",
+  "createdAtMs": 0,
+  "appVersionName": "2.0.0",
+  "appVersionCode": 42,
+  "source": "root",
+  "liteSchemaVersion": 1,
+  "counts": { "chats": 0, "messages": 0, "mediaFiles": 0 },
+  "volumes": [
+    { "role": "core", "index": 0, "fileName": "...", "bytes": 0 },
+    { "role": "media", "index": 1, "fileName": "...", "bytes": 0, "entries": 0 }
+  ],
+  "warnings": []
+}
+```
+
+Serializzazione con `kotlinx-serialization-json` (gia' nel progetto). `source` e' `root` oppure `lite`. `warnings` e' una lista di stringhe tecniche (es. "chat duplicate dopo remap jid: 2").
+
+### 4.5 Contenuto dello ZIP di un volume `media`
+
+Solo file media. Nome entry = percorso relativo WhatsApp (es. `Media/WhatsApp Images/IMG-20240101-WA0001.jpg`). Data di modifica dell'entry = `lastModified` del file originale. Metodo `DEFLATED` livello 0 (trappola T14).
+
+### 4.6 Layout locale dopo l'import
+
+```
+filesDir/lite_msgstore.db , lite_wa.db
+filesDir/avatars/...
+filesDir/lite_media/lite_archive_<archiveId>/media/<volumeIndex>.zip   (entry non video/audio)
+filesDir/lite_media/lite_archive_<archiveId>/files/<entry>             (video/audio fisici)
+```
+
+Regola di classificazione (la stessa di Lite): estensione video `mp4`, `3gp`, `mov`, `m4v` oppure audio `opus`, `aac`, `mp3`, `m4a`, `wav` (case-insensitive) => FISICO; tutto il resto => dentro lo ZIP locale.
+
+Valori di `message_media.file_path` nel DB dell'archivio:
+
+- zip: `zip://lite_archive_<archiveId>/media/<volumeIndex>.zip|<entry>`
+- fisico: `lite_archive_<archiveId>/files/<entry>`
+
+Una sola funzione pura `ArchivePaths.localPathFor(archiveId, volumeIndex, entry)` produce questi valori ed e' usata sia dall'export (per riscrivere il DB) sia dall'import: i due lati non possono divergere.
+Per i path `zip://`, `ArchivePaths` codifica `%` e `+` nell'entry: `ZipFileFetcher` applica `URLDecoder` all'intero URI. Rifiuta entry assolute, segmenti `.`/`..`, backslash e `|` (delimitatore tra ZIP ed entry).
+
+---
+
+## 5. Fasi di sviluppo
+
+Dipendenze: F1 -> F2 -> F3. F4 richiede F1 e F0. F5 richiede F1 (si innesta sui flussi di F2/F3/F4). F6 richiede F3. F7 richiede F4.
+
+### F1 - Fondamenta pure (manifest, header, pianificatore volumi, percorsi)
+
+**Obiettivo:** tutta la logica senza Android, testata con JUnit.
+
+**File (nuovo package `it.luigiscialpi.chatstat.data.archive`):**
+- `ArchiveManifest.kt`: data class `@Serializable` come in 4.4 + `ArchiveVolumeInfo`.
+- `ArchiveHeader.kt`: lettura/scrittura dell'header 4.2 da `InputStream`/`OutputStream`. Errori tipizzati: `InvalidArchiveFile`, `UnsupportedArchiveVersion`.
+- `ArchivePaths.kt`: `localPathFor(...)` e `isPhysicalMedia(entryName)` (regola 4.6), solo stringhe.
+- `VolumePlanner.kt`: dato un elenco ordinato di `PlannedFile(entryName, sizeBytes)`, `maxBytes` e `maxEntries` (50000), restituisce la lista di volumi (liste di indici). Un file piu' grande di `maxBytes` ha un volume tutto suo (non si spezza mai un file).
+- `ArchiveStreams.kt`: interfaccia `ArchiveStreamFactory` con `wrapOutput(OutputStream, header, passphrase: CharArray?)` e `wrapInput(InputStream, header, passphrase)`. Il chiamante crea l'header cifrato (salt e parametri KDF) prima di aprire il payload. In F1 esiste solo l'implementazione "senza cifratura" (identita'), che rifiuta header cifrati o passphrase. F5 aggiunge quella cifrata.
+
+**Test (`app/src/test/.../data/archive/`):**
+- Header: round-trip chiaro e cifrato; magic errato; versione futura; header troncato.
+- Manifest: round-trip JSON; campi sconosciuti ignorati (`ignoreUnknownKeys = true`).
+- `VolumePlanner`: taglio per byte, taglio per entry, file gigante da solo, lista vuota, ordine mantenuto, nessun file perso o duplicato (somma delle liste = input).
+- `ArchivePaths`: video/audio fisici, resto zip, estensioni maiuscole, entry con spazi.
+
+**Accettazione:** gate (sezione 0) verdi; i test sopra passano.
+
+### F2 - Core: schema Lite condiviso, conversione Root -> Lite, export Lite -> archivio
+
+**Obiettivo:** produrre il volume `core` da qualunque sorgente (Root o Lite), senza toccare i DB vivi dell'app.
+
+**Task F2.1 - Estrazione dello schema Lite (refactor puro).**
+In `data/lite/` crea `LiteSchema.kt` (object `internal`) con `fun create(db: SQLiteDatabase)` (corpo identico a `LiteDatabase.createSchema`, incluso `ensureColumnExists`) e `fun createIndexes(db: SQLiteDatabase)` (gli indici di `LiteDatabase.ensureIndexes`). `LiteDatabase` li richiama. Zero cambi di comportamento: stessi DDL, stesso ordine.
+
+**Task F2.2 - Costruzione del DB archivio dal Root (`RootToLiteConverter`).**
+File: `data/archive/RootToLiteConverter.kt`. Lavora in `cacheDir/archive_build_<archiveId>/` (mai su `filesDir/lite_*`).
+
+Passi:
+1. Crea `out/lite_msgstore.db` con `LiteSchema.create`. Crea `out/lite_wa.db` con la stessa tabella `wa_contacts` di `LiteDatabase.getWaDb`.
+2. Assicura che la sorgente sia consistente. Se l'utente ha scelto "ri-estrai ora", chiama `FileExtractor.extractLiveDb()` e riapri il DB con `WhatsAppDatabase.open(...)` (stesso flusso di `SetupService`). La sorgente e' la copia `filesDir/msgstore.db`, la stessa che l'app usa gia'. Esegui su di essa `PRAGMA wal_checkpoint(TRUNCATE)` tramite la connessione gia' aperta (`WhatsAppDatabase.getMsgDb()`), cosi' il file principale contiene tutto il WAL.
+3. Apri il DB di output e fai `ATTACH DATABASE '<filesDir>/msgstore.db' AS src` (fuori da una transazione: `ATTACH` dentro una transazione fallisce).
+4. Esegui lo script SQL sotto, in UNA transazione per blocco, nell'ordine dato. Le tabelle sorgente possono mancare o avere colonne diverse tra versioni di WhatsApp: per le tabelle "generiche" (punto 4g) copia solo l'INTERSEZIONE tra le colonne del Lite e quelle della sorgente (`PRAGMA table_info`), e salta la tabella se la sorgente non esiste (`sqlite_master`).
+
+```sql
+-- 4a. chiave JID normalizzata e rimappatura duplicati [NON COMPILATO]
+CREATE TEMP TABLE jid_key AS
+  SELECT _id AS old_id, COALESCE(raw_string, "user" || '@' || server) AS k FROM src.jid;
+CREATE INDEX temp.idx_jid_key_k ON jid_key(k);
+CREATE TEMP TABLE jid_remap AS
+  SELECT a.old_id AS old_id, (SELECT MIN(b.old_id) FROM jid_key b WHERE b.k = a.k) AS new_id
+  FROM jid_key a;
+CREATE INDEX temp.idx_jid_remap_old ON jid_remap(old_id);
+
+-- 4b. jid (si copiano solo i rappresentanti: old_id = new_id)
+INSERT INTO main.jid (_id, raw_string, server, "user")
+  SELECT j._id, k.k, j.server, j."user"
+  FROM src.jid j
+  JOIN jid_remap r ON r.old_id = j._id AND r.new_id = j._id
+  JOIN jid_key k ON k.old_id = j._id;
+
+-- 4c. chat (import_key stabile per il futuro merge; subject copiato com'e', vedi T9)
+INSERT OR IGNORE INTO main.chat
+  (_id, jid_row_id, import_key, hidden, subject, sort_timestamp,
+   display_message_row_id, last_message_row_id, unseen_message_count, group_type)
+  SELECT c._id, r.new_id, 'rootjid:' || mj.raw_string, COALESCE(c.hidden, 0), c.subject,
+         c.sort_timestamp, c.display_message_row_id, c.last_message_row_id, 0,
+         COALESCE(c.group_type, 0)
+  FROM src.chat c
+  JOIN jid_remap r ON r.old_id = c.jid_row_id
+  JOIN main.jid mj ON mj._id = r.new_id;
+
+-- 4d. message (si preserva _id: i media e le tabelle di sistema ci puntano)
+INSERT INTO main.message
+  (_id, chat_row_id, from_me, sender_jid_row_id, timestamp, message_type, text_data,
+   key_id, received_timestamp, receipt_server_timestamp)
+  SELECT m._id, m.chat_row_id, m.from_me, COALESCE(r.new_id, 0), m.timestamp,
+         COALESCE(m.message_type, 0), m.text_data, m.key_id,
+         COALESCE(m.received_timestamp, 0), COALESCE(m.receipt_server_timestamp, 0)
+  FROM src.message m
+  LEFT JOIN jid_remap r ON r.old_id = m.sender_jid_row_id;
+
+-- 4e. message_media (file_path ancora relativo WhatsApp: lo riscrive F4; sticker: vedi T19)
+INSERT OR REPLACE INTO main.message_media (message_row_id, file_path, mime_type, file_size, file_hash)
+  SELECT mm.message_row_id, mm.file_path,
+         CASE WHEN mm.mime_type IS NULL AND m.message_type = 20 THEN 'image/webp' ELSE mm.mime_type END,
+         mm.file_size, mm.file_hash
+  FROM src.message_media mm
+  JOIN src.message m ON m._id = mm.message_row_id;
+
+-- 4f. durata media (facoltativa: solo se la colonna esiste nella sorgente)
+ALTER TABLE main.message_media ADD COLUMN media_duration INTEGER;
+UPDATE main.message_media SET media_duration =
+  (SELECT s.media_duration FROM src.message_media s WHERE s.message_row_id = main.message_media.message_row_id);
+```
+
+4g. Tabelle generiche, copia per intersezione di colonne, con rimappatura dei JID tramite `LEFT JOIN jid_remap` sulle colonne indicate:
+
+| Tabella | Colonne JID da rimappare |
+|---|---|
+| `jid_map` | `lid_row_id`, `jid_row_id` |
+| `addon_message_media` | nessuna |
+| `message_system` | nessuna |
+| `message_system_chat_participant` | `user_jid_row_id` |
+| `message_system_value_change` | nessuna |
+| `call_log` | `jid_row_id`, `group_jid_row_id` |
+| `call_log_participant_v3` | `jid_row_id` |
+
+Se il Lite ha una colonna che la sorgente non ha (es. `is_me_joined`), resta al valore di default dello schema Lite.
+
+5. Contatti: `ATTACH DATABASE '<filesDir>/wa.db' AS wa` sul DB `lite_wa.db` e:
+
+```sql
+INSERT OR IGNORE INTO main.wa_contacts (jid, display_name, given_name, number)
+  SELECT jid, display_name, given_name, number FROM wa.wa_contacts WHERE jid IS NOT NULL;
+```
+
+6. `lite_chat_metadata`: una riga per ogni chat con `import_timestamp = ora dell'export`.
+7. Indici: `LiteSchema.createIndexes(db)`; poi `PRAGMA wal_checkpoint(TRUNCATE)`, `VACUUM` e chiusura.
+8. Se `COUNT(src.chat)` differisce da `COUNT(main.chat)`, aggiungi un messaggio a `manifest.warnings` (chat unite da jid duplicati).
+
+**Task F2.3 - Export Lite -> archivio (`LiteCoreExporter`).**
+Sorgente Lite: `PRAGMA wal_checkpoint(TRUNCATE)` sul DB Lite, poi copia di `lite_msgstore.db` e `lite_wa.db`. Stesso layout del `core`.
+
+**Task F2.4 - Costruttore del volume `core` (`ArchiveCoreBuilder`).**
+Mette in uno ZIP (DEFLATED normale, e' piccolo) `manifest.json`, i due DB, `avatars/` (da `filesDir/avatars`, se esiste) e le preferenze. Le preferenze si leggono dai flow di `BadgeUnlockStore` e `SenderColorOverrideStore` e si serializzano in JSON: cerca nei due file i metodi di lettura/scrittura pubblici; se manca un accessor per leggere l'intero valore, aggiungine uno minimo (nuova funzione, nessuna modifica a quelle esistenti). Poi scrive header + payload sul `OutputStream` ricevuto (SAF o file temporaneo).
+
+**Test di parita' (manuale o `androidTest`, obbligatorio per chiudere F2):**
+1. Su device rootato in Root Mode, annota dalla Dashboard (periodo "sempre"): messaggi totali, messaggi inviati/ricevuti, chat, parole top 5, emoji top 5, conteggio chiamate.
+2. Esporta il `core`. Importalo (dopo F3) su emulatore/telefono senza root.
+3. Confronta i numeri. Differenze ammesse e da annotare: conteggio media (sticker inclusi in Lite, T19), sezioni nascoste in Lite (chiamate, milestone). Tutto il resto deve coincidere. Se un numero base (messaggi, chat, parole) differisce: BUG di conversione, non ammesso.
+
+**Accettazione F2:** gate verdi; il refactor `LiteSchema` non cambia l'import Lite esistente (importa un ZIP di prova prima/dopo e confronta le righe); il `core` prodotto si apre con `sqlite3` e contiene le chat attese.
+
+### F3 - Import (core + media) e UI di ripristino
+
+**Obiettivo:** ripristinare un archivio su un telefono qualsiasi, anche a pezzi.
+
+**File:**
+- `data/archive/ArchiveImporter.kt` (logica)
+- `service/ArchiveImportService.kt` (foreground service `dataSync`, notification id 1004, stesso schema di `LiteImportService`; dichiarazione nel manifest)
+- `ui/screen/archive/ArchiveImportScreen.kt` e `ArchiveImportViewModel.kt`
+- route in `ui/navigation/AppNavigation.kt` (stesso schema delle altre route Lite) e voci di ingresso: SetupScreen ("Ripristina da archivio") e `AppDrawer`
+- stringhe in tutte le locale
+
+**Cosa fare:**
+1. Picker `OPEN_MULTIPLE_DOCUMENTS`. Per ogni file leggi SOLO l'header (F1): mostra "archivio X: core presente, media 3 su ? volumi". Mismatch di `archiveId` tra file => avviso e import separato per archivio.
+2. Se un file e' cifrato: chiedi la passphrase una volta per archivio; verifica leggendo il primo chunk cifrato; errore chiaro se sbagliata (nessun crash, nessun file scritto).
+3. Import `core` (se presente): se esistono gia' dati Lite (`LiteDatabase.hasChatData()`), mostra conferma esplicita con avviso "i dati Lite attuali saranno sostituiti". Poi: chiudi i DB Lite (`LiteDatabase.close()`), scrivi `lite_msgstore.db` e `lite_wa.db` in `filesDir`, copia gli avatar in `filesDir/avatars`, ripristina le preferenze, applica eventuali migrazioni di schema (`LiteSchema.create` e' idempotente: usa `CREATE TABLE IF NOT EXISTS` e `ensureColumnExists`), `LiteDatabase.ensureIndexes()`.
+4. Import `media-N`: UN solo passaggio sequenziale con `ZipInputStream` sul payload (decifrato se serve). Per ogni entry: se `ArchivePaths.isPhysicalMedia(entry)` scrivi il file in `lite_archive_<id>/files/<entry>` (crea le directory; imposta `lastModified`); altrimenti accoda in `lite_archive_<id>/media/<N>.zip` (stesso metodo DEFLATED livello 0). Cosi' non si duplica lo spazio dei video. Riesecuzione dello stesso volume = idempotente (sovrascrive).
+5. Fine: `analyticsRepository.setLiteMode(true)`, `analyticsRepository.notifyLiteImportDone()` (svuota cache e notifica i ViewModel), naviga al grafo Lite.
+6. Protezioni (trappola T12): nel dialogo "Elimina dati Lite"/`fullReset(clearLite = true)` e quando si cancella l'ultima chat Lite, aggiungi un avviso "I dati dell'archivio importato saranno cancellati. Hai un export?". Non cambiare la logica di cancellazione, solo il dialogo.
+7. Spazio: prima di importare un volume controlla lo spazio libero (`StatFs` su `filesDir`) >= dimensione del file; altrimenti errore chiaro. Mostra il consiglio di cancellare il file sorgente dopo l'import.
+
+**Accettazione F3:** gate verdi; import di un `core` + 2 volumi media su emulatore senza root: la lista chat, le statistiche e la Media Gallery funzionano; con un volume rimosso la gallery mostra solo i media presenti; riavvio app: tutto resta; cancellazione di una chat NON cancella `lite_archive_*`.
+
+### F4 - Wizard di export, packing media, servizio, resume
+
+**Prerequisito:** F0 compilato (S1 e S2).
+
+**Obiettivo:** esportare i media scelti in N volumi, scrivendo direttamente su SAF.
+
+**File:**
+- `data/archive/ArchiveMediaPlanner.kt`: costruisce il piano media.
+- `data/archive/MediaPacker.kt`: scrive i volumi.
+- `data/archive/ArchiveJobStore.kt`: stato del job su file JSON in `filesDir/archive_jobs/<archiveId>/`.
+- `data/archive/ArchiveExporter.kt`: orchestratore.
+- `service/ArchiveExportService.kt` (notification id 1003, `onTimeout`).
+- `ui/screen/archive/ArchiveExportScreen.kt` + `ArchiveExportViewModel.kt`: wizard.
+- Ingresso: `AppDrawer`.
+
+**Wizard (4 passi):**
+1. Sorgente: Root ("ri-estrai prima i dati aggiornati" attivo di default) oppure Lite.
+2. Ambito: lista chat con peso media stimato; filtri tipo (foto, video, vocali/audio, documenti, sticker/GIF) e periodo. Stima totale e spazio richiesto in tempo reale. La stima NON scandisce il filesystem: usa `SELECT chat_row_id, mime_type, SUM(file_size) FROM message_media ... GROUP BY ...` sul DB sorgente.
+3. Destinazione e opzioni: cartella (`OPEN_DOCUMENT_TREE` con permesso persistente; se S2 dice che Drive non regge, proponi `CREATE_DOCUMENT` per volume) + dimensione volume (T14) + passphrase opzionale (doppia digitazione, avviso "nessun recupero possibile").
+4. Esecuzione: servizio foreground, progresso, annulla.
+
+**Piano media (`ArchiveMediaPlanner`):**
+- Per ogni riga `message_media` nell'ambito, risolvi il file sorgente con `buildMediaCandidatePaths` (T2) e l'indice dei file esistenti. L'indice e le funzioni (`getOrBuildMediaIndex`, `checkExistingMediaPaths`, `detectWhatsAppBase`) sono oggi PRIVATE in `AnalyticsRepository`: estraile in `data/root/RootMediaLocator.kt` senza cambiare comportamento (`MediaPathResolutionTest` deve continuare a passare) oppure esponi un'API minima. Non toccare il costruttore di `AnalyticsRepository`.
+- Ordina in modo deterministico per `(chat_row_id, message_row_id)`. Scrivi il piano completo in `plan.jsonl` (una riga per file: `messageRowId`, `entryName`, `srcPath`, `size`, `volumeIndex`) usando `VolumePlanner` (F1). Il resume riparte da questo file: il piano non si ricalcola.
+
+**Packing (`MediaPacker`):**
+- Un volume alla volta: header (F1) -> `ArchiveStreamFactory.wrapOutput` -> `ZipOutputStream` (T14: DEFLATED livello 0, UTF-8) -> per ogni file: copia dal sorgente (metodo scelto in F0/S1) con buffer da 256 KB; elimina subito la copia temporanea in `cacheDir`.
+- Un file sorgente mancante/illeggibile NON ferma il job: salta, conta in `warnings`.
+- Terminati i media: riscrivi i `file_path` del DB di output con `ArchivePaths.localPathFor(...)` (due passate: prima i media, poi il DB), costruisci il `core` (F2) per ULTIMO e scrivilo come `...-core.chatstat`. Il manifest elenca tutti i volumi.
+
+**Resume e servizio:**
+- `ArchiveJobStore` persiste: `archiveId`, ambito, URI cartella, dimensione volume, flag "cifrato" (MAI la passphrase), volumi completati (indice, uri, byte, entry).
+- Riavvio/timeout: l'utente riapre il wizard, vede "export interrotto: riprendi", reinserisce la passphrase (se cifrato) e il job riparte dal primo volume incompleto (il volume incompleto si riscrive da zero).
+- `ArchiveExportService.onTimeout` (Android 15): salva lo stato, chiude lo stream corrente, `stopSelf()`.
+- Annulla: cancella il volume parziale, mantiene lo stato per un eventuale resume.
+
+**Fallback share:** a fine job (o per volume) offri "Condividi" con `ACTION_SEND_MULTIPLE` e `FileProvider` solo se i volumi sono su storage locale dell'app; aggiungi a `file_paths.xml` la directory di staging necessaria.
+
+**Accettazione F4:** gate verdi; export di una chat con 200 file in 3 volumi (volume piccolo forzato per il test) verso cartella locale; import (F3) dei 3 volumi su un altro dispositivo/emulatore; resume dopo kill del processo a meta' export; test JVM su `ArchiveJobStore` (serializzazione/lettura stato) e su `VolumePlanner`. Il report finale dichiara cosa NON e' stato provato (Drive, volumi da GB, Android 15).
+
+### F5 - Cifratura con passphrase
+
+**Prerequisito:** esito S3. Aggiungi la libreria scelta in `app/build.gradle.kts` (unica dipendenza nuova del piano) e le eventuali regole in `proguard-rules.pro`.
+
+**Obiettivo:** implementare `ArchiveStreamFactory` cifrato.
+
+**Formato del payload cifrato:** streaming AES-256-GCM con segmenti da 1 MiB (Tink `AesGcmHkdfStreaming`, oppure costruzione STREAM JCA: nonce = prefisso casuale da 7 byte + contatore di segmento a 32 bit + flag "ultimo segmento"; il flag "ultimo" e' incluso nell'AAD per rilevare i troncamenti). Chiave: `PBKDF2WithHmacSHA256(passphrase, salt, iterations, 256 bit)` con i parametri dell'header (4.2). Si cifra l'INTERO payload ZIP, cosi' i nomi dei file non sono leggibili.
+
+**Regole:**
+- Passphrase solo come `CharArray`, azzerata (`fill('\u0000')`) dopo l'uso (stesso principio dell'azzeramento della chiave AES nel README, sezione 10). Mai nei log, mai su disco, mai in `ArchiveJobStore`.
+- Passphrase errata o file corrotto/troncato: eccezione tipizzata `ArchiveDecryptionException`, mostrata come errore UI; nessun crash e nessun file parziale rimasto.
+- `iterations` letto dall'header (non hardcoded in lettura).
+
+**Test JVM:** round-trip con passphrase corretta; passphrase errata; payload troncato (deve fallire); un byte modificato nel mezzo (deve fallire); file vuoto; file piu' grande di 3 segmenti; header cifrato letto correttamente prima del payload.
+
+**Accettazione:** gate verdi; i test sopra passano; export/import cifrato end-to-end del `core` e di un volume media.
+
+### F6 - Merge di un ZIP WhatsApp in una chat gia' presente
+
+**Prerequisito:** F3. E' la fase piu' delicata: dopo averla scritta, richiedi una review del diff prima di chiuderla.
+
+**Problema:** oggi un re-import con lo stesso `import_key` cancella e riscrive i messaggi (T7). Sul telefono nuovo l'export parte da una data piu' recente: il fingerprint cambia e nasce un duplicato "Nome (2)". Serve un'operazione di append.
+
+**File:**
+- `data/lite/ChatMergeMatcher.kt` (logica pura): normalizzazione nomi, ricerca candidati, calcolo dei messaggi da aggiungere. Testabile con JUnit.
+- `data/lite/LiteDbWriter.kt`: NUOVO metodo `appendToChat(...)` (non modificare `writeChat`).
+- `data/lite/LiteModeManager.kt`: nuovo ramo del flusso di import che propone il merge.
+- UI: dialogo di conferma; voce "Unisci in..." nel menu azioni della chat (ChatList).
+
+**Algoritmo (`ChatMergeMatcher`, puro):**
+1. Normalizzazione nome: `trim`, minuscolo, rimozione segni diacritici, rimozione `U+200E`/`U+200F`, spazi multipli ridotti a uno.
+2. Candidati: chat dell'archivio il cui nome risolto (`COALESCE(subject, wa_contacts.display_name)`) normalizzato coincide col nome chat estratto dal file ZIP. Zero candidati => import normale. Uno o piu' => dialogo "Unire a '<nome>' (N messaggi, fino al <data>)?" con scelta del candidato, "Nuova chat", "Annulla". Mai merge automatico silenzioso.
+3. Da aggiungere: sia `Tmax` = massimo `timestamp` dei messaggi della chat nel DB, troncato al minuto (`Tmax - Tmax % 60000`). Dei messaggi del ZIP (minuto = `timestamp` troncato):
+   - minuto < `Tmax`: scartati (gia' presenti);
+   - minuto > `Tmax`: aggiunti;
+   - minuto == `Tmax`: confronto come MULTI-INSIEME su `(from_me, mittente normalizzato, hash del testo, tipo)`: si aggiunge solo l'eccedenza rispetto ai messaggi gia' presenti in quel minuto.
+4. Mittenti (T7, T17): chiedi `ownerName` col picker esistente ("Chi sei tu?") per impostare `from_me`.
+   - Chat 1-a-1: guarda i messaggi gia' presenti. Se hanno `sender_jid_row_id = 0` (origine Root) usa 0 anche per i nuovi; se sono valorizzati (origine Lite) usa il JID del mittente come fa `writeChat`. `from_me` sempre dal picker.
+   - Gruppi: risolvi ogni nome mittente sul JID esistente cercando in `lite_wa.db.wa_contacts` (`display_name` normalizzato uguale); solo se non trovato crea un `jid` con `raw_string = nome` come fa `getOrInsertJid`. Cosi' la stessa persona non compare due volte.
+   - `key_id`: come in `writeChat` (nome mittente), per coerenza.
+5. Media del ZIP: pipeline Lite esistente (`LiteMediaManager.extractMediaFromFolder`) in una nuova cartella `lite_chat_<ts>`; la mappa timestamp -> `message_row_id` si costruisce SOLO sui messaggi appena aggiunti, cosi' non si agganciano media a messaggi vecchi.
+6. Aggiorna `chat.sort_timestamp`, `last_message_row_id`, `display_message_row_id`; poi `notifyLiteImportDone()`.
+
+**Test JVM su `ChatMergeMatcher`:** nessuna sovrapposizione; sovrapposizione completa (0 aggiunti); sovrapposizione parziale; minuto di confine con messaggi identici duplicati (due "ok" nello stesso minuto, uno gia' presente: se ne aggiunge uno); nomi con diacritici e `U+200E`; piu' candidati; chat vuota.
+
+**Accettazione F6:** gate verdi; test sopra verdi; prova manuale: importa un archivio, poi un ZIP con messaggi piu' recenti dello stesso contatto: la chat si estende senza duplicati, il conteggio messaggi cresce del numero atteso, le statistiche si aggiornano.
+
+### F7 - Export incrementale (opzionale)
+
+**Prerequisito:** F4.
+
+**Obiettivo:** dopo nuovi import Lite, esportare solo i media nuovi + un `core` aggiornato.
+
+- Il `core` si riscrive intero (e' piccolo rispetto ai media).
+- I nuovi volumi media proseguono la numerazione (`media-006`, ...) con lo stesso `archiveId`; lo stato (`archiveId`, ultimo indice, insieme dei media gia' esportati identificati da `file_path` di origine) vive in `ArchiveJobStore`.
+- Il nuovo `core` referenzia sia i vecchi che i nuovi volumi.
+- Dettagli da definire quando si arriva qui: dopo F6 i media nuovi vivono in cartelle `lite_chat_<ts>` e non in `lite_archive_*`.
+
+---
+
+## 6. Fuori scope
+
+- Upload nativo verso Google Drive/Mega/Dropbox (richiederebbe rete, login e modifiche a privacy policy e Data Safety; vedi README, sezione 10).
+- Ripristino di cache statistiche, indici parole, indice media.
+- Riattivazione delle feature solo-Root (chiamate, milestone, trofeo "Risposta lampo") per capability dell'archivio.
+- Garbage collection dei volumi `lite_archive_*` non piu' referenziati.
+- Esportazione delle impostazioni generali (AppPreferencesStore, ads, consensi).
+- Chat cancellate o messaggi non presenti nel DB sorgente.
+- Compatibilita' con formati di altre app.
+
+---
+
+## 7. Checklist di chiusura
+
+- [ ] F0 compilata (S1, S2, S3) con i risultati reali.
+- [ ] Tutte le fasi completate hanno i gate di sezione 0 verdi: `ktlintCheck`, `compileDebugKotlin`, `compileReleaseKotlin`, `testDebugUnitTest`.
+- [ ] Test di parita' F2 eseguito e documentato (numeri Root vs archivio).
+- [ ] Nessuna stringa hardcoded; tutte le locale `res/values-*` aggiornate.
+- [ ] Servizi `ArchiveExportService` / `ArchiveImportService` dichiarati nel manifest (`dataSync`).
+- [ ] La cancellazione di una chat non tocca `lite_archive_*` (verificato a mano).
+- [ ] Avvisi di cancellazione (T12) presenti.
+- [ ] README aggiornato: nuova sezione "Archivio ChatStat", sezione 10 (privacy: l'archivio contiene le chat in chiaro se non cifrato), sezione 16 (roadmap), sezione 18 (limitazioni Lite).
+- [ ] Il report finale elenca cosa NON e' stato verificato su device reale.

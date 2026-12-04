@@ -1060,6 +1060,7 @@ In basso: indicatori dot animati (dot attivo = `width 20 dp`, inattivo = `8 dp`)
 - Confronto tra due periodi temporali
 - Supporto WhatsApp Business
 - Backup automatico delle statistiche (non dei messaggi)
+- Archivio ChatStat (export/import completo di DB, contatti, media e preferenze per migrare da Root a Lite): piano in `docs/archive_export_plan.md`
 
 ### Monetizzazione ads — TODO da audit AdMob (non ancora scelti/implementati)
 

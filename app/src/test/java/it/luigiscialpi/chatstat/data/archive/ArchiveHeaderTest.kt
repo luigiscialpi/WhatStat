@@ -1,0 +1,108 @@
+package it.luigiscialpi.chatstat.data.archive
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.UUID
+
+class ArchiveHeaderTest {
+    @Test
+    fun clearHeaderRoundTripsAndLeavesPayloadUnread() {
+        val header =
+            ArchiveHeader(
+                role = ArchiveVolumeRole.CORE,
+                volumeIndex = 0,
+                archiveId = UUID.fromString(ARCHIVE_ID),
+            )
+        val output = ByteArrayOutputStream()
+        header.writeTo(output)
+        output.write(PAYLOAD)
+
+        val input = ByteArrayInputStream(output.toByteArray())
+        val restored = ArchiveHeader.readFrom(input)
+
+        assertEquals(ArchiveVolumeRole.CORE, restored.role)
+        assertEquals(0, restored.volumeIndex)
+        assertEquals(UUID.fromString(ARCHIVE_ID), restored.archiveId)
+        assertEquals(false, restored.encrypted)
+        assertArrayEquals(PAYLOAD, input.readBytes())
+    }
+
+    @Test
+    fun encryptedHeaderRoundTripsMetadata() {
+        val salt = ByteArray(ArchiveHeader.SALT_SIZE_BYTES) { it.toByte() }
+        val header =
+            ArchiveHeader(
+                role = ArchiveVolumeRole.MEDIA,
+                volumeIndex = 3,
+                archiveId = UUID.fromString(ARCHIVE_ID),
+                encrypted = true,
+                kdfId = ArchiveHeader.PBKDF2_HMAC_SHA256,
+                iterations = ArchiveHeader.MIN_PBKDF2_ITERATIONS,
+                salt = salt,
+            )
+        val output = ByteArrayOutputStream()
+
+        header.writeTo(output)
+        val restored = ArchiveHeader.readFrom(ByteArrayInputStream(output.toByteArray()))
+
+        assertEquals(ArchiveVolumeRole.MEDIA, restored.role)
+        assertEquals(3, restored.volumeIndex)
+        assertEquals(true, restored.encrypted)
+        assertEquals(ArchiveHeader.PBKDF2_HMAC_SHA256, restored.kdfId)
+        assertEquals(ArchiveHeader.MIN_PBKDF2_ITERATIONS, restored.iterations)
+        assertArrayEquals(salt, restored.salt)
+    }
+
+    @Test
+    fun rejectsInvalidMagic() {
+        val bytes =
+            ByteArrayOutputStream().apply {
+                ArchiveHeader(
+                    role = ArchiveVolumeRole.CORE,
+                    volumeIndex = 0,
+                    archiveId = UUID.fromString(ARCHIVE_ID),
+                ).writeTo(this)
+            }.toByteArray()
+        bytes[0] = 'X'.code.toByte()
+
+        assertThrows(InvalidArchiveFile::class.java) {
+            ArchiveHeader.readFrom(ByteArrayInputStream(bytes))
+        }
+    }
+
+    @Test
+    fun rejectsFutureFormatVersion() {
+        val bytes =
+            ByteArrayOutputStream().apply {
+                ArchiveHeader(
+                    role = ArchiveVolumeRole.CORE,
+                    volumeIndex = 0,
+                    archiveId = UUID.fromString(ARCHIVE_ID),
+                ).writeTo(this)
+            }.toByteArray()
+        bytes[9] = 2
+
+        val error =
+            assertThrows(UnsupportedArchiveVersion::class.java) {
+                ArchiveHeader.readFrom(ByteArrayInputStream(bytes))
+            }
+
+        assertEquals(2, error.version)
+    }
+
+    @Test
+    fun rejectsTruncatedHeader() {
+        assertThrows(InvalidArchiveFile::class.java) {
+            ArchiveHeader.readFrom(ByteArrayInputStream(byteArrayOf(0x43, 0x48)))
+        }
+    }
+
+    companion object {
+        private const val ARCHIVE_ID = "123e4567-e89b-12d3-a456-426614174000"
+        private val PAYLOAD = byteArrayOf(1, 2, 3, 4)
+    }
+}
