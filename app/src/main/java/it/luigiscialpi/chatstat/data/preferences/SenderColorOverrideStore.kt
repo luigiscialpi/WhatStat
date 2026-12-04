@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -65,6 +66,8 @@ class SenderColorOverrideStore
             persist(next)
         }
 
+        suspend fun snapshot(): Map<String, Int> = decodeMapStrict(dataStore.data.first()[PREFS_KEY_MAP] ?: "{}")
+
         private suspend fun persist(map: Map<String, Int>) {
             dataStore.edit { prefs ->
                 prefs[PREFS_KEY_MAP] = encodeMap(map)
@@ -79,14 +82,18 @@ class SenderColorOverrideStore
 
         private fun decodeMap(json: String): Map<String, Int> {
             return try {
-                val o = JSONObject(json)
-                buildMap {
-                    o.keys().asSequence().forEach { k ->
-                        put(k, o.getInt(k))
-                    }
-                }
+                decodeMapStrict(json)
             } catch (_: Exception) {
                 emptyMap()
+            }
+        }
+
+        private fun decodeMapStrict(json: String): Map<String, Int> {
+            val o = JSONObject(json)
+            return buildMap {
+                o.keys().asSequence().forEach { k ->
+                    put(k, o.getInt(k))
+                }
             }
         }
     }

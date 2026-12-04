@@ -249,11 +249,17 @@ Dipendenze: F1 -> F2 -> F3. F4 richiede F1 e F0. F5 richiede F1 (si innesta sui 
 
 **Obiettivo:** produrre il volume `core` da qualunque sorgente (Root o Lite), senza toccare i DB vivi dell'app.
 
+**Stato:** implementati F2.1-F2.4. `ktlintCheck`, compilazione Debug/Release, test JVM e i test Android del core sono passati. F2 resta aperta: manca il confronto di import Lite prima/dopo e la parita' con dati Root reali.
+
 **Task F2.1 - Estrazione dello schema Lite (refactor puro).**
 In `data/lite/` crea `LiteSchema.kt` (object `internal`) con `fun create(db: SQLiteDatabase)` (corpo identico a `LiteDatabase.createSchema`, incluso `ensureColumnExists`) e `fun createIndexes(db: SQLiteDatabase)` (gli indici di `LiteDatabase.ensureIndexes`). `LiteDatabase` li richiama. Zero cambi di comportamento: stessi DDL, stesso ordine.
 
+**Implementato:** `LiteDatabase` delega schema e indici a `LiteSchema`; `LiteDatabaseIndexTest` e' passato su emulatore.
+
 **Task F2.2 - Costruzione del DB archivio dal Root (`RootToLiteConverter`).**
 File: `data/archive/RootToLiteConverter.kt`. Lavora in `cacheDir/archive_build_<archiveId>/` (mai su `filesDir/lite_*`).
+
+**Nota implementativa:** `convert(...)` riceve i due file sorgente e la cartella di output dal chiamante. Il converter non crea la cartella con `archiveId` e non ri-estrae il DB WhatsApp; apre il file Root sorgente, esegue il checkpoint WAL e produce `ArchiveCoreSnapshot`. Se il DB contatti e' assente, crea comunque un `lite_wa.db` vuoto.
 
 Passi:
 1. Crea `out/lite_msgstore.db` con `LiteSchema.create`. Crea `out/lite_wa.db` con la stessa tabella `wa_contacts` di `LiteDatabase.getWaDb`.
@@ -262,7 +268,7 @@ Passi:
 4. Esegui lo script SQL sotto, in UNA transazione per blocco, nell'ordine dato. Le tabelle sorgente possono mancare o avere colonne diverse tra versioni di WhatsApp: per le tabelle "generiche" (punto 4g) copia solo l'INTERSEZIONE tra le colonne del Lite e quelle della sorgente (`PRAGMA table_info`), e salta la tabella se la sorgente non esiste (`sqlite_master`).
 
 ```sql
--- 4a. chiave JID normalizzata e rimappatura duplicati [NON COMPILATO]
+-- 4a. chiave JID normalizzata e rimappatura duplicati [IMPLEMENTATO IN RootToLiteConverter]
 CREATE TEMP TABLE jid_key AS
   SELECT _id AS old_id, COALESCE(raw_string, "user" || '@' || server) AS k FROM src.jid;
 CREATE INDEX temp.idx_jid_key_k ON jid_key(k);
@@ -313,12 +319,12 @@ UPDATE main.message_media SET media_duration =
   (SELECT s.media_duration FROM src.message_media s WHERE s.message_row_id = main.message_media.message_row_id);
 ```
 
-4g. Tabelle generiche, copia per intersezione di colonne, con rimappatura dei JID tramite `LEFT JOIN jid_remap` sulle colonne indicate:
+4g. Tabelle correlate, copia per intersezione di colonne, con rimappatura di JID o chat dove indicato:
 
-| Tabella | Colonne JID da rimappare |
+| Tabella | Colonne da rimappare |
 |---|---|
 | `jid_map` | `lid_row_id`, `jid_row_id` |
-| `addon_message_media` | nessuna |
+| `addon_message_media` | `chat_row_id` rimappato tramite `archive_chat_remap` |
 | `message_system` | nessuna |
 | `message_system_chat_participant` | `user_jid_row_id` |
 | `message_system_value_change` | nessuna |
@@ -326,6 +332,8 @@ UPDATE main.message_media SET media_duration =
 | `call_log_participant_v3` | `jid_row_id` |
 
 Se il Lite ha una colonna che la sorgente non ha (es. `is_me_joined`), resta al valore di default dello schema Lite.
+
+Il converter accorpa anche le chat che puntano a JID duplicati e rimappa `chat_row_id` in `addon_message_media`. I riferimenti JID non risolvibili diventano `0` e generano un warning nel manifest.
 
 5. Contatti: `ATTACH DATABASE '<filesDir>/wa.db' AS wa` sul DB `lite_wa.db` e:
 
@@ -339,17 +347,21 @@ INSERT OR IGNORE INTO main.wa_contacts (jid, display_name, given_name, number)
 8. Se `COUNT(src.chat)` differisce da `COUNT(main.chat)`, aggiungi un messaggio a `manifest.warnings` (chat unite da jid duplicati).
 
 **Task F2.3 - Export Lite -> archivio (`LiteCoreExporter`).**
-Sorgente Lite: `PRAGMA wal_checkpoint(TRUNCATE)` sul DB Lite, poi copia di `lite_msgstore.db` e `lite_wa.db`. Stesso layout del `core`.
+Sorgente Lite: `PRAGMA wal_checkpoint(TRUNCATE)` sui DB Lite, poi copia di `lite_msgstore.db` e `lite_wa.db` in una cartella di output temporanea. Restituisce `ArchiveCoreSnapshot` con i conteggi letti dalla copia. Stesso layout del `core`.
 
 **Task F2.4 - Costruttore del volume `core` (`ArchiveCoreBuilder`).**
-Mette in uno ZIP (DEFLATED normale, e' piccolo) `manifest.json`, i due DB, `avatars/` (da `filesDir/avatars`, se esiste) e le preferenze. Le preferenze si leggono dai flow di `BadgeUnlockStore` e `SenderColorOverrideStore` e si serializzano in JSON: cerca nei due file i metodi di lettura/scrittura pubblici; se manca un accessor per leggere l'intero valore, aggiungine uno minimo (nuova funzione, nessuna modifica a quelle esistenti). Poi scrive header + payload sul `OutputStream` ricevuto (SAF o file temporaneo).
+Mette in uno ZIP (DEFLATED normale, e' piccolo) `manifest.json`, i due DB, `avatars/` (da `filesDir/avatars`, se esiste) e le preferenze. Le preferenze si leggono da `BadgeUnlockStore` e `SenderColorOverrideStore` e si serializzano in JSON. Poi scrive header + payload sul `OutputStream` ricevuto (SAF o file temporaneo).
+
+**Implementato:** il builder scrive `manifest.json`, entrambi i DB, avatar e snapshot separati per badge Root/Lite e colori mittente. Al momento `PlainArchiveStreamFactory` consente solo archivi senza cifratura; F5 aggiungera' il supporto passphrase.
 
 **Test di parita' (manuale o `androidTest`, obbligatorio per chiudere F2):**
 1. Su device rootato in Root Mode, annota dalla Dashboard (periodo "sempre"): messaggi totali, messaggi inviati/ricevuti, chat, parole top 5, emoji top 5, conteggio chiamate.
 2. Esporta il `core`. Importalo (dopo F3) su emulatore/telefono senza root.
 3. Confronta i numeri. Differenze ammesse e da annotare: conteggio media (sticker inclusi in Lite, T19), sezioni nascoste in Lite (chiamate, milestone). Tutto il resto deve coincidere. Se un numero base (messaggi, chat, parole) differisce: BUG di conversione, non ammesso.
 
-**Accettazione F2:** gate verdi; il refactor `LiteSchema` non cambia l'import Lite esistente (importa un ZIP di prova prima/dopo e confronta le righe); il `core` prodotto si apre con `sqlite3` e contiene le chat attese.
+**Test automatici implementati:** `RootToLiteConverterTest` copre JID duplicati, rimappatura chat e JID, tabelle correlate, sticker/media, contatti e warning; `LiteCoreExporterTest` verifica checkpoint e copia dei DB Lite; `ArchiveCoreBuilderTest` verifica ZIP, manifest, DB, avatar e preferenze su emulatore.
+
+**Accettazione F2:** gate verdi; il refactor `LiteSchema` non cambia l'import Lite esistente (importa un ZIP di prova prima/dopo e confronta le righe); il `core` prodotto si apre con `sqlite3` e contiene le chat attese; confronto di parita' Root/Lite eseguito. Restano da eseguire il confronto import Lite prima/dopo, la verifica con `sqlite3` e la parita' Root/Lite dopo F3.
 
 ### F3 - Import (core + media) e UI di ripristino
 

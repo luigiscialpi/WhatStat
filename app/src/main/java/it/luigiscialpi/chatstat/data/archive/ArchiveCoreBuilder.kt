@@ -1,0 +1,138 @@
+package it.luigiscialpi.chatstat.data.archive
+
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
+import it.luigiscialpi.chatstat.data.preferences.BadgeUnlockStore
+import it.luigiscialpi.chatstat.data.preferences.SenderColorOverrideStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import java.io.File
+import java.io.IOException
+import java.io.OutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class ArchiveCoreBuilder
+    @Inject
+    constructor(
+        @ApplicationContext private val context: Context,
+        private val badgeUnlockStore: BadgeUnlockStore,
+        private val senderColorOverrideStore: SenderColorOverrideStore,
+    ) {
+        suspend fun write(
+            output: OutputStream,
+            header: ArchiveHeader,
+            manifest: ArchiveManifest,
+            snapshot: ArchiveCoreSnapshot,
+            passphrase: CharArray? = null,
+            streamFactory: ArchiveStreamFactory = PlainArchiveStreamFactory,
+        ) = withContext(Dispatchers.IO) {
+            requireCoreHeader(header)
+            if (manifest.archiveId != header.archiveId.toString()) {
+                throw IOException("Archive manifest ID does not match its header")
+            }
+            requireDatabaseFile(snapshot.msgstoreDb)
+            requireDatabaseFile(snapshot.waDb)
+            if (streamFactory === PlainArchiveStreamFactory && (header.encrypted || passphrase != null)) {
+                throw ArchiveEncryptionUnavailableException()
+            }
+
+            val rootBadges = badgeUnlockStore.read(isLiteMode = false)
+            val liteBadges = badgeUnlockStore.read(isLiteMode = true)
+            val badges =
+                ArchivedBadgeUnlocks(
+                    root = rootBadges.toArchiveState(),
+                    lite = liteBadges.toArchiveState(),
+                )
+            val colors = ArchivedSenderColorOverrides(senderColorOverrideStore.snapshot())
+            val archiveManifest =
+                manifest.copy(
+                    counts = snapshot.counts,
+                    warnings = (manifest.warnings + snapshot.warnings).distinct(),
+                )
+
+            header.writeTo(output)
+            val payload = streamFactory.wrapOutput(output, header, passphrase)
+            ZipOutputStream(payload, Charsets.UTF_8).use { zip ->
+                zip.writeEntry("manifest.json", archiveManifestJson.encodeToString(archiveManifest).toByteArray(Charsets.UTF_8))
+                zip.writeFileEntry("lite_msgstore.db", snapshot.msgstoreDb)
+                zip.writeFileEntry("lite_wa.db", snapshot.waDb)
+                zip.writeAvatars()
+                zip.writeEntry(
+                    "prefs/badge_unlocks.json",
+                    archiveManifestJson.encodeToString(badges).toByteArray(Charsets.UTF_8),
+                )
+                zip.writeEntry(
+                    "prefs/sender_colors.json",
+                    archiveManifestJson.encodeToString(colors).toByteArray(Charsets.UTF_8),
+                )
+            }
+        }
+
+        private fun requireCoreHeader(header: ArchiveHeader) {
+            if (header.role != ArchiveVolumeRole.CORE || header.volumeIndex != 0) {
+                throw IOException("Core archive requires a core header with index 0")
+            }
+        }
+
+        private fun requireDatabaseFile(file: File) {
+            if (!file.isFile || file.length() == 0L) {
+                throw IOException("Archive core database is missing or empty")
+            }
+        }
+
+        private fun BadgeUnlockStore.Snapshot.toArchiveState() =
+            ArchivedBadgeUnlockState(
+                initialized = initialized,
+                unlockedIds = unlockedIds,
+            )
+
+        private fun ZipOutputStream.writeAvatars() {
+            val avatarDirectory = File(context.filesDir, "avatars")
+            if (!avatarDirectory.exists()) return
+            if (!avatarDirectory.isDirectory) {
+                throw IOException("Avatar path is not a directory")
+            }
+
+            val canonicalRoot = avatarDirectory.canonicalFile
+            if (canonicalRoot.parentFile != context.filesDir.canonicalFile) {
+                throw IOException("Avatar directory is outside app files")
+            }
+
+            avatarDirectory.walkTopDown().forEach { file ->
+                if (file == avatarDirectory || !file.isFile) return@forEach
+                val canonicalFile = file.canonicalFile
+                if (!canonicalFile.path.startsWith(canonicalRoot.path + File.separator)) {
+                    throw IOException("Avatar file is outside avatar directory")
+                }
+                val relativePath = file.relativeTo(avatarDirectory).invariantSeparatorsPath
+                writeFileEntry("avatars/$relativePath", file)
+            }
+        }
+
+        private fun ZipOutputStream.writeFileEntry(
+            entryName: String,
+            file: File,
+        ) {
+            putNextEntry(ZipEntry(entryName))
+            file.inputStream().use { it.copyTo(this, BUFFER_SIZE) }
+            closeEntry()
+        }
+
+        private fun ZipOutputStream.writeEntry(
+            entryName: String,
+            bytes: ByteArray,
+        ) {
+            putNextEntry(ZipEntry(entryName))
+            write(bytes)
+            closeEntry()
+        }
+
+        private companion object {
+            const val BUFFER_SIZE = 256 * 1024
+        }
+    }

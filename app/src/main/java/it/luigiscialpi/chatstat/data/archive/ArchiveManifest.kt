@@ -24,7 +24,7 @@ enum class ArchiveVolumeRole(val code: Int) {
 
 @Serializable
 data class ArchiveCounts(
-    val chats: Int,
+    val chats: Long,
     val messages: Long,
     val mediaFiles: Long,
 )
