@@ -7,6 +7,7 @@ import com.topjohnwu.superuser.io.SuFile
 import com.topjohnwu.superuser.io.SuFileInputStream
 import dagger.hilt.android.qualifiers.ApplicationContext
 import it.luigiscialpi.chatstat.util.DebugLogManager
+import it.luigiscialpi.chatstat.util.PerfLog
 import it.luigiscialpi.chatstat.util.SecurityUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -93,6 +94,7 @@ class FileExtractor
             withContext(Dispatchers.IO) {
                 val avatarDestDir = File(workDir, AVATAR_DIR_DEST)
                 if (avatarDestDir.exists() && (avatarDestDir.listFiles()?.isNotEmpty() == true)) {
+                    PerfLog.log("extract.avatars skipped=true")
                     return@withContext avatarDestDir
                 }
 
@@ -102,8 +104,10 @@ class FileExtractor
                     android.util.Log.d("ChatStat", "Controllo avatar: ${sourceDir.absolutePath} exists=${sourceDir.exists()}")
                     if (sourceDir.exists() && sourceDir.isDirectory) {
                         avatarDestDir.mkdirs()
+                        val perfStart = PerfLog.now()
                         val files = sourceDir.listFiles()
                         val count = copyAvatarsBulk(sourceDir, avatarDestDir) ?: copyAvatarsPerFile(files, avatarDestDir)
+                        PerfLog.log("extract.avatars count=$count listed=${files?.size ?: 0} ms=${PerfLog.since(perfStart)}")
                         android.util.Log.d("ChatStat", "Avatars extracted: $count file(s) → ${avatarDestDir.absolutePath}")
                         // Copia anche me.jpg (foto profilo dell'utente corrente)
                         val meFile = SuFile(userDir, "com.whatsapp/files/me.jpg")
@@ -296,11 +300,13 @@ class FileExtractor
         ) {
             dest.parentFile?.mkdirs()
             try {
+                val perfStart = PerfLog.now()
                 SuFileInputStream.open(SuFile(sourcePath)).use { input ->
                     FileOutputStream(dest).use { output ->
                         input.copyTo(output)
                     }
                 }
+                PerfLog.log("extract.copy file=${dest.name} bytes=${dest.length()} ms=${PerfLog.since(perfStart)}")
                 dest.setReadable(true, false)
                 dest.setWritable(true, false)
             } catch (e: Exception) {
@@ -381,6 +387,7 @@ class FileExtractor
         suspend fun extractLiveDb(): Result<LiveExtractedFiles> =
             withContext(Dispatchers.IO) {
                 runCatching {
+                    val perfStart = PerfLog.now()
                     // Cerca la directory databases iterando su /data/user/* (stesso pattern di findWaDbFile)
                     val dataUser = SuFile("/data/user")
                     var sourceDatabasesDir: SuFile? = null
@@ -396,6 +403,7 @@ class FileExtractor
                     val dbDir =
                         sourceDatabasesDir
                             ?: throw IOException("Directory databases di WhatsApp non trovata.")
+                    PerfLog.log("extract.discover ms=${PerfLog.since(perfStart)}")
 
                     // 1. Copia WAL e SHM PRIMA del file principale (ordine critico per coerenza)
                     val walSource = SuFile(dbDir, "msgstore.db-wal")
@@ -448,7 +456,10 @@ class FileExtractor
                     }
 
                     // 4. Estrai avatar (riuso del metodo esistente)
+                    val perfAvatars = PerfLog.now()
                     extractAvatarDir()
+                    PerfLog.log("extract.avatars_total ms=${PerfLog.since(perfAvatars)}")
+                    PerfLog.log("extract.live_total ms=${PerfLog.since(perfStart)}")
 
                     LiveExtractedFiles(
                         msgstoreDb = msgstoreDest,

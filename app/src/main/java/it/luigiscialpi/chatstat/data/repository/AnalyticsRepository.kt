@@ -38,6 +38,7 @@ import it.luigiscialpi.chatstat.domain.model.GlobalStats
 import it.luigiscialpi.chatstat.domain.model.SlowChatStats
 import it.luigiscialpi.chatstat.domain.prediction.MilestonePredictionCalculator
 import it.luigiscialpi.chatstat.ui.state.FilterStateHolder
+import it.luigiscialpi.chatstat.util.PerfLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -1064,7 +1065,9 @@ class AnalyticsRepository
             withContext(Dispatchers.IO) {
                 val limit = if (activeDatabaseProvider.isLiteMode) 50 else 20
                 val includeStickers = activeDatabaseProvider.isLiteMode
+                val perfStart = PerfLog.now()
                 val linkStats = messageDao.getLinkStats(chatId, startTime, endTime, limit, includeStickers)
+                PerfLog.log("media.link_stats chat=$chatId rows=${linkStats.size} sql_ms=${PerfLog.since(perfStart)}")
                 if (linkStats.isEmpty()) return@withContext emptyList()
 
                 val jids = linkStats.map { it.jid }
@@ -1094,7 +1097,9 @@ class AnalyticsRepository
         ): List<LinkStat> =
             withContext(Dispatchers.IO) {
                 val includeStickers = activeDatabaseProvider.isLiteMode
+                val perfStart = PerfLog.now()
                 val linkStats = messageDao.getLinkStatsBySender(chatId, startTime, endTime, includeStickers)
+                PerfLog.log("media.link_stats_by_sender chat=$chatId rows=${linkStats.size} sql_ms=${PerfLog.since(perfStart)}")
                 if (linkStats.isEmpty()) return@withContext emptyList()
 
                 val jids = linkStats.map { it.jid }
@@ -1184,7 +1189,9 @@ class AnalyticsRepository
         ): List<DomainStat> =
             withContext(Dispatchers.IO) {
                 onProgress(0)
+                val perfStart = PerfLog.now()
                 val texts = messageDao.getLinkTexts(chatId, jid, startTime, endTime)
+                val perfSqlMs = PerfLog.since(perfStart)
                 val domainCounts = mutableMapOf<String, Int>()
                 val domainUrls = mutableMapOf<String, MutableMap<String, Int>>()
                 val urlLastTimestamp = mutableMapOf<String, Long>()
@@ -1223,6 +1230,10 @@ class AnalyticsRepository
                 }
 
                 onProgress(100)
+                PerfLog.log(
+                    "media.top_domains chat=$chatId hasJid=${jid != null} texts=${texts.size} " +
+                        "sql_ms=$perfSqlMs parse_ms=${PerfLog.since(perfStart) - perfSqlMs}",
+                )
 
                 domainCounts.map { (domain, count) ->
                     val topUrls =
@@ -1357,6 +1368,7 @@ class AnalyticsRepository
         ): List<MediaStat> =
             withContext(Dispatchers.IO) {
                 onProgress?.invoke(0)
+                val perfStart = PerfLog.now()
 
                 val isLite = activeDatabaseProvider.isLiteMode
                 val base =
@@ -1367,14 +1379,18 @@ class AnalyticsRepository
                     }
 
                 var existingFiles = if (!isLite) getCachedMediaIndex(base) else null
+                val perfSql = PerfLog.now()
                 val rawList = messageDao.getMediaFiles(chatId, jid, startTime, endTime, includeStickers = isLite)
+                val sqlMs = PerfLog.since(perfSql)
                 onProgress?.invoke(50)
 
                 if (rawList.isEmpty()) {
+                    PerfLog.log("media.files chat=$chatId raw=0 sql_ms=$sqlMs total_ms=${PerfLog.since(perfStart)}")
                     onProgress?.invoke(100)
                     return@withContext emptyList()
                 }
 
+                val perfIndex = PerfLog.now()
                 if (!isLite && existingFiles == null) {
                     existingFiles =
                         if (rawList.size <= MEDIA_PROBE_THRESHOLD) {
@@ -1383,6 +1399,7 @@ class AnalyticsRepository
                             getOrBuildMediaIndex(base)
                         }
                 }
+                val indexMs = PerfLog.since(perfIndex)
                 onProgress?.invoke(90)
 
                 val result = mutableListOf<MediaStat>()
@@ -1415,6 +1432,10 @@ class AnalyticsRepository
                     }
                 }
 
+                PerfLog.log(
+                    "media.files chat=$chatId hasJid=${jid != null} raw=${rawList.size} kept=${result.size} " +
+                        "sql_ms=$sqlMs index_ms=$indexMs total_ms=${PerfLog.since(perfStart)}",
+                )
                 onProgress?.invoke(100)
                 result
             }
@@ -1430,15 +1451,21 @@ class AnalyticsRepository
             }
 
         private fun getCachedMediaIndex(base: String): Set<String>? {
+            val perfStart = PerfLog.now()
             cacheManager.mediaFileIndex?.let { cached ->
-                if (cached.isNotEmpty() && cached.first().startsWith(base)) return cached
+                if (cached.isNotEmpty() && cached.first().startsWith(base)) {
+                    PerfLog.log("media.index source=memory entries=${cached.size} ms=${PerfLog.since(perfStart)}")
+                    return cached
+                }
             }
             cacheManager.loadMediaIndexFromDisk()?.let { index ->
                 if (index.isNotEmpty() && index.first().startsWith(base)) {
                     cacheManager.mediaFileIndex = index
+                    PerfLog.log("media.index source=disk entries=${index.size} ms=${PerfLog.since(perfStart)}")
                     return index
                 }
             }
+            PerfLog.log("media.index source=none ms=${PerfLog.since(perfStart)}")
             return null
         }
 
@@ -1447,6 +1474,7 @@ class AnalyticsRepository
             base: String,
         ): Set<String> {
             val probeFile = File(context.cacheDir, "media_probe_${UUID.randomUUID()}.txt")
+            val perfStart = PerfLog.now()
             return try {
                 probeFile.bufferedWriter().use { writer ->
                     val seen = HashSet<String>(rawList.size * 2)
@@ -1467,7 +1495,9 @@ class AnalyticsRepository
                     Shell.cmd(
                         "while IFS= read -r p; do [ -f \"\$p\" ] && printf '%s\\n' \"\$p\"; done < '$escapedProbe'",
                     ).exec()
-                result.out.filter { it.startsWith("/") }.toHashSet()
+                val found = result.out.filter { it.startsWith("/") }.toHashSet()
+                PerfLog.log("media.index source=probe raw=${rawList.size} found=${found.size} ms=${PerfLog.since(perfStart)}")
+                found
             } finally {
                 probeFile.delete()
             }
@@ -1481,6 +1511,7 @@ class AnalyticsRepository
             getCachedMediaIndex(base)?.let { return it }
 
             val outFile = File(context.cacheDir, "media_index_scan_${UUID.randomUUID()}.txt")
+            val perfScan = PerfLog.now()
             val index: Set<String> =
                 try {
                     outFile.writeText("")
@@ -1502,10 +1533,13 @@ class AnalyticsRepository
                     outFile.delete()
                 }
 
+            PerfLog.log("media.index source=find entries=${index.size} ms=${PerfLog.since(perfScan)}")
             cacheManager.mediaFileIndex = index
+            val perfSave = PerfLog.now()
             if (index.isNotEmpty()) {
                 cacheManager.saveMediaIndexToDisk(index)
             }
+            PerfLog.log("media.index save_ms=${PerfLog.since(perfSave)}")
             return index
         }
 

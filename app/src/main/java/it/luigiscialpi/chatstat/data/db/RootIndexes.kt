@@ -2,6 +2,7 @@ package it.luigiscialpi.chatstat.data.db
 
 import android.database.sqlite.SQLiteDatabase
 import android.util.Log
+import it.luigiscialpi.chatstat.util.PerfLog
 
 internal object RootIndexes {
     private data class IndexDef(
@@ -77,14 +78,18 @@ internal object RootIndexes {
 
     fun createAll(db: SQLiteDatabase): List<String> {
         val failed = mutableListOf<String>()
+        val perfStart = PerfLog.now()
         for (index in INDEXES) {
+            val perfIndex = PerfLog.now()
             try {
                 db.execSQL(index.sql)
             } catch (e: Exception) {
                 Log.w("ChatStat", "Failed to create index ${index.name}: ${e.message}")
                 failed.add(index.name)
             }
+            PerfLog.log("db.index name=${index.name} ms=${PerfLog.since(perfIndex)}")
         }
+        PerfLog.log("db.indexes_total ms=${PerfLog.since(perfStart)} failed=${failed.size}")
         return failed
     }
 }

@@ -3,6 +3,7 @@ package it.luigiscialpi.chatstat.data.db
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import dagger.hilt.android.qualifiers.ApplicationContext
+import it.luigiscialpi.chatstat.util.PerfLog
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -40,6 +41,7 @@ class WhatsAppDatabase
         ) {
             close() // Chiudi eventuali connessioni precedenti
             val dbSizeMb = (msgstoreFile.length().toDouble() / (1024.0 * 1024.0))
+            val perfStart = PerfLog.now()
 
             try {
                 msgDb =
@@ -59,8 +61,11 @@ class WhatsAppDatabase
                         )
                 }
 
+                PerfLog.log("db.open_files ms=${PerfLog.since(perfStart)} sizeMb=${dbSizeMb.toLong()}")
+
                 // Crea indici per ottimizzare le query
                 createIndexes()
+                PerfLog.log("db.open_total ms=${PerfLog.since(perfStart)}")
 
                 telemetryRepository.setUserProperties(dbSizeMb = dbSizeMb)
                 telemetryRepository.updateMode()

@@ -12,6 +12,7 @@ import it.luigiscialpi.chatstat.data.root.FileExtractor
 import it.luigiscialpi.chatstat.data.root.RootManager
 import it.luigiscialpi.chatstat.data.root.RootStatus
 import it.luigiscialpi.chatstat.domain.model.AppError
+import it.luigiscialpi.chatstat.util.PerfLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -80,8 +81,10 @@ class WhatsAppRepository
                     _setupState.update { it.copy(isLoading = true, error = null) }
 
                     // Step 1: Verifica root
+                    val perfStart = PerfLog.now()
                     _setupState.update { it.copy(rootStatus = GlobalStepStatus.LOADING) }
                     val rootStatus = rootManager.checkRootAccess()
+                    PerfLog.log("setup.root ms=${PerfLog.since(perfStart)}")
                     when (rootStatus) {
                         RootStatus.NOT_AVAILABLE -> {
                             // Marca lo step come ERROR prima di propagare, altrimenti
@@ -99,7 +102,9 @@ class WhatsAppRepository
                     _setupState.update { it.copy(rootStatus = GlobalStepStatus.SUCCESS, extractionStatus = GlobalStepStatus.LOADING) }
 
                     // Step 2: Tentativo Live DB (copia diretta senza decifratura)
+                    val perfExtract = PerfLog.now()
                     val liveResult = fileExtractor.extractLiveDb()
+                    PerfLog.log("setup.extract ms=${PerfLog.since(perfExtract)} live=${liveResult.isSuccess}")
                     val outputDb: File
                     val waDbFile: File
 
@@ -173,7 +178,10 @@ class WhatsAppRepository
                     if (isOperationCancelled()) throw kotlinx.coroutines.CancellationException()
 
                     try {
+                        val perfOpen = PerfLog.now()
                         database.open(outputDb, waDbFile)
+                        PerfLog.log("setup.db_open ms=${PerfLog.since(perfOpen)}")
+                        val perfSig = PerfLog.now()
 
                         // Calcola signature WAL-aware per rilevare aggiornamenti futuri
                         val dbSignature =
@@ -186,6 +194,8 @@ class WhatsAppRepository
                             }
                             cacheManager.saveRootDbHash(dbSignature)
                         }
+                        PerfLog.log("setup.signature_cache ms=${PerfLog.since(perfSig)}")
+                        PerfLog.log("setup.total ms=${PerfLog.since(perfStart)}")
                     } catch (e: Exception) {
                         _setupState.update { it.copy(contactsStatus = GlobalStepStatus.ERROR) }
                         throw AppErrorException(

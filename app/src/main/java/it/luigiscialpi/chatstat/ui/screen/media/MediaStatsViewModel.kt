@@ -17,6 +17,7 @@ import it.luigiscialpi.chatstat.data.db.model.TimeRange
 import it.luigiscialpi.chatstat.data.repository.AnalyticsRepository
 import it.luigiscialpi.chatstat.data.root.FileExtractor
 import it.luigiscialpi.chatstat.ui.state.FilterStateHolder
+import it.luigiscialpi.chatstat.util.PerfLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -488,6 +489,7 @@ class MediaStatsViewModel
             mediaJob =
                 viewModelScope.launch {
                     _isMediaGalleryLoading.value = true
+                    val perfStart = PerfLog.now()
                     val avatarPath = getAvatarPath(jid)
                     val name = displayName ?: jid.substringBefore("@")
                     try {
@@ -523,6 +525,7 @@ class MediaStatsViewModel
                                 )
                             } ?: emptyList()
 
+                        PerfLog.log("media.gallery_vm files=${mediaFiles.size} ms=${PerfLog.since(perfStart)}")
                         _mediaGalleryState.value = Triple(name, avatarPath, mediaFiles)
                     } catch (e: Exception) {
                         // Canceled or failed
