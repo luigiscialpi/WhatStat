@@ -79,7 +79,7 @@ Al primo avvio l'app esegue in sequenza quattro operazioni, ognuna con un propri
 - `msgstore.db` (database principale)
 - `wa.db-wal`, `wa.db-shm`, `wa.db` (contatti, opzionali)
 
-Tutti i file sono copiati da `/data/user/*/com.whatsapp/databases/` — percorso che l'app individua iterando tra i profili utente (`/data/user/*`) per supportare configurazioni con profili multipli (es. XSpace). Gli avatar vengono estratti separatamente da `/data/user/*/com.whatsapp/files/Avatars/`.
+Tutti i file sono copiati da `/data/user/*/com.whatsapp/databases/` — percorso che l'app individua iterando tra i profili utente (`/data/user/*`) per supportare configurazioni con profili multipli (es. XSpace). Gli avatar vengono estratti separatamente da `/data/user/*/com.whatsapp/files/Avatars/` con un solo comando root (`cp` dei `*.j`, `chown` all'uid dell'app, `chmod 644`), poi rinominati da `.j` a `.jpg` dall'app (`FileExtractor.copyAvatarsBulk`). Se il comando fallisce, `copyAvatarsPerFile` ricade sulla copia file per file via `SuFileInputStream`. La copia si salta se `filesDir/avatars/` esiste ed e' non vuota: avviene solo alla prima analisi o dopo "Cancella sessione" / cancellazione dati.
 
 **Fallback crypt14** — Se la copia live fallisce (es. policy SELinux restrittiva), l'app ricade automaticamente sul vecchio flusso: copia di `key` + `msgstore.db.crypt14` dalla sdcard, seguito dalla fase di decifratura.
 
@@ -298,6 +298,17 @@ I tempi dipendono dal dispositivo e dalla dimensione/struttura del database.
 Sulla versione attuale in build non debuggable (non e' una vera release: niente R8, firma debug), sullo stesso dispositivo e database: Dashboard, primo calcolo `13,7 s` e analisi lessicale globale `17,4 s` (mediane su 3 run).
 
 **Indici in modalita' Root:** ogni nuova copia del database (`extractLiveDb` sovrascrive la copia locale) ricrea gli indici alla prima apertura: circa `13 s` e `+122 MiB` su `1,14M` messaggi, di cui circa `3 s` e `47 MiB` per i due indici coprenti (`idx_message_cover_global`, `idx_message_cover_chat`).
+
+**Setup Root, prima analisi** (Redmi Note 9 Pro, 1,14M messaggi, `msgstore.db` 707 MB, build Debug, `pm clear` prima di ogni run, mediane su 3 run, `drop_caches` non disponibile quindi non a freddo verificato):
+
+| Step | Copia avatar file per file | Copia avatar con un `cp` |
+|---|---:|---:|
+| Avatar (570 file) | 23,7 s | 1,0 s |
+| Copia `msgstore.db` | 8,7 s | 9,6 s |
+| Creazione indici | 12,6 s | 12,8 s |
+| `setup.total` | 46,1 s | 24,3 s |
+
+Le copie di `msgstore.db` e la creazione indici variano tra run (copia 7,5-10,2 s nei tre run con `cp`). Dopo la prima analisi gli avatar non si ricopiano: le analisi successive costano copia DB piu' indici (circa 22 s, stima da somma degli step, non misurata). Dettagli e misure Media in `docs/performance_optimization_plan.md` (sezione 8) e `docs/risultati_misure_redmi.md`.
 
 ---
 

@@ -1,6 +1,6 @@
 # WhatStat / ChatStat - Piano di ottimizzazione prestazioni (DB grandi)
 
-Data: 2026-11-27 (aggiornato 2026-12-03 per patch 4.3, C-8 Release e C-9)
+Data: 2026-11-27 (aggiornato 2026-12-04 per misure Redmi M1-M3 e ottimizzazione avatar; precedente 2026-12-03 per patch 4.3, C-8 Release e C-9)
 Stato: FASI 0-2 COMPLETATE; FASE 3 SOSPESA/NON PRIORITARIA; FASE 4 CORE COMPLETATA (passi 4.0-4.3, C-7/C-8/C-9, Livello D e check finali). 4.5 resta bloccata dalla decisione UI D10; 4.6 non aperta secondo D11. Patch 4.1: A-9 e check manuale debounce su Redmi Note 9 Pro con DB Root reale (`1.145.075` messaggi) passano. Patch 4.2: A-10, C-7, ktlint, compilazioni Debug/Release e test JVM passano. Patch 4.3: B-5, B-6, parita' Android S (`5` test) e indici Root/Lite passano; sistemata ABI R8 in `app/proguard-android-test-target.pro` (`ed0c40ff`) e misurato C-8 Release R8 su Redmi Note 9 Pro (`getMediaFilesSmall` `4` ms, `getMediaStatsSmall` `4` ms, `getLinkStatsBySenderSmall` `14` ms; baseline 4.0 Release era su Samsung SM-A366B). C-9 misurato su Root reale (`1.152.163` messaggi): le soglie end-to-end ed exact match passano; la ricerca substring DAO resta a circa 1,4 s. Fase 0 completata secondo i criteri espliciti; cache fredda controllata non misurata. C-2 confrontato con `origin/master` precedente a entrambe le fasi, non con uno snapshot tra Fase 1 e Fase 2. Patch 1.1-1.6 e 2.1-2.6 implementate. Fase 1: test A/C lessicali, C-3 e C-6 passano; soglie lessicali a 1 e 3 worker raggiunte con il percorso baseline. Il confronto di apertura Dashboard da cache e' nella sezione 8, con i limiti della strumentazione indicati. Fase 2 A-6/A-7, B-1..B-4 e C-2 passano; C-1 verifica i golden legacy S/M dopo la rimozione DAO. D4, D5 e D8 decise; D6 (Fase 3) rimandata fuori da quel merge e rivalutata come sospesa il 2026-12-02. Livello D completato per le voci eseguite su Redmi con DB reale (`1.144.844` messaggi): parita' 0 differenze (`global_stats_v5`, `global_slow_v4`, chat 80, `senderBreakdown` 172 barre), "Per Persona" chiuso come non riprodotto, analisi lessicale e chiusura forzata OK, anomalia Dashboard chiarita (immagini sticker Root pre-esistente fuori ambito), Lite stesso ZIP riuscito; non eseguiti a rischio basso (intervallo personalizzato, grafici/tooltip, rinomina/eliminazione Lite). Build type di misura rimossi dal repo; casi limite coperti da test JVM (`ba50c046`).
 Riferimento codice Fasi 0-2 (storico): branch `master`, commit `0e05756` (package `com.whatstats`).
 Riferimento codice Fase 4 (corrente): branch `chatstat`, commit `a899f8af` (package `it.luigiscialpi.chatstat`).
@@ -1156,6 +1156,55 @@ Soglie 6.6 Release:
 La ricerca substring DAO resta a circa 1,4 s su 1,15M messaggi. C-9 non mostra regressioni, ma non migliora questa query. Raccomandazione D11: non aprire 4.6 in questa patch; valutare un design FTS separato solo se il proprietario considera 1,4 s troppo lento per la ricerca substring predefinita. 4.5 resta bloccata dalla decisione UI D10.
 
 **Livello D manuale, 2026-12-03, dopo `ad91a8f9`:** il proprietario ha verificato Radar Parole e Media Gallery / Media & Link. Esito: tutto OK. La verifica include il fix che accede ai media Root via `/data/media/0` per evitare FUSE.
+
+### Misure Redmi M1-M3 e ottimizzazione avatar, 2026-12-04
+
+Redmi Note 9 Pro, build Debug, base `c420d99e` piu' patch di strumentazione `PerfLog` (tag logcat `ChatStatPerf`, solo Debug, non committata), DB Root reale `1.145.405` messaggi, `msgstore.db` `707.080.192` byte. Tre run per misura. `drop_caches` negato (`Permission denied`): nessuna misura a freddo verificata; M3 freddo e M4 (`sqlite3` assente) NON ESEGUITI. Report completo con log grezzi: `docs/risultati_misure_redmi.md`.
+
+**M1, Avvia analisi Root (`pm clear` prima di ogni run), mediane in ms:**
+
+| Voce | Prima | Dopo patch avatar |
+|---|---:|---:|
+| `extract.avatars_total` (570 file) | 23.701 | 963 |
+| `extract.copy` `msgstore.db` (707 MB) | 8.705 | 9.644 |
+| `db.indexes_total` (7 indici da 1,5-2,2 s) | 12.577 | 12.752 |
+| `setup.extract` | 33.252 | 11.127 |
+| `setup.total` | 46.109 | 24.324 |
+
+- Prima: avatar 51% del totale, indici 27%, copia DB 19%; `setup.root`, `setup.signature_cache`, copie WAL/SHM e `wa.db` insieme sotto il 3%. Gli avatar costavano 41-43 ms a file (un `SuFileInputStream` per file).
+- Dopo, run singoli: avatar 1.151, 963, 533 ms; `setup.total` 26.391, 24.324, 21.504 ms. Variabilita' alta su copia DB (7.503-10.164 ms) e indici (12.298-14.619 ms) tra run.
+- Il "run caldo" del report non e' caldo: ha fatto `pm clear` come gli altri e non c'e' `drop_caches`. Le quattro serie sono repliche equivalenti.
+- Patch avatar: `FileExtractor.copyAvatarsBulk` (un `cp` root, `chown` uid:gid della cartella, `chmod 644`, rinomina `.j` -> `.jpg`), fallback `copyAvatarsPerFile`. Verificato sul Redmi: `570` file `.jpg`, `0` `.j`, proprietario `u0_a2305` (uid dell'app), leggibili con `run-as` e con `runcon untrusted_app` + categorie dell'app, nessun `avc: denied`. I file nuovi hanno label `app_data_file:s0` senza categorie, diversa dalla cartella (`c1,c265,c512,c768`); la lettura funziona.
+- La copia si salta se `filesDir/avatars/` e' non vuota: il guadagno vale solo alla prima analisi o dopo cancellazione dati. Analisi successive: copia DB piu' indici (stima ~22 s, non misurata).
+
+**M2, bottom sheet media (ms):**
+
+| Scenario | SQL | Indice file | Totale |
+|---|---:|---:|---:|
+| Chat 80 (8.841 righe, 7.525 trovati), prima apertura, `find` | 378-394 | 623-2.816 (+109 salvataggio) | 1.202-3.439 (mediana 1.480) |
+| Chat 80, riapertura da memoria | 364-385 | 0 | 436-461 |
+| Chat 80, dopo `force-stop`, da disco (35.010 voci) | 386-388 | 102-108 | 569-583 |
+| Chat 73 (235 righe, 193 trovati), probe, nessun indice | 6-18 | 5.845-6.050 | 5.882-6.071 (mediana 5.981) |
+
+- Chat piccola: il probe e' il 99,8% del tempo, circa 25 ms per riga. Il run 1 di `find` (2,8 s) e' circa 4,5 volte il run 3 (0,6 s): effetto cache della directory (ipotesi).
+- Il probe in `AnalyticsRepository.checkExistingMediaPaths` fa `[ -f "$p" ] && printf ...` in un ciclo shell; `printf` e' `/system/bin/printf` (processo esterno), `[` e' builtin. Misura isolata via `adb shell su`, 235 path reali di `WhatsApp Images`, telefono a schermo spento: con `printf` 1,3-2,0 s, con `echo` builtin 0,07-0,08 s (circa 20 volte meno). NON verificato in-app. Soglia `MEDIA_PROBE_THRESHOLD = 300`: a ~25 ms per riga il probe pareggia il `find` completo (0,6-2,8 s) tra 25 e 110 righe.
+- Non implementato.
+
+**M3, schermata Media, cache statistiche azzerata prima di ogni run, DB senza `drop_caches` (ms, mediane):**
+
+| Query | SQL | Kotlin (`parse_ms`) |
+|---|---:|---:|
+| `getLinkStatsBySender`, chat 80 (12 righe) | 5.474 | - |
+| `getTopDomains`, chat 80 (6.792 testi) | 1.045 | 313 (primo run 1.022) |
+| `getLinkStats`, globale (20 righe) | 4.173 | - |
+| `getTopDomains`, globale (11.957 testi) | 2.659 | 531 (primo run 1.760) |
+
+- `MediaStatsViewModel.loadStats` esegue le query in serie: prima apertura senza cache circa 7 s (chat 80) e 7,5-8,5 s (globale).
+- `getLinkStatsBySender` chat 80 costa `5,5 s` sul DB reale contro `1,03 s` sul sintetico Root L (C-8, stesso Redmi). Causa ignota: serve `EXPLAIN QUERY PLAN` sul DB reale (M4, `sqlite3` assente). Ipotesi non misurata: righe larghe di `message_media` sul DB reale.
+- La regex Kotlin di `getTopDomains` pesa 0,3-0,5 s a regime (primo run piu' lento per JIT Debug): non e' il collo di bottiglia.
+- Misure extra via `adb`, telefono a schermo spento: `cp -r` di tutti i 570 avatar `0,30 s`; `dd` 1 MiB di `msgstore.db` `3,0 s` (223 MB/s, cache non controllata, solo lettura) contro `72-89 MB/s` della copia in-app.
+
+Dubbi del report: `ro.build.version.release=12` ma il fingerprint dice Android 10; log raw M1 run 1-3 riformattati (`db.index nome=ms`); M1b non ha emesso `db.indexes_total`.
 
 ---
 

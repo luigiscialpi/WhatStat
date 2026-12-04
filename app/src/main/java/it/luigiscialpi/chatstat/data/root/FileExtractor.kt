@@ -103,24 +103,7 @@ class FileExtractor
                     if (sourceDir.exists() && sourceDir.isDirectory) {
                         avatarDestDir.mkdirs()
                         val files = sourceDir.listFiles()
-                        var count = 0
-                        files?.forEach { file ->
-                            if (file.isFile && file.name.endsWith(".j")) {
-                                // I file .j sono JPEG con estensione troncata, li rinominiamo in .jpg
-                                val destName = file.name.removeSuffix(".j") + ".jpg"
-                                val destFile = File(avatarDestDir, destName)
-                                try {
-                                    SuFileInputStream.open(file).use { input ->
-                                        FileOutputStream(destFile).use { output ->
-                                            input.copyTo(output)
-                                        }
-                                    }
-                                    count++
-                                } catch (e: Exception) {
-                                    android.util.Log.w("ChatStat", "copyTo failed for ${file.name}: ${e.message}")
-                                }
-                            }
-                        }
+                        val count = copyAvatarsBulk(sourceDir, avatarDestDir) ?: copyAvatarsPerFile(files, avatarDestDir)
                         android.util.Log.d("ChatStat", "Avatars extracted: $count file(s) → ${avatarDestDir.absolutePath}")
                         // Copia anche me.jpg (foto profilo dell'utente corrente)
                         val meFile = SuFile(userDir, "com.whatsapp/files/me.jpg")
@@ -143,6 +126,55 @@ class FileExtractor
                 android.util.Log.w("ChatStat", "Avatars directory non trovata in nessun profilo utente")
                 null
             }
+
+        /**
+         * Copia tutti gli avatar con un solo comando root (un cp invece di un'apertura per file,
+         * ~41 ms l'una), poi li rinomina da .j a .jpg. I file .j sono JPEG con estensione troncata.
+         * Ritorna il numero di file rinominati, o null se il comando root fallisce (si usa il fallback per file).
+         */
+        private fun copyAvatarsBulk(
+            sourceDir: File,
+            destDir: File,
+        ): Int? {
+            val src = shellQuote(sourceDir.absolutePath)
+            val dst = shellQuote(destDir.absolutePath)
+            // chown con uid:gid della cartella di destinazione: i file copiati da root devono appartenere all'app
+            val copied =
+                Shell.cmd(
+                    "cp $src/*.j $dst/ && chown \"\$(stat -c %u:%g $dst)\" $dst/*.j && chmod 644 $dst/*.j",
+                ).exec().isSuccess
+            val copiedFiles = destDir.listFiles()?.filter { it.isFile && it.name.endsWith(".j") }.orEmpty()
+            if (!copied) {
+                copiedFiles.forEach { it.delete() }
+                return null
+            }
+            return copiedFiles.count { it.renameTo(File(destDir, it.name.removeSuffix(".j") + ".jpg")) }
+        }
+
+        private fun copyAvatarsPerFile(
+            files: Array<out File>?,
+            destDir: File,
+        ): Int {
+            var count = 0
+            files?.forEach { file ->
+                if (file.isFile && file.name.endsWith(".j")) {
+                    val destFile = File(destDir, file.name.removeSuffix(".j") + ".jpg")
+                    try {
+                        SuFileInputStream.open(file).use { input ->
+                            FileOutputStream(destFile).use { output ->
+                                input.copyTo(output)
+                            }
+                        }
+                        count++
+                    } catch (e: Exception) {
+                        android.util.Log.w("ChatStat", "copyTo failed for ${file.name}: ${e.message}")
+                    }
+                }
+            }
+            return count
+        }
+
+        private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
         /**
          * Ritorna la directory degli avatar.
