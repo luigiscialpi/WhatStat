@@ -1,7 +1,7 @@
 # WhatStat - Piano di sviluppo: Archivio ChatStat (export/import completo)
 
 Data: 2026-12-04
-Stato: piano pronto. F0 (spike su device reale) e' bloccante per F4. F1-F3 non dipendono da F0.
+Stato: piano pronto. F0 (spike su device reale, provider SAF e trasferimento PC) e' bloccante per F4. F1-F3 non dipendono da F0.
 
 Scopo: esportare tutto cio' che ChatStat usa per le statistiche (DB messaggi, contatti, avatar, media, preferenze), in modo che sia importabile su un telefono SENZA root e poi ampliabile con nuovi import ZIP in Lite Mode.
 
@@ -41,7 +41,7 @@ Questo documento e' scritto per un esecutore che NON conosce il codice. Ogni fas
 - Stringhe utente: tutte in `res/values/strings.xml` E in ogni cartella `res/values-*` esistente (le traduzioni usano i caratteri nativi della lingua, come i file esistenti). Niente stringhe hardcoded in Kotlin/Compose.
 - Codice, commenti e questo documento: solo ASCII, niente emoji.
 - Nel progetto NON ci sono Robolectric ne' sqlite-jdbc: i test JVM (`app/src/test`) non possono usare `android.database`. Quindi: tutta la logica che non tocca SQLite/Android va in classi Kotlin pure (testabili con JUnit4); la parte SQL si verifica con il test di parita' (F2) su device/emulatore.
-- Le verifiche su device reale (root, SAF, Drive, volumi grandi) le fa il proprietario del progetto. Non dichiarare "verificato" cio' che non hai potuto eseguire: scrivilo in chiaro nel report finale.
+- Le verifiche su device reale (root, SAF, provider cloud, trasferimento USB/ADB al PC e volumi grandi) le fa il proprietario del progetto. Non dichiarare "verificato" cio' che non hai potuto eseguire: scrivilo in chiaro nel report finale.
 
 ---
 
@@ -56,7 +56,7 @@ Il proprietario puo' cambiarle; chi esegue NON deve cambiarle di sua iniziativa.
 | Volumi | 1 volume `core` (DB, contatti, avatar, preferenze, manifest) + N volumi `media`. Ogni volume e' importabile da solo |
 | Media | Scelta dell'utente: per chat, per tipo, per periodo. "Tutto" e' ammesso |
 | Dimensione volume media | Scelta tra 500 MB, 1 GB, 2 GB (default), 3,5 GB. Mai oltre 50000 entry per volume (vedi trappola T14) |
-| Destinazione | Storage Access Framework (cartella scelta dall'utente). Fallback: share intent per volume. NESSUN SDK cloud, NESSUNA chiamata di rete |
+| Destinazione | Flusso base F4: SAF verso locale/SD o provider cloud solo se testato. Fallback: staging e trasferimento manuale di un volume alla volta. Nessun upload cloud nativo in v1. Export PC diretto via USB/ADB: proposta da validare con S4 |
 | Cifratura | Passphrase opzionale. PBKDF2-HMAC-SHA256 + AES-256-GCM a streaming. La passphrase non viene MAI salvata su disco |
 | Import | Sempre in Lite Mode. Se esistono gia' dati Lite: conferma esplicita prima di sovrascrivere |
 | Ampliamento | Merge guidato di un ZIP WhatsApp dentro una chat gia' presente (F6). Sempre confermato dall'utente |
@@ -127,15 +127,22 @@ T19. Gli sticker Root (`message_type = 20`) sono esclusi dalle query media Root 
 
 ## 3. F0 - Spike su device (bloccante per F4)
 
-Tre misure rapide, da fare PRIMA di scrivere F4. Le esegue il proprietario su un device rootato (l'esecutore AI prepara solo uno stub di misura se richiesto). Registra gli esiti nella tabella sotto: F4 usa l'opzione vincente.
+F0 raccoglie quattro verifiche tecniche. Completare S1 e S2 prima di F4; S3 prima di F5. Per S4, decidere prima di F4 se includere il PC diretto dopo un esito positivo o rinviarlo esplicitamente. S1 richiede un device rootato. S2 e S4 richiedono il device e le destinazioni reali. Registra gli esiti nella tabella: F4 usa solo destinazioni e metodi verificati.
 
 | ID | Domanda | Come misurare | Esito |
 |---|---|---|---|
 | S1 | Come leggere 100.000 file WhatsApp via root senza 1 processo per file? | Confronta: (a) `cp` per file (baseline); (b) `libsu:nio` con `RootService` e stream diretto; (c) un solo `su` con `tar -c -T lista` in pipe verso l'app. Misura file/secondo su 5000 file reali | DA COMPILARE |
-| S2 | Un volume da 2 GB scritto via SAF verso Google Drive (`CREATE_DOCUMENT` e `OPEN_DOCUMENT_TREE`) e' affidabile? | Scrivi un file da 2 GB in streaming verso Drive, locale e SD/USB. Annota: riesce? quanto tempo? Drive appare nel picker di cartelle? | DA COMPILARE |
+| S2 | I provider SAF di OneDrive, MEGA e Google Drive supportano scrittura e lettura affidabili? | Sul device target, controlla `CREATE_DOCUMENT`, `OPEN_DOCUMENT_TREE` e `OPEN_DOCUMENT`. Per ogni provider disponibile, scrivi e rileggi volumi da 500 MB e 2 GB. Registra app/versione, tempo, errori, ripresa e spazio occupato sul telefono. Ripeti su locale e SD | PARZIALE: vedi esito sotto |
 | S3 | Libreria per lo streaming cifrato e firma esatta | Verifica che `com.google.crypto.tink:tink-android` (classe `AesGcmHkdfStreaming`, pacchetto `subtle`) sia disponibile e leggi la firma del costruttore nella versione scelta. Alternativa: JCA puro con costruzione STREAM a chunk | DA COMPILARE |
+| S4 | Si puo' esportare direttamente su PC Windows e macOS senza salvare i volumi sul telefono? | Verifica un ricevitore desktop cross-platform collegato via USB/ADB. Prova `adb reverse`, trasferimento di volumi da 500 MB e 2 GB, spazio libero sul PC, disconnessione, ripresa e spazio temporaneo usato sul telefono. Ripeti su Windows e macOS | DA COMPILARE |
 
-Se S2 mostra che Drive e' inaffidabile: il flusso predefinito diventa "scrivi su storage locale/SD, poi share intent per volume".
+**Esito parziale S2 (2026-12-04, Redmi Note 9 Pro):** il picker `CREATE_DOCUMENT` mostra Download, memoria interna e Scheda SD, ma non MEGA. MEGA 16.16 e' installato e registra `mega.privacy.android.app.cloud.documents`; OneDrive e Google Drive non sono installati. La memoria interna ha 5,5 GB liberi su 105 GB. La SD ha 1,9 GB liberi su 30 GB. Non sono stati provati `OPEN_DOCUMENT_TREE`, lettura, upload o volumi grandi. S2 resta incompleto.
+
+**Vincolo S4:** MTP permette al PC di accedere ai file condivisi del telefono, ma non fornisce all'app Android uno stream verso una cartella del PC. MTP richiede quindi staging sul telefono.
+
+La proposta S4 usa un ricevitore desktop che scrive nella cartella scelta sul PC. Il ricevitore resta in ascolto su loopback; `adb reverse` crea il tunnel USB verso l'app. L'utente deve attivare USB debugging e autorizzare il PC. L'app invia un volume alla volta, senza salvarlo interamente sul telefono. Il ricevitore scrive un file temporaneo, verifica il trasferimento, lo rinomina e conferma la ricezione. Identificare ogni volume con `archiveId`, indice e hash: se l'app si interrompe dopo la rinomina ma prima della conferma locale, il ricevitore deve riconoscere il reinvio identico senza duplicare o sovrascrivere dati diversi. Una disconnessione elimina il file incompleto e consente di ripetere il volume. Usare un token monouso per sessione; non salvarlo nel job. Il file `.chatstat` mantiene la cifratura opzionale prevista dal formato.
+
+Se S2 non conferma un provider cloud e S4 passa, proporre l'export diretto al PC. Se S2 e S4 non passano, usare staging locale/SD di un volume alla volta, poi trasferire il volume via MTP o share e cancellarlo dopo la verifica. Controllare lo spazio libero prima di creare ogni volume. Il PC puo' poi sincronizzare i file con OneDrive o MEGA, fuori dall'app.
 
 ---
 
@@ -387,9 +394,9 @@ Mette in uno ZIP (DEFLATED normale, e' piccolo) `manifest.json`, i due DB, `avat
 
 ### F4 - Wizard di export, packing media, servizio, resume
 
-**Prerequisito:** F0 compilato (S1 e S2).
+**Prerequisito:** F0 compilato. S1 e S2 devono avere un esito; S4 deve essere verificato oppure rinviato esplicitamente. Il supporto PC diretto entra in F4 solo se S4 passa.
 
-**Obiettivo:** esportare i media scelti in N volumi, scrivendo direttamente su SAF.
+**Obiettivo:** esportare i media scelti in N volumi, scrivendo direttamente sulla destinazione disponibile. Le destinazioni possibili sono SAF e, se S4 passa, un ricevitore PC via USB/ADB.
 
 **File:**
 - `data/archive/ArchiveMediaPlanner.kt`: costruisce il piano media.
@@ -398,12 +405,17 @@ Mette in uno ZIP (DEFLATED normale, e' piccolo) `manifest.json`, i due DB, `avat
 - `data/archive/ArchiveExporter.kt`: orchestratore.
 - `service/ArchiveExportService.kt` (notification id 1003, `onTimeout`).
 - `ui/screen/archive/ArchiveExportScreen.kt` + `ArchiveExportViewModel.kt`: wizard.
+- Se S4 passa, aggiungere un ricevitore desktop cross-platform per macOS e Windows. Nome, packaging e percorso del componente si definiscono dopo lo spike.
 - Ingresso: `AppDrawer`.
 
 **Wizard (4 passi):**
 1. Sorgente: Root ("ri-estrai prima i dati aggiornati" attivo di default) oppure Lite.
 2. Ambito: lista chat con peso media stimato; filtri tipo (foto, video, vocali/audio, documenti, sticker/GIF) e periodo. Stima totale e spazio richiesto in tempo reale. La stima NON scandisce il filesystem: usa `SELECT chat_row_id, mime_type, SUM(file_size) FROM message_media ... GROUP BY ...` sul DB sorgente.
-3. Destinazione e opzioni: cartella (`OPEN_DOCUMENT_TREE` con permesso persistente; se S2 dice che Drive non regge, proponi `CREATE_DOCUMENT` per volume) + dimensione volume (T14) + passphrase opzionale (doppia digitazione, avviso "nessun recupero possibile").
+3. Destinazione e opzioni:
+   - SAF: selezionare una cartella con `OPEN_DOCUMENT_TREE`; usare solo provider con scrittura verificata in S2. Usare `CREATE_DOCUMENT` per volume quando il provider non supporta la scrittura affidabile della cartella.
+   - PC: se S4 passa, selezionare la cartella nel ricevitore desktop e inviare i volumi via USB/ADB, senza staging dei volumi sul telefono.
+   - Staging: se non e' disponibile una destinazione diretta, salvare un volume alla volta su memoria interna o SD. Verificare lo spazio libero prima di ogni volume e mostrare il limite.
+   - Selezionare dimensione volume (T14) e passphrase opzionale. Chiedere la passphrase due volte e avvisare che non e' recuperabile.
 4. Esecuzione: servizio foreground, progresso, annulla.
 
 **Piano media (`ArchiveMediaPlanner`):**
@@ -412,18 +424,21 @@ Mette in uno ZIP (DEFLATED normale, e' piccolo) `manifest.json`, i due DB, `avat
 
 **Packing (`MediaPacker`):**
 - Un volume alla volta: header (F1) -> `ArchiveStreamFactory.wrapOutput` -> `ZipOutputStream` (T14: DEFLATED livello 0, UTF-8) -> per ogni file: copia dal sorgente (metodo scelto in F0/S1) con buffer da 256 KB; elimina subito la copia temporanea in `cacheDir`.
+- In modalita' PC, scrivere lo stream del volume direttamente al ricevitore. Non creare un file `.chatstat` completo in `cacheDir`.
+- La conversione e lo snapshot del DB possono ancora richiedere spazio temporaneo sul telefono. Misurare il picco di F2 con il DB reale; l'export PC non elimina questo requisito.
 - Un file sorgente mancante/illeggibile NON ferma il job: salta, conta in `warnings`.
 - Terminati i media: riscrivi i `file_path` del DB di output con `ArchivePaths.localPathFor(...)` (due passate: prima i media, poi il DB), costruisci il `core` (F2) per ULTIMO e scrivilo come `...-core.chatstat`. Il manifest elenca tutti i volumi.
 
 **Resume e servizio:**
-- `ArchiveJobStore` persiste: `archiveId`, ambito, URI cartella, dimensione volume, flag "cifrato" (MAI la passphrase), volumi completati (indice, uri, byte, entry).
+- `ArchiveJobStore` persiste: `archiveId`, ambito, tipo destinazione, URI cartella SAF (se usata), dimensione volume, flag "cifrato" (MAI la passphrase), volumi completati e confermati (indice, destinazione, byte, entry).
+- Per PC, non salvare token o credenziali del ricevitore. Alla ripresa, richiedere una nuova sessione USB/ADB e reinviare il primo volume non confermato.
 - Riavvio/timeout: l'utente riapre il wizard, vede "export interrotto: riprendi", reinserisce la passphrase (se cifrato) e il job riparte dal primo volume incompleto (il volume incompleto si riscrive da zero).
 - `ArchiveExportService.onTimeout` (Android 15): salva lo stato, chiude lo stream corrente, `stopSelf()`.
-- Annulla: cancella il volume parziale, mantiene lo stato per un eventuale resume.
+- Annulla: cancella il volume parziale locale o remoto, mantiene lo stato per un eventuale resume.
 
-**Fallback share:** a fine job (o per volume) offri "Condividi" con `ACTION_SEND_MULTIPLE` e `FileProvider` solo se i volumi sono su storage locale dell'app; aggiungi a `file_paths.xml` la directory di staging necessaria.
+**Fallback share:** a fine job (o per volume) offrire "Condividi" con `ACTION_SEND_MULTIPLE` e `FileProvider` solo se i volumi sono su storage locale dell'app; aggiungere a `file_paths.xml` la directory di staging necessaria. Se lo spazio locale non basta, non avviare lo staging.
 
-**Accettazione F4:** gate verdi; export di una chat con 200 file in 3 volumi (volume piccolo forzato per il test) verso cartella locale; import (F3) dei 3 volumi su un altro dispositivo/emulatore; resume dopo kill del processo a meta' export; test JVM su `ArchiveJobStore` (serializzazione/lettura stato) e su `VolumePlanner`. Il report finale dichiara cosa NON e' stato provato (Drive, volumi da GB, Android 15).
+**Accettazione F4:** gate verdi; export di una chat con 200 file in 3 volumi (volume piccolo forzato per il test) verso cartella locale; import (F3) dei 3 volumi su un altro dispositivo/emulatore; resume dopo kill del processo a meta' export; test JVM su `ArchiveJobStore` (serializzazione/lettura stato) e su `VolumePlanner`. Se S4 passa, verificare ricezione diretta su Windows e macOS, interruzione USB e ripresa senza staging dei volumi sul telefono. Il report finale dichiara cosa NON e' stato provato (provider cloud, volumi da GB, Android 15 e sistema operativo PC).
 
 ### F5 - Cifratura con passphrase
 
@@ -488,6 +503,7 @@ Mette in uno ZIP (DEFLATED normale, e' piccolo) `manifest.json`, i due DB, `avat
 ## 6. Fuori scope
 
 - Upload nativo verso Google Drive/Mega/Dropbox (richiederebbe rete, login e modifiche a privacy policy e Data Safety; vedi README, sezione 10).
+- Ricevitore PC via USB/ADB se S4 non passa o non viene approvato. In quel caso, il PC resta una destinazione manuale per i volumi salvati su memoria condivisa.
 - Ripristino di cache statistiche, indici parole, indice media.
 - Riattivazione delle feature solo-Root (chiamate, milestone, trofeo "Risposta lampo") per capability dell'archivio.
 - Garbage collection dei volumi `lite_archive_*` non piu' referenziati.
@@ -499,7 +515,8 @@ Mette in uno ZIP (DEFLATED normale, e' piccolo) `manifest.json`, i due DB, `avat
 
 ## 7. Checklist di chiusura
 
-- [ ] F0 compilata (S1, S2, S3) con i risultati reali.
+- [ ] F0 compilata (S1-S4) con i risultati reali e i limiti ancora aperti.
+- [ ] Per ogni OS PC dichiarato supportato, testare export USB/ADB diretto o dichiarare la limitazione.
 - [ ] Tutte le fasi completate hanno i gate di sezione 0 verdi: `ktlintCheck`, `compileDebugKotlin`, `compileReleaseKotlin`, `testDebugUnitTest`.
 - [ ] Test di parita' F2 eseguito e documentato (numeri Root vs archivio).
 - [ ] Nessuna stringa hardcoded; tutte le locale `res/values-*` aggiornate.
