@@ -12,6 +12,7 @@ local.properties
 
 # App build output
 /app/build
+/pc-receiver/build
 
 # Android SDK directory
 /android-sdk/

@@ -1,7 +1,7 @@
 # WhatStat - Piano di sviluppo: Archivio ChatStat (export/import completo)
 
-Data: 2026-12-04
-Stato: F1-F3 implementate a livello di codice. Le verifiche end-to-end di F2/F3 restano aperte. F0 (spike su device reale, provider SAF e trasferimento PC) e' bloccante per F4.
+Data: 2026-12-05
+Stato: F1-F3 implementate a livello di codice. Le verifiche end-to-end di F2/F3 restano aperte. F4-PC e' avviata: il ricevitore desktop e' pronto; l'invio dall'app Android resta da implementare. SAF e cloud sono sospesi.
 
 Scopo: esportare tutto cio' che ChatStat usa per le statistiche (DB messaggi, contatti, avatar, media, preferenze), in modo che sia importabile su un telefono SENZA root e poi ampliabile con nuovi import ZIP in Lite Mode.
 
@@ -14,7 +14,7 @@ Questo documento e' scritto per un esecutore che NON conosce il codice. Ogni fas
 0. Regole per chi esegue
 1. Decisioni prese
 2. Fatti verificati / trappole
-3. F0 - Spike su device (bloccante per F4)
+3. F0 - Spike su device (verifiche per il rilascio F4)
 4. Specifica del formato archivio
 5. Fasi di sviluppo (F1-F7)
 6. Fuori scope
@@ -125,24 +125,38 @@ T19. Gli sticker Root (`message_type = 20`) sono esclusi dalle query media Root 
 
 ---
 
-## 3. F0 - Spike su device (bloccante per F4)
+## 3. F0 - Spike su device (verifiche per il rilascio F4)
 
-F0 raccoglie quattro verifiche tecniche. Completare S1 e S2 prima di F4; S3 prima di F5. Per S4, decidere prima di F4 se includere il PC diretto dopo un esito positivo o rinviarlo esplicitamente. S1 richiede un device rootato. S2 e S4 richiedono il device e le destinazioni reali. Registra gli esiti nella tabella: F4 usa solo destinazioni e metodi verificati.
+F0 raccoglie quattro verifiche tecniche. Per F4, completare S1 e l'integrazione S4 prima del rilascio. S2 riguarda SAF e cloud: resta sospesa e non blocca l'export PC. S3 serve solo prima della cifratura F5. S1 richiede un device rootato; S4 richiede il device e un PC. Registrare gli esiti nella tabella.
 
 | ID | Domanda | Come misurare | Esito |
 |---|---|---|---|
-| S1 | Come leggere 100.000 file WhatsApp via root senza 1 processo per file? | Confronta: (a) `cp` per file (baseline); (b) `libsu:nio` con `RootService` e stream diretto; (c) un solo `su` con `tar -c -T lista` in pipe verso l'app. Misura file/secondo su 5000 file reali | DA COMPILARE |
-| S2 | I provider SAF di OneDrive, MEGA e Google Drive supportano scrittura e lettura affidabili? | Sul device target, controlla `CREATE_DOCUMENT`, `OPEN_DOCUMENT_TREE` e `OPEN_DOCUMENT`. Per ogni provider disponibile, scrivi e rileggi volumi da 500 MB e 2 GB. Registra app/versione, tempo, errori, ripresa e spazio occupato sul telefono. Ripeti su locale e SD | PARZIALE: vedi esito sotto |
+| S1 | Come leggere 100.000 file WhatsApp via root senza 1 processo per file? | Confronta: (a) `cp` per file (baseline); (b) `libsu:nio` con `RootService` e stream diretto; (c) un solo `su` con `tar -c -T lista` in pipe verso l'app. Misura file/secondo su 5000 file reali | PARZIALE: campione locale e `tar` misurati; `RootService` non testato; vedi esito sotto |
+| S2 | I provider SAF di OneDrive, MEGA e Google Drive supportano scrittura e lettura affidabili? | Sul device target, controlla `CREATE_DOCUMENT`, `OPEN_DOCUMENT_TREE` e `OPEN_DOCUMENT`. Per ogni provider disponibile, scrivi e rileggi volumi da 500 MB e 2 GB. Registra app/versione, tempo, errori, ripresa e spazio occupato sul telefono. Ripeti su locale e SD | IN SOSPESO: SAF e cloud esclusi dalla fase PC |
 | S3 | Libreria per lo streaming cifrato e firma esatta | Verifica che `com.google.crypto.tink:tink-android` (classe `AesGcmHkdfStreaming`, pacchetto `subtle`) sia disponibile e leggi la firma del costruttore nella versione scelta. Alternativa: JCA puro con costruzione STREAM a chunk | DA COMPILARE |
-| S4 | Si puo' esportare direttamente su PC Windows e macOS senza salvare i volumi sul telefono? | Verifica un ricevitore desktop cross-platform collegato via USB/ADB. Prova `adb reverse`, trasferimento di volumi da 500 MB e 2 GB, spazio libero sul PC, disconnessione, ripresa e spazio temporaneo usato sul telefono. Ripeti su Windows e macOS | DA COMPILARE |
+| S4 | Si puo' esportare direttamente su PC Windows e macOS senza salvare i volumi sul telefono? | Verifica un ricevitore desktop cross-platform collegato via USB/ADB. Prova `adb reverse`, trasferimento di volumi da 500 MB e 2 GB, spazio libero sul PC, disconnessione, ripresa e spazio temporaneo usato sul telefono. Ripeti su Windows e macOS | PARZIALE: prova sintetica su macOS; vedi esito sotto |
 
-**Esito parziale S2 (2026-12-04, Redmi Note 9 Pro):** il picker `CREATE_DOCUMENT` mostra Download, memoria interna e Scheda SD, ma non MEGA. MEGA 16.16 e' installato e registra `mega.privacy.android.app.cloud.documents`; OneDrive e Google Drive non sono installati. La memoria interna ha 5,5 GB liberi su 105 GB. La SD ha 1,9 GB liberi su 30 GB. Non sono stati provati `OPEN_DOCUMENT_TREE`, lettura, upload o volumi grandi. S2 resta incompleto.
+**Esito parziale S1 (2026-12-05, Redmi Note 9 Pro Android 12):** benchmark locale su 5.000 file non vuoti sotto 20 MiB, per 716,071,559 byte totali. Il file piu' grande misura 15,465,978 byte. Nomi e contenuti sono rimasti sul dispositivo.
+
+La prova ha eseguito tre metodi sullo stesso campione. I tempi includono una sola sessione ADB e misurano il lavoro sul telefono.
+
+- `cp` per file verso un solo file temporaneo: 3m 6.227s. Il file temporaneo e' stato sovrascritto e rimosso.
+- `cat` per file verso `/dev/null`: 3m 4.497s. Questo e' un proxy di stream diretto, non `RootService`.
+- `tar -c -T` in una sola invocazione verso `/dev/null`: 1.198s con i dati gia' letti in precedenza.
+
+La misura `tar` usa page cache calda e non e' confrontabile come throughput a freddo. Il test non misura `RootFileFetcher`, il dispatch di `Shell.cmd` dall'app o `libsu:nio`; il progetto non include `libsu:nio`. S1 resta parziale.
+
+**Esito parziale S2 (2026-12-04/05, Redmi Note 9 Pro Android 12):** il picker `CREATE_DOCUMENT` mostra Download, memoria interna e Scheda SD, ma non MEGA. Anche `OPEN_DOCUMENT_TREE` non ha mostrato MEGA. MEGA 16.16 e' installato e l'utente ha confermato il login. `dumpsys package` mostra `CloudDriveDocumentProvider` registrato con authority `mega.privacy.android.app.cloud.documents` e azione `android.content.action.DOCUMENTS_PROVIDER`, ma questo non lo rende selezionabile nei picker. OneDrive e Google Drive non sono installati. La misura piu' recente indica 5,172,140 KiB disponibili su `/data`. I picker sono stati annullati prima di creare file: nessun upload e' avvenuto. `OPEN_DOCUMENT`, lettura e volumi da 500 MiB/2 GiB non sono stati provati. S2 resta incompleto.
+
+**Esito parziale S4 (2026-12-05, Redmi Note 9 Pro Android 12 e macOS):** un ricevitore HTTP temporaneo ha ascoltato su loopback. `adb reverse` ha creato il tunnel USB. Il telefono ha inviato payload sintetici da 500 MiB (`524288000` byte) e 2 GiB (`2147483648` byte), generati da `/dev/zero`. Il Mac ha scritto entrambi i file temporanei. Dimensioni e hash SHA-256 ricevuti corrispondono ai valori attesi. L'invio e' avvenuto in streaming, senza creare file sul telefono. Dopo il test, `df -k /data /storage/emulated/0` riportava 5,078,592 KiB disponibili. Ricevitore, file temporanei e regola `adb reverse` sono stati rimossi.
+
+Il test copre solo un prototipo di trasporto. Non verifica l'integrazione nell'app, Windows, disconnessione, ripresa o gestione del disco PC quasi pieno. S4 resta parziale.
 
 **Vincolo S4:** MTP permette al PC di accedere ai file condivisi del telefono, ma non fornisce all'app Android uno stream verso una cartella del PC. MTP richiede quindi staging sul telefono.
 
 La proposta S4 usa un ricevitore desktop che scrive nella cartella scelta sul PC. Il ricevitore resta in ascolto su loopback; `adb reverse` crea il tunnel USB verso l'app. L'utente deve attivare USB debugging e autorizzare il PC. L'app invia un volume alla volta, senza salvarlo interamente sul telefono. Il ricevitore scrive un file temporaneo, verifica il trasferimento, lo rinomina e conferma la ricezione. Identificare ogni volume con `archiveId`, indice e hash: se l'app si interrompe dopo la rinomina ma prima della conferma locale, il ricevitore deve riconoscere il reinvio identico senza duplicare o sovrascrivere dati diversi. Una disconnessione elimina il file incompleto e consente di ripetere il volume. Usare un token monouso per sessione; non salvarlo nel job. Il file `.chatstat` mantiene la cifratura opzionale prevista dal formato.
 
-Se S2 non conferma un provider cloud e S4 passa, proporre l'export diretto al PC. Se S2 e S4 non passano, usare staging locale/SD di un volume alla volta, poi trasferire il volume via MTP o share e cancellarlo dopo la verifica. Controllare lo spazio libero prima di creare ogni volume. Il PC puo' poi sincronizzare i file con OneDrive o MEGA, fuori dall'app.
+**Perimetro attivo:** usare solo l'export diretto su PC via USB/ADB. SAF, cloud, staging locale/SD e condivisione Android restano sospesi. Non usare staging come fallback se la connessione PC non e' disponibile.
 
 ---
 
@@ -150,10 +164,12 @@ Se S2 non conferma un provider cloud e S4 passa, proporre l'export diretto al PC
 
 ### 4.1 Layout dei file
 
-Per un export con `archiveId` (UUID) si producono file con nome `chatstat-<yyyyMMdd-HHmm>-<tipo>.chatstat`:
+Per un export con `archiveId` (UUID) il ricevitore PC genera nomi univoci e coerenti con i metadati del trasferimento:
 
-- `...-core.chatstat` (1 file)
-- `...-media-001.chatstat`, `...-media-002.chatstat`, ... (N file)
+- `chatstat-<archiveId>-core.chatstat` (1 file)
+- `chatstat-<archiveId>-media-001.chatstat`, `...-media-002.chatstat`, ... (N file)
+
+Il manifest usa gli stessi nomi. L'import raggruppa i volumi dall'header binario, non dal nome del file.
 
 Ogni file e' una sequenza di byte: HEADER in chiaro, poi PAYLOAD. Il payload e' uno ZIP (non cifrato) oppure lo stesso ZIP cifrato a streaming. I tool standard possono lamentare "dati prima dell'archivio": e' atteso.
 
@@ -399,34 +415,50 @@ Il servizio foreground pubblica avanzamento e stato. A import completato aggiorn
 
 **Accettazione F3:** ancora aperta fino al completamento delle verifiche end-to-end indicate sopra. I test installer non sostituiscono la verifica della galleria e dei provider reali.
 
-### F4 - Wizard di export, packing media, servizio, resume
+### F4 - Export PC diretto
 
-**Prerequisito:** F0 compilato. S1 e S2 devono avere un esito; S4 deve essere verificato oppure rinviato esplicitamente. Il supporto PC diretto entra in F4 solo se S4 passa.
+**Prerequisito:** S1 e S4 restano parziali, ma non bloccano lo sviluppo del primo flusso PC. Prima del rilascio, verificare l'integrazione su Android e completare le prove su macOS e Windows. S2 resta escluso; S3 serve solo per F5.
 
-**Obiettivo:** esportare i media scelti in N volumi, scrivendo direttamente sulla destinazione disponibile. Le destinazioni possibili sono SAF e, se S4 passa, un ricevitore PC via USB/ADB.
+**Obiettivo:** esportare database, contatti, avatar e media in volumi `.chatstat`, inviandoli direttamente al PC via USB/ADB. Non salvare i volumi completi sul telefono.
+
+**Perimetro:** il ricevitore desktop usa una finestra. SAF, cloud, staging locale/SD e condivisione Android restano sospesi. F4 esporta archivi non cifrati; la passphrase appartiene a F5.
+
+**Stato attuale:** il modulo `pc-receiver` offre una finestra Swing, scelta cartella, porta temporanea, codice di sessione e configurazione automatica di `adb reverse`. Il ricevitore ascolta solo su `127.0.0.1`, controlla i metadati e l'header archivio, verifica SHA-256 e rinomina il file solo dopo la verifica. `PcArchiveTransferClient` invia lo stream Android in un solo passaggio: calcola SHA-256 durante la generazione e aggiunge il digest in coda, senza staging del volume sul telefono. Il client confronta il digest restituito dal PC. Un reinvio identico e' idempotente; un volume diverso nello stesso slot viene rifiutato. Test JVM e ktlint passano su macOS. La pipeline che genera gli archivi non e' ancora collegata al client. La finestra non e' stata provata manualmente; test device, Windows e pacchetti installabili restano da verificare.
+
+Per avviare il prototipo servono Java 17 o superiore e `adb` nel `PATH`:
+
+```shell
+./gradlew :pc-receiver:run
+```
+
+**Protocollo PC:** inviare `POST /api/v1/volumes` con `Authorization: Bearer <codice>` e gli header `X-ChatStat-Archive-Id`, `X-ChatStat-Volume-Role` e `X-ChatStat-Volume-Index`. Usare un body HTTP chunked con i byte del volume `.chatstat` seguiti dal digest SHA-256 binario da 32 byte. Il ricevitore genera il nome dal `archiveId`, dal ruolo e dall'indice; non accetta path dal client. Verificare che l'header binario corrisponda ai metadati e che il digest finale corrisponda al volume. Scrivere prima in un `.part` nella cartella scelta, poi rinominare. Restituire `X-ChatStat-Sha256` in esadecimale minuscolo, `201` per un nuovo volume, `200` per un reinvio identico, `409` per uno slot in conflitto, `422` per header/hash non validi e `507` se manca spazio. Dopo 10 codici errati, bloccare la sessione. Conservare almeno 32 MiB liberi sul PC.
+
+Il server usa HTTP solo su loopback. L'app Android consente cleartext solo verso `127.0.0.1`; non allargare la regola ad altri host.
 
 **File:**
+- `pc-receiver/`: modulo Kotlin/JVM cross-platform con finestra desktop, ricevitore HTTP su loopback e gestione di `adb reverse`.
+- `app/src/main/java/it/luigiscialpi/chatstat/data/archive/PcArchiveTransferClient.kt`: client Android per inviare un volume in streaming e verificarne l'hash.
 - `data/archive/ArchiveMediaPlanner.kt`: costruisce il piano media.
 - `data/archive/MediaPacker.kt`: scrive i volumi.
-- `data/archive/ArchiveJobStore.kt`: stato del job su file JSON in `filesDir/archive_jobs/<archiveId>/`.
-- `data/archive/ArchiveExporter.kt`: orchestratore.
+- `data/archive/ArchiveJobStore.kt`: salva il job in `filesDir/archive_jobs/<archiveId>/`.
+- `data/archive/ArchiveExporter.kt`: orchestra snapshot, media e core.
 - `service/ArchiveExportService.kt` (notification id 1003, `onTimeout`).
-- `ui/screen/archive/ArchiveExportScreen.kt` + `ArchiveExportViewModel.kt`: wizard.
-- Se S4 passa, aggiungere un ricevitore desktop cross-platform per macOS e Windows. Nome, packaging e percorso del componente si definiscono dopo lo spike.
-- Ingresso: `AppDrawer`.
+- `ui/screen/archive/ArchiveExportScreen.kt` + `ArchiveExportViewModel.kt`: configurano e avviano l'export.
+- `AppDrawer` e `ui/navigation/AppNavigation.kt`: aggiungono l'ingresso e la route.
+- `app/src/main/res/xml/network_security_config.xml`: abilita cleartext solo su loopback.
 
-**Wizard (4 passi):**
-1. Sorgente: Root ("ri-estrai prima i dati aggiornati" attivo di default) oppure Lite.
-2. Ambito: lista chat con peso media stimato; filtri tipo (foto, video, vocali/audio, documenti, sticker/GIF) e periodo. Stima totale e spazio richiesto in tempo reale. La stima NON scandisce il filesystem: usa `SELECT chat_row_id, mime_type, SUM(file_size) FROM message_media ... GROUP BY ...` sul DB sorgente.
-3. Destinazione e opzioni:
-   - SAF: selezionare una cartella con `OPEN_DOCUMENT_TREE`; usare solo provider con scrittura verificata in S2. Usare `CREATE_DOCUMENT` per volume quando il provider non supporta la scrittura affidabile della cartella.
-   - PC: se S4 passa, selezionare la cartella nel ricevitore desktop e inviare i volumi via USB/ADB, senza staging dei volumi sul telefono.
-   - Staging: se non e' disponibile una destinazione diretta, salvare un volume alla volta su memoria interna o SD. Verificare lo spazio libero prima di ogni volume e mostrare il limite.
-   - Selezionare dimensione volume (T14) e passphrase opzionale. Chiedere la passphrase due volte e avvisare che non e' recuperabile.
-4. Esecuzione: servizio foreground, progresso, annulla.
+**Flusso previsto:**
+1. Selezionare sorgente Root o Lite. In Root, proporre la ri-estrazione dei dati aggiornati.
+2. Selezionare le chat e i tipi media da includere. La stima usa il DB, senza scandire il filesystem.
+3. Aprire il ricevitore desktop, scegliere la cartella PC e collegare il telefono via USB.
+4. Inserire nell'app Android porta e codice temporaneo mostrati dal ricevitore.
+5. Generare e inviare i volumi uno alla volta. Il telefono non conserva i volumi completi.
+6. Mostrare avanzamento, errori e conferma della verifica SHA-256.
+
+La dimensione volume resta configurabile secondo T14. Il passaggio della passphrase e' rinviato a F5.
 
 **Piano media (`ArchiveMediaPlanner`):**
-- Per ogni riga `message_media` nell'ambito, risolvi il file sorgente con `buildMediaCandidatePaths` (T2) e l'indice dei file esistenti. L'indice e le funzioni (`getOrBuildMediaIndex`, `checkExistingMediaPaths`, `detectWhatsAppBase`) sono oggi PRIVATE in `AnalyticsRepository`: estraile in `data/root/RootMediaLocator.kt` senza cambiare comportamento (`MediaPathResolutionTest` deve continuare a passare) oppure esponi un'API minima. Non toccare il costruttore di `AnalyticsRepository`.
+- Per ogni riga di `message_media` e `addon_message_media` nell'ambito, risolvi il file sorgente con `buildMediaCandidatePaths` (T2) e l'indice dei file esistenti. L'indice e le funzioni (`getOrBuildMediaIndex`, `checkExistingMediaPaths`, `detectWhatsAppBase`) sono oggi PRIVATE in `AnalyticsRepository`: estraile in `data/root/RootMediaLocator.kt` senza cambiare comportamento (`MediaPathResolutionTest` deve continuare a passare) oppure esponi un'API minima. Non toccare il costruttore di `AnalyticsRepository`.
 - Ordina in modo deterministico per `(chat_row_id, message_row_id)`. Scrivi il piano completo in `plan.jsonl` (una riga per file: `messageRowId`, `entryName`, `srcPath`, `size`, `volumeIndex`) usando `VolumePlanner` (F1). Il resume riparte da questo file: il piano non si ricalcola.
 
 **Packing (`MediaPacker`):**
@@ -437,15 +469,13 @@ Il servizio foreground pubblica avanzamento e stato. A import completato aggiorn
 - Terminati i media: riscrivi i `file_path` del DB di output con `ArchivePaths.localPathFor(...)` (due passate: prima i media, poi il DB), costruisci il `core` (F2) per ULTIMO e scrivilo come `...-core.chatstat`. Il manifest elenca tutti i volumi.
 
 **Resume e servizio:**
-- `ArchiveJobStore` persiste: `archiveId`, ambito, tipo destinazione, URI cartella SAF (se usata), dimensione volume, flag "cifrato" (MAI la passphrase), volumi completati e confermati (indice, destinazione, byte, entry).
-- Per PC, non salvare token o credenziali del ricevitore. Alla ripresa, richiedere una nuova sessione USB/ADB e reinviare il primo volume non confermato.
-- Riavvio/timeout: l'utente riapre il wizard, vede "export interrotto: riprendi", reinserisce la passphrase (se cifrato) e il job riparte dal primo volume incompleto (il volume incompleto si riscrive da zero).
+- `ArchiveJobStore` persiste: `archiveId`, ambito, destinazione PC, dimensione volume, flag "cifrato" (MAI la passphrase), volumi completati e confermati (indice, nome file, byte, entry).
+- Per PC, non salvare il codice temporaneo o credenziali del ricevitore. Alla ripresa, richiedere una nuova sessione USB/ADB e reinviare il primo volume non confermato.
+- Riavvio/timeout: l'utente riapre il wizard, vede "export interrotto: riprendi" e il job riparte dal primo volume non confermato. Il volume incompleto si riscrive da zero.
 - `ArchiveExportService.onTimeout` (Android 15): salva lo stato, chiude lo stream corrente, `stopSelf()`.
-- Annulla: cancella il volume parziale locale o remoto, mantiene lo stato per un eventuale resume.
+- Annulla: chiude lo stream. Il ricevitore elimina il `.part` incompleto e mantiene i volumi gia' verificati.
 
-**Fallback share:** a fine job (o per volume) offrire "Condividi" con `ACTION_SEND_MULTIPLE` e `FileProvider` solo se i volumi sono su storage locale dell'app; aggiungere a `file_paths.xml` la directory di staging necessaria. Se lo spazio locale non basta, non avviare lo staging.
-
-**Accettazione F4:** gate verdi; export di una chat con 200 file in 3 volumi (volume piccolo forzato per il test) verso cartella locale; import (F3) dei 3 volumi su un altro dispositivo/emulatore; resume dopo kill del processo a meta' export; test JVM su `ArchiveJobStore` (serializzazione/lettura stato) e su `VolumePlanner`. Se S4 passa, verificare ricezione diretta su Windows e macOS, interruzione USB e ripresa senza staging dei volumi sul telefono. Il report finale dichiara cosa NON e' stato provato (provider cloud, volumi da GB, Android 15 e sistema operativo PC).
+**Accettazione F4:** esportare una chat con 200 file in 3 volumi verso una cartella PC; importare i 3 volumi con F3 su un altro device; riprendere dopo l'interruzione USB senza staging dei volumi sul telefono; verificare hash, retry idempotente e spazio insufficiente sul PC. Eseguire le prove su macOS e Windows. Testare `ArchiveJobStore` e `VolumePlanner`. Dichiarare i limiti non verificati, inclusi Android 15 e volumi da GB.
 
 ### F5 - Cifratura con passphrase
 

@@ -1,0 +1,224 @@
+package it.luigiscialpi.chatstat.data.archive
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.FilterOutputStream
+import java.io.IOException
+import java.io.OutputStream
+import java.net.HttpURLConnection
+import java.net.Proxy
+import java.net.URL
+import java.security.DigestOutputStream
+import java.security.MessageDigest
+import java.security.NoSuchAlgorithmException
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
+import javax.inject.Inject
+
+class PcArchiveTransferClient
+    @Inject
+    constructor() {
+        fun openSession(
+            port: Int,
+            pairingCode: String,
+        ): Session {
+            require(port in MIN_PORT..MAX_PORT) { "Port must be between $MIN_PORT and $MAX_PORT" }
+            require(pairingCode.matches(PAIRING_CODE_PATTERN)) { "Pairing code must contain eight digits" }
+            return Session(port, pairingCode)
+        }
+
+        class Session internal constructor(
+            private val port: Int,
+            private val pairingCode: String,
+        ) : AutoCloseable {
+            private val activeConnection = AtomicReference<HttpURLConnection?>()
+
+            @Volatile
+            private var closed = false
+
+            suspend fun sendVolume(
+                header: ArchiveHeader,
+                onProgress: (Long) -> Unit = {},
+                writeVolume: suspend (OutputStream) -> Unit,
+            ): PcArchiveTransferResult =
+                withContext(Dispatchers.IO) {
+                    if (closed) throw IOException("Transfer session is closed")
+
+                    val connection = openConnection(header)
+                    if (!activeConnection.compareAndSet(null, connection)) {
+                        connection.disconnect()
+                        throw IllegalStateException("A volume transfer is already active")
+                    }
+                    if (closed) {
+                        activeConnection.compareAndSet(connection, null)
+                        connection.disconnect()
+                        throw IOException("Transfer session is closed")
+                    }
+
+                    try {
+                        val digest = newSha256Digest()
+                        lateinit var progressOutput: ProgressOutputStream
+                        val checksum =
+                            connection.outputStream.use { networkOutput ->
+                                progressOutput = ProgressOutputStream(networkOutput, onProgress)
+                                val digestOutput = DigestOutputStream(progressOutput, digest)
+                                writeVolume(digestOutput)
+                                digestOutput.flush()
+                                progressOutput.reportFinalProgress()
+                                val hash = digest.digest()
+                                networkOutput.write(hash)
+                                networkOutput.flush()
+                                hash
+                            }
+
+                        val responseCode = connection.responseCode
+                        if (responseCode != STATUS_CREATED && responseCode != STATUS_OK) {
+                            throw IOException("PC receiver returned HTTP $responseCode")
+                        }
+
+                        val expectedSha256 = checksum.toHexString()
+                        val actualSha256 =
+                            connection
+                                .getHeaderField(SHA256_HEADER)
+                                ?.lowercase(Locale.ROOT)
+                                ?: throw IOException("PC receiver omitted SHA-256 response")
+                        if (actualSha256 != expectedSha256) {
+                            throw IOException("PC receiver SHA-256 mismatch")
+                        }
+
+                        PcArchiveTransferResult(
+                            archiveId = header.archiveId,
+                            role = header.role,
+                            volumeIndex = header.volumeIndex,
+                            bytesSent = progressOutput.bytesWritten,
+                            sha256 = expectedSha256,
+                            duplicate = responseCode == STATUS_OK,
+                        )
+                    } finally {
+                        activeConnection.compareAndSet(connection, null)
+                        connection.disconnect()
+                    }
+                }
+
+            override fun close() {
+                closed = true
+                activeConnection.get()?.disconnect()
+            }
+
+            private fun openConnection(header: ArchiveHeader): HttpURLConnection {
+                val connection =
+                    URL("http://$LOOPBACK_ADDRESS:$port${PcArchiveTransferClient.ENDPOINT}")
+                        .openConnection(Proxy.NO_PROXY) as HttpURLConnection
+                connection.requestMethod = "POST"
+                connection.doOutput = true
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = CONNECT_TIMEOUT_MILLIS
+                connection.readTimeout = READ_TIMEOUT_MILLIS
+                connection.setChunkedStreamingMode(TRANSFER_CHUNK_SIZE)
+                connection.setRequestProperty(AUTHORIZATION_HEADER, "$BEARER_PREFIX$pairingCode")
+                connection.setRequestProperty(ARCHIVE_ID_HEADER, header.archiveId.toString())
+                connection.setRequestProperty(VOLUME_ROLE_HEADER, header.role.toProtocolRole())
+                connection.setRequestProperty(VOLUME_INDEX_HEADER, header.volumeIndex.toString())
+                return connection
+            }
+        }
+
+        private class ProgressOutputStream(
+            output: OutputStream,
+            private val onProgress: (Long) -> Unit,
+        ) : FilterOutputStream(output) {
+            var bytesWritten = 0L
+                private set
+
+            private var lastProgressNanos = System.nanoTime()
+
+            override fun write(value: Int) {
+                if (bytesWritten == Long.MAX_VALUE) throw IOException("Volume is too large")
+                out.write(value)
+                bytesWritten++
+                reportProgress()
+            }
+
+            override fun write(
+                buffer: ByteArray,
+                offset: Int,
+                length: Int,
+            ) {
+                if (length > 0 && bytesWritten > Long.MAX_VALUE - length) throw IOException("Volume is too large")
+                out.write(buffer, offset, length)
+                bytesWritten += length
+                reportProgress()
+            }
+
+            override fun close() {
+                flush()
+            }
+
+            fun reportFinalProgress() {
+                onProgress(bytesWritten)
+            }
+
+            private fun reportProgress() {
+                val now = System.nanoTime()
+                if (now - lastProgressNanos >= PROGRESS_INTERVAL_NANOS) {
+                    onProgress(bytesWritten)
+                    lastProgressNanos = now
+                }
+            }
+        }
+
+        companion object {
+            const val ENDPOINT = "/api/v1/volumes"
+
+            private const val LOOPBACK_ADDRESS = "127.0.0.1"
+            private const val AUTHORIZATION_HEADER = "Authorization"
+            private const val BEARER_PREFIX = "Bearer "
+            private const val ARCHIVE_ID_HEADER = "X-ChatStat-Archive-Id"
+            private const val VOLUME_ROLE_HEADER = "X-ChatStat-Volume-Role"
+            private const val VOLUME_INDEX_HEADER = "X-ChatStat-Volume-Index"
+            private const val SHA256_HEADER = "X-ChatStat-Sha256"
+            private const val CONNECT_TIMEOUT_MILLIS = 15_000
+            private const val READ_TIMEOUT_MILLIS = 300_000
+            private const val TRANSFER_CHUNK_SIZE = 64 * 1024
+            private const val PROGRESS_INTERVAL_NANOS = 250_000_000L
+            private const val MIN_PORT = 1
+            private const val MAX_PORT = 65535
+            private const val STATUS_OK = 200
+            private const val STATUS_CREATED = 201
+            private val PAIRING_CODE_PATTERN = Regex("\\d{8}")
+        }
+    }
+
+data class PcArchiveTransferResult(
+    val archiveId: UUID,
+    val role: ArchiveVolumeRole,
+    val volumeIndex: Int,
+    val bytesSent: Long,
+    val sha256: String,
+    val duplicate: Boolean,
+)
+
+private fun ArchiveVolumeRole.toProtocolRole(): String =
+    when (this) {
+        ArchiveVolumeRole.CORE -> "core"
+        ArchiveVolumeRole.MEDIA -> "media"
+    }
+
+private fun newSha256Digest(): MessageDigest =
+    try {
+        MessageDigest.getInstance("SHA-256")
+    } catch (e: NoSuchAlgorithmException) {
+        throw IOException("SHA-256 is unavailable", e)
+    }
+
+private fun ByteArray.toHexString(): String =
+    buildString(size * 2) {
+        for (byte in this@toHexString) {
+            val value = byte.toInt() and 0xff
+            append(HEX_DIGITS[value ushr 4])
+            append(HEX_DIGITS[value and 0x0f])
+        }
+    }
+
+private const val HEX_DIGITS = "0123456789abcdef"
