@@ -68,6 +68,13 @@ class SenderColorOverrideStore
 
         suspend fun snapshot(): Map<String, Int> = decodeMapStrict(dataStore.data.first()[PREFS_KEY_MAP] ?: "{}")
 
+        suspend fun replace(overrides: Map<String, Int>) {
+            dataStore.edit { prefs ->
+                prefs[PREFS_KEY_MAP] = encodeMap(overrides)
+            }
+            _overrides.value = overrides
+        }
+
         private suspend fun persist(map: Map<String, Int>) {
             dataStore.edit { prefs ->
                 prefs[PREFS_KEY_MAP] = encodeMap(map)

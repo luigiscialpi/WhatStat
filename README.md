@@ -1055,12 +1055,12 @@ In basso: indicatori dot animati (dot attivo = `width 20 dp`, inattivo = `8 dp`)
 
 ## 16. Roadmap
 
-### Pianificato (non ancora implementato)
+### Pianificato o in sviluppo
 
 - Confronto tra due periodi temporali
 - Supporto WhatsApp Business
 - Backup automatico delle statistiche (non dei messaggi)
-- Archivio ChatStat (export/import completo di DB, contatti, media e preferenze per migrare da Root a Lite): piano in `docs/archive_export_plan.md`
+- Archivio ChatStat (export/import completo di DB, contatti, media e preferenze per migrare da Root a Lite): F1-F3 implementate a livello di codice; verifiche end-to-end ancora aperte. Wizard export F4 e cifratura F5 non implementati. Piano in `docs/archive_export_plan.md`
 
 ### Monetizzazione ads — TODO da audit AdMob (non ancora scelti/implementati)
 

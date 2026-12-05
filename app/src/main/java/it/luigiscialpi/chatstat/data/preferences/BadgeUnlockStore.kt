@@ -49,6 +49,16 @@ class BadgeUnlockStore
             }
         }
 
+        suspend fun replace(
+            isLiteMode: Boolean,
+            snapshot: Snapshot,
+        ) {
+            dataStore.edit { prefs ->
+                prefs[unlockedKey(isLiteMode)] = snapshot.unlockedIds
+                prefs[initializedKey(isLiteMode)] = snapshot.initialized
+            }
+        }
+
         suspend fun clear(isLiteMode: Boolean) {
             dataStore.edit { prefs ->
                 prefs.remove(unlockedKey(isLiteMode))

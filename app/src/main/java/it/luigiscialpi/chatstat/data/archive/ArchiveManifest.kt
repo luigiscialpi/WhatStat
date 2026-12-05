@@ -52,6 +52,16 @@ data class ArchiveManifest(
     val warnings: List<String> = emptyList(),
 )
 
+internal fun ArchiveManifest.missingMediaVolumeIndices(importedIndices: Collection<Int>): List<Int> {
+    val imported = importedIndices.toSet()
+    return volumes
+        .asSequence()
+        .filter { it.role == ArchiveVolumeRole.MEDIA }
+        .map { it.index }
+        .filterNot { it in imported }
+        .toList()
+}
+
 val archiveManifestJson: Json =
     Json {
         ignoreUnknownKeys = true

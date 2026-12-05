@@ -569,4 +569,36 @@
     <string name="monthly_reminder_notif_channel_desc">Promemoria mensile per controllare le statistiche di WhatsApp</string>
     <string name="drawer_monthly_reminder">Promemoria mensile</string>
 
+    <string name="archive_import_title">Ripristina archivio ChatStat</string>
+    <string name="archive_import_entry">Ripristina da archivio</string>
+    <string name="archive_import_intro">Seleziona uno o piu file .chatstat. I file di archivi diversi sono raggruppati separatamente. Importa un gruppo alla volta.</string>
+    <string name="archive_import_select_files">Seleziona file archivio</string>
+    <string name="archive_import_groups_title">Gruppi archivio</string>
+    <string name="archive_import_archive_id">Archivio %1$s</string>
+    <string name="archive_import_group_summary">Core: %1$s; volumi media: %2$s</string>
+    <string name="archive_import_core_present">incluso</string>
+    <string name="archive_import_core_missing">non selezionato</string>
+    <string name="archive_import_no_media">nessuno</string>
+    <string name="archive_import_import_button">Importa gruppo</string>
+    <string name="archive_import_encrypted_notice">Gli archivi cifrati non sono ancora supportati.</string>
+    <string name="archive_import_notification_title">Ripristino archivio ChatStat</string>
+    <string name="archive_import_notification_starting">Avvio importazione archivio...</string>
+    <string name="archive_import_notification_scanning">Verifica file archivio...</string>
+    <string name="archive_import_notification_core">Ripristino dati core...</string>
+    <string name="archive_import_notification_media">Importazione volume media %1$d...</string>
+    <string name="archive_import_success">Archivio ripristinato. Puoi eliminare i file selezionati per liberare spazio.</string>
+    <string name="archive_import_media_only_success">Volumi media importati. Importa il core corrispondente per visualizzarli. Elimina i file sorgente selezionati per liberare spazio.</string>
+    <string name="archive_import_missing_media">Volumi media non selezionati: %1$s. Puoi importarli in seguito.</string>
+    <string name="archive_import_replace_title">Sostituire i dati Lite?</string>
+    <string name="archive_import_replace_message">Questo archivio sostituira le chat Lite, i contatti e le preferenze attuali. I file media degli archivi gia presenti restano sul dispositivo.</string>
+    <string name="archive_import_replace_confirm">Sostituisci</string>
+    <string name="archive_import_error_storage">Spazio insufficiente. Servono %1$d MB; disponibili %2$d MB.</string>
+    <string name="archive_import_error_encrypted">Questo archivio e cifrato. L\'importazione con passphrase sara disponibile in un aggiornamento successivo.</string>
+    <string name="archive_import_error_version">Questa versione del formato archivio non e supportata.</string>
+    <string name="archive_import_error_invalid">Impossibile leggere l\'archivio selezionato. Controlla i file e riprova.</string>
+    <string name="archive_import_error_permission">Il provider non ha concesso l\'accesso permanente in lettura. Seleziona di nuovo i file o copiali nella memoria del dispositivo.</string>
+    <string name="archive_import_error_generic">Importazione non riuscita. Controlla lo spazio libero e l\'accesso ai file, poi riprova.</string>
+    <string name="archive_import_error_no_files">Nessun file archivio trovato. Seleziona almeno un file .chatstat.</string>
+    <string name="archive_lite_reset_warning">La cancellazione dei dati Lite elimina anche i volumi media importati da un archivio ChatStat. Esportali prima se vuoi conservarli.</string>
+    <string name="delete_chat_confirm_last_lite">Eliminare &quot;%1$s&quot; e tutti i suoi messaggi? E l\'ultima chat Lite. Verranno eliminati anche i media importati dall\'archivio e i dati Lite.</string>
 </resources>

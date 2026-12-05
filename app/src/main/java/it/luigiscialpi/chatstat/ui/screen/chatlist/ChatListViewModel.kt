@@ -172,6 +172,8 @@ class ChatListViewModel
             }
         }
 
+        fun isLastChat(chatId: Long): Boolean = allChatsFlow.value.singleOrNull()?.chatId == chatId
+
         /**
          * Rinomina una chat Lite aggiornando il DB e la lista in-memory.
          * Aggiorna la lista locale senza ricaricare tutto dal DB per feedback istantaneo.

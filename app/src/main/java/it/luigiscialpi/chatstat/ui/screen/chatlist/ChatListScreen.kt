@@ -267,7 +267,15 @@ fun ChatListScreen(
             AlertDialog(
                 onDismissRequest = { chatToDelete = null },
                 title = { Text(stringResource(R.string.delete_chat_title)) },
-                text = { Text(stringResource(R.string.delete_chat_confirm, chat.displayName)) },
+                text = {
+                    Text(
+                        if (isLiteMode && viewModel.isLastChat(chat.chatId)) {
+                            stringResource(R.string.delete_chat_confirm_last_lite, chat.displayName)
+                        } else {
+                            stringResource(R.string.delete_chat_confirm, chat.displayName)
+                        },
+                    )
+                },
                 confirmButton = {
                     TextButton(
                         onClick = {

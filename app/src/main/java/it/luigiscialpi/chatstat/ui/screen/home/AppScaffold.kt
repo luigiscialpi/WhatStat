@@ -67,6 +67,11 @@ fun AppScaffold(
                             launchSingleTop = true
                         }
                     },
+                    onNavigateToArchiveImport = {
+                        navController.navigate(Screen.ArchiveImport.route) {
+                            launchSingleTop = true
+                        }
+                    },
                 )
             },
         ) {

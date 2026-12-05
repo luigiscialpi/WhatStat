@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.BrightnessMedium
 import androidx.compose.material.icons.outlined.Cached
 import androidx.compose.material.icons.outlined.Feedback
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.NotificationsActive
@@ -73,6 +74,7 @@ val LocalDrawerState = compositionLocalOf<DrawerState> { error("No DrawerState p
 fun AppDrawerContent(
     isOnSetupScreen: Boolean = false,
     onNavigateToSetup: () -> Unit = {},
+    onNavigateToArchiveImport: () -> Unit = {},
     mainViewModel: MainViewModel = hiltViewModel(),
     feedbackViewModel: FeedbackViewModel = hiltViewModel(),
 ) {
@@ -230,6 +232,16 @@ fun AppDrawerContent(
                 }
 
                 DrawerItem(
+                    icon = Icons.Outlined.FolderOpen,
+                    label = stringResource(R.string.archive_import_entry),
+                    onClick = {
+                        mainViewModel.trackClick("drawer", "archive_import", "maintenance")
+                        closeDrawer()
+                        onNavigateToArchiveImport()
+                    },
+                )
+
+                DrawerItem(
                     icon = Icons.Outlined.Cached,
                     label = stringResource(R.string.whatstat_drawer_cache),
                     onClick = {
@@ -292,14 +304,15 @@ fun AppDrawerContent(
                     !isLiteMode -> R.string.dialog_clear_data_message_root
                     else -> R.string.dialog_clear_data_message_lite
                 }
+            val clearLite = isOnSetupScreen || isLiteMode
+            val clearMessageBase = stringResource(clearMessageRes)
+            val archiveResetWarning =
+                if (clearLite) stringResource(R.string.archive_lite_reset_warning) else null
+            val clearMessage = listOfNotNull(clearMessageBase, archiveResetWarning).joinToString("\n\n")
             AlertDialog(
                 onDismissRequest = { showCacheDialog = false },
                 title = { Text(stringResource(R.string.dialog_clear_cache_title)) },
-                text = {
-                    Text(
-                        stringResource(clearMessageRes),
-                    )
-                },
+                text = { Text(clearMessage) },
                 confirmButton = {
                     TextButton(onClick = {
                         mainViewModel.fullReset(

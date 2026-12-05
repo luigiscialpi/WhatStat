@@ -125,6 +125,7 @@ fun setupScreen(
     onUriConsumed: () -> Unit = {},
     onSetupComplete: () -> Unit,
     onNavigateToDashboard: () -> Unit,
+    onNavigateToArchiveImport: () -> Unit = {},
     showBannerAd: Boolean = false,
 ) {
     val state by viewModel.state.collectAsState()
@@ -447,6 +448,7 @@ fun setupScreen(
                                 }
                             },
                             onImportZip = { zipLauncher.launch("application/zip") },
+                            onImportArchive = onNavigateToArchiveImport,
                         )
                     }
 
@@ -632,6 +634,7 @@ private fun liteTabContent(
     onNavigateToDashboard: () -> Unit,
     onOpenWhatsApp: () -> Unit,
     onImportZip: () -> Unit,
+    onImportArchive: () -> Unit,
 ) {
     // Stato locale per mostrare/nascondere il dialogo guida.
     var showGuide by remember { mutableStateOf(false) }
@@ -777,6 +780,30 @@ private fun liteTabContent(
                     stringResource(R.string.import_zip_button),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center,
+                )
+            }
+
+            OutlinedButton(
+                onClick = onImportArchive,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f)),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.FolderOpen,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.secondary,
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    stringResource(R.string.archive_import_entry),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.secondary,
                     textAlign = TextAlign.Center,
                 )
             }

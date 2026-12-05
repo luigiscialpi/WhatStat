@@ -38,6 +38,7 @@ import it.luigiscialpi.chatstat.migration.isLegacyAppInstalled
 import it.luigiscialpi.chatstat.migration.isPackageInstalled
 import it.luigiscialpi.chatstat.migration.shouldShowMigrationNote
 import it.luigiscialpi.chatstat.ui.MainViewModel
+import it.luigiscialpi.chatstat.ui.screen.archive.ArchiveImportScreen
 import it.luigiscialpi.chatstat.ui.screen.badges.BadgesScreen
 import it.luigiscialpi.chatstat.ui.screen.calls.CallsStatsScreen
 import it.luigiscialpi.chatstat.ui.screen.chatdetail.ChatDetailScreen
@@ -82,6 +83,8 @@ sealed class Screen(val route: String) {
             }
         }
     }
+
+    data object ArchiveImport : Screen("archive_import")
 
     data object ChatDetail : Screen("chat_detail/{chatId}") {
         fun createRoute(chatId: Long) = "chat_detail/$chatId"
@@ -218,6 +221,17 @@ fun appNavigation(
                     mainViewModel = mainViewModel,
                     onResetLite = { mainViewModel.resetLiteMode() },
                 )
+                composable(Screen.ArchiveImport.route) {
+                    ArchiveImportScreen(
+                        onNavigateBack = { navController.popBackStack() },
+                        onImportComplete = {
+                            navController.navigate(NavGraphRoute.LITE) {
+                                popUpTo(Screen.ArchiveImport.route) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        },
+                    )
+                }
             }
         }
 
@@ -278,6 +292,11 @@ private fun NavGraphBuilder.setupGraph(
                     val target = resolveTargetGraph()
                     navController.navigate(target) {
                         popUpTo(NavGraphRoute.SETUP) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                },
+                onNavigateToArchiveImport = {
+                    navController.navigate(Screen.ArchiveImport.route) {
                         launchSingleTop = true
                     }
                 },

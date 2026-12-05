@@ -25,6 +25,22 @@ class ArchiveManifestTest {
         assertEquals(testManifest(), restored)
     }
 
+    @Test
+    fun reportsMediaVolumesMissingFromPartialImport() {
+        val manifest =
+            testManifest().copy(
+                volumes =
+                    testManifest().volumes +
+                        listOf(
+                            ArchiveVolumeInfo(ArchiveVolumeRole.MEDIA, 2, "media-002.chatstat", 3000),
+                            ArchiveVolumeInfo(ArchiveVolumeRole.MEDIA, 3, "media-003.chatstat", 4000),
+                        ),
+            )
+
+        assertEquals(listOf(2, 3), manifest.missingMediaVolumeIndices(importedIndices = listOf(1)))
+        assertEquals(emptyList<Int>(), manifest.missingMediaVolumeIndices(importedIndices = listOf(1, 2, 3)))
+    }
+
     private fun testManifest() =
         ArchiveManifest(
             formatVersion = 1,

@@ -1,7 +1,7 @@
 # WhatStat - Piano di sviluppo: Archivio ChatStat (export/import completo)
 
 Data: 2026-12-04
-Stato: piano pronto. F0 (spike su device reale, provider SAF e trasferimento PC) e' bloccante per F4. F1-F3 non dipendono da F0.
+Stato: F1-F3 implementate a livello di codice. Le verifiche end-to-end di F2/F3 restano aperte. F0 (spike su device reale, provider SAF e trasferimento PC) e' bloccante per F4.
 
 Scopo: esportare tutto cio' che ChatStat usa per le statistiche (DB messaggi, contatti, avatar, media, preferenze), in modo che sia importabile su un telefono SENZA root e poi ampliabile con nuovi import ZIP in Lite Mode.
 
@@ -374,6 +374,8 @@ Mette in uno ZIP (DEFLATED normale, e' piccolo) `manifest.json`, i due DB, `avat
 
 **Obiettivo:** ripristinare un archivio su un telefono qualsiasi, anche a pezzi.
 
+**Stato:** implementata; criteri end-to-end non ancora chiusi.
+
 **File:**
 - `data/archive/ArchiveImporter.kt` (logica)
 - `service/ArchiveImportService.kt` (foreground service `dataSync`, notification id 1004, stesso schema di `LiteImportService`; dichiarazione nel manifest)
@@ -381,16 +383,21 @@ Mette in uno ZIP (DEFLATED normale, e' piccolo) `manifest.json`, i due DB, `avat
 - route in `ui/navigation/AppNavigation.kt` (stesso schema delle altre route Lite) e voci di ingresso: SetupScreen ("Ripristina da archivio") e `AppDrawer`
 - stringhe in tutte le locale
 
-**Cosa fare:**
-1. Picker `OPEN_MULTIPLE_DOCUMENTS`. Per ogni file leggi SOLO l'header (F1): mostra "archivio X: core presente, media 3 su ? volumi". Mismatch di `archiveId` tra file => avviso e import separato per archivio.
-2. Se un file e' cifrato: chiedi la passphrase una volta per archivio; verifica leggendo il primo chunk cifrato; errore chiaro se sbagliata (nessun crash, nessun file scritto).
-3. Import `core` (se presente): se esistono gia' dati Lite (`LiteDatabase.hasChatData()`), mostra conferma esplicita con avviso "i dati Lite attuali saranno sostituiti". Poi: chiudi i DB Lite (`LiteDatabase.close()`), scrivi `lite_msgstore.db` e `lite_wa.db` in `filesDir`, copia gli avatar in `filesDir/avatars`, ripristina le preferenze, applica eventuali migrazioni di schema (`LiteSchema.create` e' idempotente: usa `CREATE TABLE IF NOT EXISTS` e `ensureColumnExists`), `LiteDatabase.ensureIndexes()`.
-4. Import `media-N`: UN solo passaggio sequenziale con `ZipInputStream` sul payload (decifrato se serve). Per ogni entry: se `ArchivePaths.isPhysicalMedia(entry)` scrivi il file in `lite_archive_<id>/files/<entry>` (crea le directory; imposta `lastModified`); altrimenti accoda in `lite_archive_<id>/media/<N>.zip` (stesso metodo DEFLATED livello 0). Cosi' non si duplica lo spazio dei video. Riesecuzione dello stesso volume = idempotente (sovrascrive).
-5. Fine: `analyticsRepository.setLiteMode(true)`, `analyticsRepository.notifyLiteImportDone()` (svuota cache e notifica i ViewModel), naviga al grafo Lite.
-6. Protezioni (trappola T12): nel dialogo "Elimina dati Lite"/`fullReset(clearLite = true)` e quando si cancella l'ultima chat Lite, aggiungi un avviso "I dati dell'archivio importato saranno cancellati. Hai un export?". Non cambiare la logica di cancellazione, solo il dialogo.
-7. Spazio: prima di importare un volume controlla lo spazio libero (`StatFs` su `filesDir`) >= dimensione del file; altrimenti errore chiaro. Mostra il consiglio di cancellare il file sorgente dopo l'import.
+**Comportamento implementato:** la schermata apre un picker multiplo e legge solo gli header per raggruppare i file per `archiveId`. Ogni gruppo si importa separatamente. La cifratura viene riconosciuta e rifiutata con un messaggio esplicito; passphrase e decifratura restano in F5.
 
-**Accettazione F3:** gate verdi; import di un `core` + 2 volumi media su emulatore senza root: la lista chat, le statistiche e la Media Gallery funzionano; con un volume rimosso la gallery mostra solo i media presenti; riavvio app: tutto resta; cancellazione di una chat NON cancella `lite_archive_*`.
+Il volume `core` viene validato prima dell'installazione: header, manifest, integrita' SQLite, conteggi, percorsi e preferenze. Se esistono chat Lite, l'utente conferma la sostituzione. L'installazione migra lo schema, ricrea gli indici, sostituisce i DB e le preferenze, unisce gli avatar esistenti e ripristina i file precedenti in caso di errore.
+
+Ogni volume media viene letto in streaming. I file audio/video vengono installati fisicamente; gli altri restano nel relativo ZIP. L'import valida i percorsi, limita le entry a 50000, controlla lo spazio libero con una riserva di 32 MiB e sostituisce i file del volume in modo idempotente. Il risultato indica i volumi media attesi ma non selezionati.
+
+Il servizio foreground pubblica avanzamento e stato. A import completato aggiorna la modalita' Lite e invalida la cache. La schermata offre l'accesso da Setup e drawer, conferma la sostituzione e avvisa che reset Lite o eliminazione dell'ultima chat rimuovono anche i media archivio. Dopo l'import suggerisce di eliminare i file sorgente selezionati per liberare spazio.
+
+**Test automatici:** `ArchiveCoreInstallerTest` verifica conferma prima della sostituzione, rifiuto di un core invalido senza perdita dei dati correnti e import di DB, contatti, preferenze e avatar. `ArchiveMediaInstallerTest` verifica due volumi, import ripetuto e rifiuto di path traversal. `ArchiveManifestTest` verifica il calcolo dei volumi media mancanti.
+
+**Verificato su device:** i 3 test Android mirati sono passati su Redmi Note 9 Pro (Android 12). L'intera suite non e' stata completata: i test performance richiedono `root_S.db`, `root_M.db` e `root_L.db`, assenti dal device; l'esecuzione e' stata interrotta a 24/27 test.
+
+**Da verificare:** import end-to-end di core + 2 volumi con statistiche e Media Gallery; volume mancante, riavvio app e cancellazione chat; persistenza URI SAF e comportamento dei provider cloud; interruzione e timeout del foreground service su Android recente. I test su provider OneDrive/MEGA e trasferimento PC restano nello spike F0.
+
+**Accettazione F3:** ancora aperta fino al completamento delle verifiche end-to-end indicate sopra. I test installer non sostituiscono la verifica della galleria e dei provider reali.
 
 ### F4 - Wizard di export, packing media, servizio, resume
 

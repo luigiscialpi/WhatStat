@@ -1,0 +1,213 @@
+package it.luigiscialpi.chatstat.data.archive
+
+import android.content.ContentResolver
+import android.content.Context
+import android.database.Cursor
+import android.net.Uri
+import android.provider.OpenableColumns
+import dagger.hilt.android.qualifiers.ApplicationContext
+import it.luigiscialpi.chatstat.data.lite.LiteDatabase
+import it.luigiscialpi.chatstat.data.repository.AnalyticsRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class ArchiveImporter
+    @Inject
+    constructor(
+        @ApplicationContext private val context: Context,
+        private val coreInstaller: ArchiveCoreInstaller,
+        private val mediaInstaller: ArchiveMediaInstaller,
+        private val liteDatabase: LiteDatabase,
+        private val analyticsRepository: AnalyticsRepository,
+    ) {
+        suspend fun scan(uris: List<Uri>): List<ArchiveImportGroup> =
+            withContext(Dispatchers.IO) {
+                if (uris.isEmpty()) return@withContext emptyList()
+
+                val documents =
+                    uris.map { uri ->
+                        val display = readDocumentMetadata(context.contentResolver, uri)
+                        val header =
+                            context.contentResolver.openInputStream(uri)?.use(ArchiveHeader::readFrom)
+                                ?: throw IOException("Unable to open selected archive file")
+                        ArchiveVolumeDocument(
+                            uri = uri,
+                            displayName = display.first,
+                            header = header,
+                            sizeBytes = display.second,
+                        )
+                    }
+
+                documents
+                    .groupBy { it.header.archiveId }
+                    .map { (archiveId, volumes) ->
+                        validateGroup(archiveId, volumes)
+                        ArchiveImportGroup(archiveId, volumes.sortedWith(VOLUME_ORDER))
+                    }.sortedBy { it.archiveId.toString() }
+            }
+
+        suspend fun importGroup(
+            group: ArchiveImportGroup,
+            replaceExistingLite: Boolean,
+            onProgress: (ArchiveImportProgress) -> Unit = {},
+        ): ArchiveImportResult =
+            withContext(Dispatchers.IO) {
+                validateGroup(group.archiveId, group.volumes)
+                if (group.volumes.any { it.header.encrypted }) {
+                    throw ArchiveEncryptionUnavailableException()
+                }
+
+                val core = group.core
+                val mediaVolumes = group.mediaVolumes
+                val totalVolumes = group.volumes.size
+                var completedVolumes = 0
+                var coreImported = false
+                var dataChanged = false
+                var importNotified = false
+                var operationFailure: Exception? = null
+                var manifest: ArchiveManifest? = null
+
+                try {
+                    core?.let { volume ->
+                        onProgress(
+                            ArchiveImportProgress(
+                                percent = completedVolumes.toFloat() / totalVolumes,
+                                stage = ArchiveImportStage.CORE,
+                                currentVolumeIndex = volume.header.volumeIndex,
+                                totalVolumes = totalVolumes,
+                            ),
+                        )
+                        manifest = coreInstaller.importCore(volume, replaceExistingLite)
+                        coreImported = true
+                        dataChanged = true
+                        completedVolumes++
+                    }
+
+                    val expectedMediaIndices =
+                        manifest?.volumes
+                            ?.filter { it.role == ArchiveVolumeRole.MEDIA }
+                            ?.map { it.index }
+                    if (expectedMediaIndices != null &&
+                        mediaVolumes.any { it.header.volumeIndex !in expectedMediaIndices }
+                    ) {
+                        throw InvalidArchiveFile("Selected media volume is not listed in the core manifest")
+                    }
+
+                    val importedMediaIndices = mutableListOf<Int>()
+                    mediaVolumes.forEach { volume ->
+                        onProgress(
+                            ArchiveImportProgress(
+                                percent = completedVolumes.toFloat() / totalVolumes,
+                                stage = ArchiveImportStage.MEDIA,
+                                currentVolumeIndex = volume.header.volumeIndex,
+                                totalVolumes = totalVolumes,
+                            ),
+                        )
+                        mediaInstaller.importVolume(volume)
+                        importedMediaIndices += volume.header.volumeIndex
+                        dataChanged = true
+                        completedVolumes++
+                    }
+
+                    val liteModeReady = coreImported || liteDatabase.hasChatData()
+                    if (dataChanged && liteModeReady) {
+                        analyticsRepository.notifyLiteImportDone()
+                        importNotified = true
+                    }
+
+                    onProgress(
+                        ArchiveImportProgress(
+                            percent = 1f,
+                            stage = ArchiveImportStage.COMPLETE,
+                            totalVolumes = totalVolumes,
+                        ),
+                    )
+
+                    ArchiveImportResult(
+                        archiveId = group.archiveId,
+                        coreImported = coreImported,
+                        importedMediaVolumeIndices = importedMediaIndices,
+                        missingMediaVolumeIndices = manifest?.missingMediaVolumeIndices(importedMediaIndices).orEmpty(),
+                        liteModeReady = liteModeReady,
+                    )
+                } catch (e: Exception) {
+                    operationFailure = e
+                    throw e
+                } finally {
+                    if (dataChanged &&
+                        !importNotified &&
+                        (coreImported || liteDatabase.hasChatData()) &&
+                        operationFailure != null
+                    ) {
+                        try {
+                            analyticsRepository.notifyLiteImportDone()
+                        } catch (notificationError: Exception) {
+                            operationFailure.addSuppressed(notificationError)
+                        }
+                    }
+                }
+            }
+
+        private fun validateGroup(
+            archiveId: UUID,
+            volumes: List<ArchiveVolumeDocument>,
+        ) {
+            if (volumes.isEmpty() || volumes.any { it.header.archiveId != archiveId }) {
+                throw InvalidArchiveFile("Selected archive volumes do not belong to one archive")
+            }
+
+            val volumeKeys = volumes.map { it.header.role to it.header.volumeIndex }
+            if (volumeKeys.distinct().size != volumeKeys.size) {
+                throw InvalidArchiveFile("More than one file was selected for the same archive volume")
+            }
+            if (volumes.map { it.header.formatVersion }.distinct().size > 1) {
+                throw InvalidArchiveFile("Selected archive volumes use incompatible formats")
+            }
+        }
+
+        private fun readDocumentMetadata(
+            resolver: ContentResolver,
+            uri: Uri,
+        ): Pair<String, Long?> {
+            val cursor =
+                resolver.query(
+                    uri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                    null,
+                    null,
+                    null,
+                )
+            return cursor.use { result ->
+                if (result == null || !result.moveToFirst()) {
+                    return@use uri.lastPathSegment.orEmpty() to null
+                }
+
+                val displayName = result.stringOrNull(OpenableColumns.DISPLAY_NAME) ?: uri.lastPathSegment.orEmpty()
+                val size = result.longOrNull(OpenableColumns.SIZE)?.takeIf { it >= 0L }
+                displayName to size
+            } ?: (uri.lastPathSegment.orEmpty() to null)
+        }
+
+        private fun Cursor.stringOrNull(column: String): String? {
+            val index = getColumnIndex(column)
+            return if (index >= 0 && !isNull(index)) getString(index) else null
+        }
+
+        private fun Cursor.longOrNull(column: String): Long? {
+            val index = getColumnIndex(column)
+            return if (index >= 0 && !isNull(index)) getLong(index) else null
+        }
+
+        private companion object {
+            val VOLUME_ORDER =
+                compareBy<ArchiveVolumeDocument>(
+                    { it.header.role.code },
+                    { it.header.volumeIndex },
+                )
+        }
+    }

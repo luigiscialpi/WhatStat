@@ -1,0 +1,186 @@
+package it.luigiscialpi.chatstat.ui.screen.archive
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import it.luigiscialpi.chatstat.R
+import it.luigiscialpi.chatstat.data.archive.ArchiveEncryptionUnavailableException
+import it.luigiscialpi.chatstat.data.archive.ArchiveImportGroup
+import it.luigiscialpi.chatstat.data.archive.ArchiveImportJobState
+import it.luigiscialpi.chatstat.data.archive.ArchiveImportProgress
+import it.luigiscialpi.chatstat.data.archive.ArchiveImportStage
+import it.luigiscialpi.chatstat.data.archive.ArchiveImportStatus
+import it.luigiscialpi.chatstat.data.archive.ArchiveImporter
+import it.luigiscialpi.chatstat.data.archive.ArchiveInsufficientStorageException
+import it.luigiscialpi.chatstat.data.archive.InvalidArchiveFile
+import it.luigiscialpi.chatstat.data.archive.UnsupportedArchiveVersion
+import it.luigiscialpi.chatstat.service.ArchiveImportService
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class ArchiveImportViewModel
+    @Inject
+    constructor(
+        @ApplicationContext private val context: Context,
+        private val archiveImporter: ArchiveImporter,
+    ) : ViewModel() {
+        private val mutableState = MutableStateFlow(ArchiveImportScreenState())
+        val state: StateFlow<ArchiveImportScreenState> = mutableState.asStateFlow()
+
+        init {
+            viewModelScope.launch {
+                ArchiveImportStatus.state.collect { jobState ->
+                    mutableState.update { current ->
+                        current.copy(
+                            jobState = jobState,
+                            error = (jobState as? ArchiveImportJobState.Failed)?.error?.toUiError(),
+                        )
+                    }
+                }
+            }
+        }
+
+        fun onDocumentsSelected(uris: List<Uri>) {
+            if (uris.isEmpty()) return
+
+            ArchiveImportStatus.reset()
+            mutableState.update {
+                it.copy(
+                    isScanning = true,
+                    groups = emptyList(),
+                    jobState = ArchiveImportJobState.Idle,
+                    error = null,
+                )
+            }
+            viewModelScope.launch {
+                try {
+                    uris.forEach { uri ->
+                        context.contentResolver.takePersistableUriPermission(
+                            uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                        )
+                    }
+                    val groups = archiveImporter.scan(uris)
+                    mutableState.update { it.copy(isScanning = false, groups = groups) }
+                    if (groups.isEmpty()) {
+                        mutableState.update {
+                            it.copy(error = ArchiveImportUiError(R.string.archive_import_error_no_files))
+                        }
+                    }
+                } catch (e: Exception) {
+                    mutableState.update {
+                        it.copy(isScanning = false, error = e.toUiError())
+                    }
+                }
+            }
+        }
+
+        fun importGroup(group: ArchiveImportGroup) {
+            startImport(group, replaceExistingLite = false)
+        }
+
+        fun confirmReplacement() {
+            val group =
+                (mutableState.value.jobState as? ArchiveImportJobState.AwaitingReplacementConfirmation)?.group
+                    ?: return
+            startImport(group, replaceExistingLite = true)
+        }
+
+        fun dismissReplacementConfirmation() {
+            ArchiveImportStatus.reset()
+            mutableState.update { it.copy(jobState = ArchiveImportJobState.Idle) }
+        }
+
+        fun consumeCompletion() {
+            ArchiveImportStatus.reset()
+            mutableState.update { it.copy(jobState = ArchiveImportJobState.Idle) }
+        }
+
+        fun dismissError() {
+            mutableState.update { it.copy(error = null) }
+        }
+
+        private fun startImport(
+            group: ArchiveImportGroup,
+            replaceExistingLite: Boolean,
+        ) {
+            ArchiveImportStatus.reset()
+            mutableState.update {
+                it.copy(
+                    jobState =
+                        ArchiveImportJobState.Running(
+                            archiveId = group.archiveId,
+                            progress =
+                                ArchiveImportProgress(
+                                    percent = 0f,
+                                    stage = ArchiveImportStage.SCANNING,
+                                    totalVolumes = group.volumes.size,
+                                ),
+                        ),
+                    error = null,
+                )
+            }
+            try {
+                val intent =
+                    Intent(context, ArchiveImportService::class.java)
+                        .setAction(ArchiveImportService.ACTION_START)
+                        .putStringArrayListExtra(
+                            ArchiveImportService.EXTRA_URIS,
+                            ArrayList(group.volumes.map { it.uri.toString() }),
+                        )
+                        .putExtra(ArchiveImportService.EXTRA_ARCHIVE_ID, group.archiveId.toString())
+                        .putExtra(ArchiveImportService.EXTRA_REPLACE_LITE, replaceExistingLite)
+                context.startForegroundService(intent)
+            } catch (e: Exception) {
+                ArchiveImportStatus.publish(ArchiveImportJobState.Failed(e))
+            }
+        }
+
+        private fun Exception.toUiError(): ArchiveImportUiError =
+            when (this) {
+                is ArchiveInsufficientStorageException ->
+                    ArchiveImportUiError(
+                        messageRes = R.string.archive_import_error_storage,
+                        requiredMegabytes = toMegabytes(requiredBytes),
+                        availableMegabytes = toMegabytes(availableBytes),
+                    )
+                is ArchiveEncryptionUnavailableException ->
+                    ArchiveImportUiError(R.string.archive_import_error_encrypted)
+                is UnsupportedArchiveVersion ->
+                    ArchiveImportUiError(R.string.archive_import_error_version)
+                is InvalidArchiveFile ->
+                    ArchiveImportUiError(R.string.archive_import_error_invalid)
+                is SecurityException ->
+                    ArchiveImportUiError(R.string.archive_import_error_permission)
+                else ->
+                    ArchiveImportUiError(R.string.archive_import_error_generic)
+            }
+
+        private fun toMegabytes(bytes: Long): Long {
+            val megabyte = 1024L * 1024L
+            return bytes / megabyte + if (bytes % megabyte == 0L) 0L else 1L
+        }
+    }
+
+data class ArchiveImportScreenState(
+    val isScanning: Boolean = false,
+    val groups: List<ArchiveImportGroup> = emptyList(),
+    val jobState: ArchiveImportJobState = ArchiveImportJobState.Idle,
+    val error: ArchiveImportUiError? = null,
+)
+
+data class ArchiveImportUiError(
+    val messageRes: Int,
+    val requiredMegabytes: Long? = null,
+    val availableMegabytes: Long? = null,
+)

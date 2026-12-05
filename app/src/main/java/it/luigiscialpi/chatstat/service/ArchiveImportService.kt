@@ -1,0 +1,196 @@
+package it.luigiscialpi.chatstat.service
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.net.Uri
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import dagger.hilt.android.AndroidEntryPoint
+import it.luigiscialpi.chatstat.MainActivity
+import it.luigiscialpi.chatstat.R
+import it.luigiscialpi.chatstat.data.archive.ArchiveImportGroup
+import it.luigiscialpi.chatstat.data.archive.ArchiveImportJobState
+import it.luigiscialpi.chatstat.data.archive.ArchiveImportProgress
+import it.luigiscialpi.chatstat.data.archive.ArchiveImportStage
+import it.luigiscialpi.chatstat.data.archive.ArchiveImportStatus
+import it.luigiscialpi.chatstat.data.archive.ArchiveImporter
+import it.luigiscialpi.chatstat.data.archive.ArchiveReplacementConfirmationRequired
+import it.luigiscialpi.chatstat.data.archive.InvalidArchiveFile
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import java.io.IOException
+import java.util.UUID
+import javax.inject.Inject
+
+@AndroidEntryPoint
+class ArchiveImportService : Service() {
+    @Inject
+    lateinit var archiveImporter: ArchiveImporter
+
+    private val notificationManager by lazy {
+        getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+    }
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var importJob: Job? = null
+
+    companion object {
+        const val ACTION_START = "it.luigiscialpi.chatstat.action.ARCHIVE_IMPORT_START"
+        const val EXTRA_URIS = "archive_import_uris"
+        const val EXTRA_ARCHIVE_ID = "archive_import_id"
+        const val EXTRA_REPLACE_LITE = "archive_import_replace_lite"
+
+        private const val CHANNEL_ID = SetupService.CHANNEL_ID
+        private const val NOTIFICATION_ID = 1004
+    }
+
+    override fun onStartCommand(
+        intent: Intent?,
+        flags: Int,
+        startId: Int,
+    ): Int {
+        if (intent?.action != ACTION_START) {
+            stopSelfResult(startId)
+            return START_NOT_STICKY
+        }
+        if (importJob?.isActive == true) return START_NOT_STICKY
+
+        val uriStrings = intent.getStringArrayListExtra(EXTRA_URIS)
+        val archiveIdValue = intent.getStringExtra(EXTRA_ARCHIVE_ID)
+        if (uriStrings.isNullOrEmpty() || archiveIdValue.isNullOrBlank()) {
+            ArchiveImportStatus.publish(
+                ArchiveImportJobState.Failed(InvalidArchiveFile("Archive import request is incomplete")),
+            )
+            stopSelfResult(startId)
+            return START_NOT_STICKY
+        }
+        val archiveId =
+            try {
+                UUID.fromString(archiveIdValue)
+            } catch (e: IllegalArgumentException) {
+                ArchiveImportStatus.publish(
+                    ArchiveImportJobState.Failed(InvalidArchiveFile("Archive import request contains an invalid ID", e)),
+                )
+                stopSelfResult(startId)
+                return START_NOT_STICKY
+            }
+
+        val replaceExistingLite = intent.getBooleanExtra(EXTRA_REPLACE_LITE, false)
+        startForeground(
+            NOTIFICATION_ID,
+            buildNotification(
+                ArchiveImportProgress(
+                    percent = 0f,
+                    stage = ArchiveImportStage.SCANNING,
+                    totalVolumes = uriStrings.size,
+                ),
+            ),
+        )
+        ArchiveImportStatus.publish(
+            ArchiveImportJobState.Running(
+                archiveId = archiveId,
+                progress =
+                    ArchiveImportProgress(
+                        percent = 0f,
+                        stage = ArchiveImportStage.SCANNING,
+                        totalVolumes = uriStrings.size,
+                    ),
+            ),
+        )
+        importJob =
+            serviceScope.launch {
+                var group: ArchiveImportGroup? = null
+                try {
+                    val groups = archiveImporter.scan(uriStrings.map(Uri::parse))
+                    group =
+                        groups.singleOrNull { it.archiveId == archiveId }
+                            ?: throw InvalidArchiveFile("Selected archive group was not found")
+                    val result =
+                        archiveImporter.importGroup(
+                            group = group,
+                            replaceExistingLite = replaceExistingLite,
+                            onProgress = { progress -> publishProgress(archiveId, progress) },
+                        )
+                    ArchiveImportStatus.publish(ArchiveImportJobState.Completed(result))
+                } catch (e: ArchiveReplacementConfirmationRequired) {
+                    group?.let {
+                        ArchiveImportStatus.publish(ArchiveImportJobState.AwaitingReplacementConfirmation(it))
+                    } ?: ArchiveImportStatus.publish(ArchiveImportJobState.Failed(e))
+                } catch (e: CancellationException) {
+                    ArchiveImportStatus.publish(
+                        ArchiveImportJobState.Failed(IOException("Archive import was cancelled", e)),
+                    )
+                    throw e
+                } catch (e: Exception) {
+                    ArchiveImportStatus.publish(ArchiveImportJobState.Failed(e))
+                } finally {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelfResult(startId)
+                }
+            }
+
+        return START_NOT_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        super.onDestroy()
+        importJob?.cancel()
+        serviceScope.cancel()
+        notificationManager.cancel(NOTIFICATION_ID)
+    }
+
+    private fun publishProgress(
+        archiveId: UUID,
+        progress: ArchiveImportProgress,
+    ) {
+        ArchiveImportStatus.publish(
+            ArchiveImportJobState.Running(
+                archiveId = archiveId,
+                progress = progress,
+            ),
+        )
+        notificationManager.notify(NOTIFICATION_ID, buildNotification(progress))
+    }
+
+    private fun buildNotification(progress: ArchiveImportProgress): Notification {
+        val text =
+            when {
+                progress.stage == ArchiveImportStage.SCANNING ->
+                    getString(R.string.archive_import_notification_scanning)
+                progress.stage == ArchiveImportStage.CORE ->
+                    getString(R.string.archive_import_notification_core)
+                progress.stage == ArchiveImportStage.MEDIA && progress.currentVolumeIndex != null ->
+                    getString(R.string.archive_import_notification_media, progress.currentVolumeIndex)
+                else -> getString(R.string.archive_import_notification_starting)
+            }
+        val pendingIntent =
+            PendingIntent.getActivity(
+                this,
+                1004,
+                Intent(this, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                },
+                PendingIntent.FLAG_IMMUTABLE,
+            )
+        val progressInt = (progress.percent * 100).toInt().coerceIn(0, 100)
+
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle(getString(R.string.archive_import_notification_title))
+            .setContentText(text)
+            .setSmallIcon(R.drawable.ic_launcher)
+            .setOngoing(true)
+            .setProgress(100, progressInt, progressInt == 0)
+            .setContentIntent(pendingIntent)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+    }
+}

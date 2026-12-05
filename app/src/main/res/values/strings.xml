@@ -567,4 +567,36 @@
     <string name="monthly_reminder_notif_channel_desc">Monthly nudge to check your WhatsApp stats</string>
     <string name="drawer_monthly_reminder">Monthly reminder</string>
 
+    <string name="archive_import_title">Restore ChatStat archive</string>
+    <string name="archive_import_entry">Restore from archive</string>
+    <string name="archive_import_intro">Select one or more .chatstat files. Files from different archives are grouped separately. Import one group at a time.</string>
+    <string name="archive_import_select_files">Select archive files</string>
+    <string name="archive_import_groups_title">Archive groups</string>
+    <string name="archive_import_archive_id">Archive %1$s</string>
+    <string name="archive_import_group_summary">Core: %1$s; media volumes: %2$s</string>
+    <string name="archive_import_core_present">included</string>
+    <string name="archive_import_core_missing">not selected</string>
+    <string name="archive_import_no_media">none</string>
+    <string name="archive_import_import_button">Import group</string>
+    <string name="archive_import_encrypted_notice">Encrypted archives are not supported yet.</string>
+    <string name="archive_import_notification_title">Restoring ChatStat archive</string>
+    <string name="archive_import_notification_starting">Starting archive import...</string>
+    <string name="archive_import_notification_scanning">Checking archive files...</string>
+    <string name="archive_import_notification_core">Restoring core data...</string>
+    <string name="archive_import_notification_media">Importing media volume %1$d...</string>
+    <string name="archive_import_success">Archive restored. You can delete the selected files to free storage.</string>
+    <string name="archive_import_media_only_success">Media volumes imported. Import the matching core to show their files. Delete selected source files to free storage.</string>
+    <string name="archive_import_missing_media">Media volumes not selected: %1$s. You can import them later.</string>
+    <string name="archive_import_replace_title">Replace Lite data?</string>
+    <string name="archive_import_replace_message">This archive will replace current Lite chats, contacts and preferences. Existing archive media stays on this device.</string>
+    <string name="archive_import_replace_confirm">Replace</string>
+    <string name="archive_import_error_storage">Not enough free space. Need %1$d MB; available %2$d MB.</string>
+    <string name="archive_import_error_encrypted">This archive is encrypted. Passphrase import will be available in a later update.</string>
+    <string name="archive_import_error_version">This archive format version is not supported.</string>
+    <string name="archive_import_error_invalid">Could not read the selected archive. Check the files and try again.</string>
+    <string name="archive_import_error_permission">The storage provider did not grant persistent read access. Select the files again or copy them to device storage.</string>
+    <string name="archive_import_error_generic">Import failed. Check free space and file access, then try again.</string>
+    <string name="archive_import_error_no_files">No archive files were found. Select at least one .chatstat file.</string>
+    <string name="archive_lite_reset_warning">Clearing Lite data also deletes media volumes imported from a ChatStat archive. Export them first if you want to keep them.</string>
+    <string name="delete_chat_confirm_last_lite">Delete &quot;%1$s&quot; and all its messages? This is the last Lite chat. Deleting it also removes imported archive media and Lite data.</string>
 </resources>

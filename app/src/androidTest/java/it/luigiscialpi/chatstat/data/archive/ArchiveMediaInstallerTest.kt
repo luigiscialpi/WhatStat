@@ -1,0 +1,183 @@
+package it.luigiscialpi.chatstat.data.archive
+
+import android.content.Context
+import android.content.ContextWrapper
+import android.net.Uri
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+@RunWith(AndroidJUnit4::class)
+class ArchiveMediaInstallerTest {
+    @Test
+    fun installsMultipleVolumesAndReimportsIdempotently() {
+        val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
+        val workDirectory = File(baseContext.cacheDir, "archive_media_import_${UUID.randomUUID()}")
+        assertTrue(workDirectory.mkdirs())
+        val filesDirectory = File(workDirectory, "app-files")
+        assertTrue(filesDirectory.mkdirs())
+        val context =
+            object : ContextWrapper(baseContext) {
+                override fun getApplicationContext(): Context = this
+
+                override fun getFilesDir(): File = filesDirectory
+            }
+        val archiveId = UUID.randomUUID()
+        val firstVolume =
+            createMediaVolume(
+                workDirectory = workDirectory,
+                archiveId = archiveId,
+                index = 1,
+                entries = mapOf("WhatsApp Images/photo.jpg" to byteArrayOf(1, 2, 3)),
+            )
+        val secondVolume =
+            createMediaVolume(
+                workDirectory = workDirectory,
+                archiveId = archiveId,
+                index = 2,
+                entries =
+                    mapOf(
+                        "WhatsApp Audio/voice.opus" to byteArrayOf(4, 5, 6),
+                        "WhatsApp Documents/readme.txt" to byteArrayOf(7, 8, 9),
+                    ),
+            )
+        val installer = ArchiveMediaInstaller(context, PlainArchiveStreamFactory)
+
+        try {
+            installer.importVolume(volumeDocument(firstVolume))
+            installer.importVolume(volumeDocument(secondVolume))
+
+            val archiveRoot = File(filesDirectory, "lite_media/lite_archive_$archiveId")
+            assertArrayEquals(
+                byteArrayOf(4, 5, 6),
+                File(archiveRoot, "files/WhatsApp Audio/voice.opus").readBytes(),
+            )
+            assertEquals(
+                "lite_archive_$archiveId/files/WhatsApp Audio/voice.opus",
+                ArchivePaths.localPathFor(archiveId, 2, "WhatsApp Audio/voice.opus"),
+            )
+            assertEquals(
+                listOf("WhatsApp Images/photo.jpg"),
+                zipEntryNames(File(archiveRoot, "media/1.zip")),
+            )
+            assertEquals(
+                listOf("WhatsApp Documents/readme.txt"),
+                zipEntryNames(File(archiveRoot, "media/2.zip")),
+            )
+
+            installer.importVolume(volumeDocument(firstVolume))
+
+            assertEquals(
+                listOf("WhatsApp Images/photo.jpg"),
+                zipEntryNames(File(archiveRoot, "media/1.zip")),
+            )
+            assertEquals(
+                listOf("WhatsApp Documents/readme.txt"),
+                zipEntryNames(File(archiveRoot, "media/2.zip")),
+            )
+            assertArrayEquals(
+                byteArrayOf(4, 5, 6),
+                File(archiveRoot, "files/WhatsApp Audio/voice.opus").readBytes(),
+            )
+        } finally {
+            workDirectory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsPathTraversalBeforeInstallingMedia() {
+        val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
+        val workDirectory = File(baseContext.cacheDir, "archive_media_invalid_${UUID.randomUUID()}")
+        assertTrue(workDirectory.mkdirs())
+        val filesDirectory = File(workDirectory, "app-files")
+        assertTrue(filesDirectory.mkdirs())
+        val context =
+            object : ContextWrapper(baseContext) {
+                override fun getApplicationContext(): Context = this
+
+                override fun getFilesDir(): File = filesDirectory
+            }
+        val archiveId = UUID.randomUUID()
+        val invalidVolume =
+            createMediaVolume(
+                workDirectory = workDirectory,
+                archiveId = archiveId,
+                index = 1,
+                entries = mapOf("../outside.mp4" to byteArrayOf(1, 2, 3)),
+            )
+        val installer = ArchiveMediaInstaller(context, PlainArchiveStreamFactory)
+
+        try {
+            try {
+                installer.importVolume(volumeDocument(invalidVolume))
+                throw AssertionError("Expected invalid media path rejection")
+            } catch (_: InvalidArchiveFile) {
+            }
+
+            assertFalse(File(filesDirectory, "outside.mp4").exists())
+            val archiveRoot = File(filesDirectory, "lite_media/lite_archive_$archiveId")
+            assertFalse(archiveRoot.walkTopDown().any { it.name.startsWith(".chatstat-import-") })
+        } finally {
+            workDirectory.deleteRecursively()
+        }
+    }
+
+    private fun createMediaVolume(
+        workDirectory: File,
+        archiveId: UUID,
+        index: Int,
+        entries: Map<String, ByteArray>,
+    ): File {
+        val file = File(workDirectory, "media-$index.chatstat")
+        val header =
+            ArchiveHeader(
+                role = ArchiveVolumeRole.MEDIA,
+                volumeIndex = index,
+                archiveId = archiveId,
+            )
+        FileOutputStream(file).use { output ->
+            header.writeTo(output)
+            ZipOutputStream(output).use { zip ->
+                entries.forEach { (entryName, contents) ->
+                    zip.putNextEntry(ZipEntry(entryName))
+                    zip.write(contents)
+                    zip.closeEntry()
+                }
+            }
+        }
+        return file
+    }
+
+    private fun volumeDocument(file: File): ArchiveVolumeDocument {
+        val header = FileInputStream(file).use(ArchiveHeader::readFrom)
+        return ArchiveVolumeDocument(
+            uri = Uri.fromFile(file),
+            displayName = file.name,
+            header = header,
+            sizeBytes = file.length(),
+        )
+    }
+
+    private fun zipEntryNames(file: File): List<String> =
+        ZipInputStream(FileInputStream(file)).use { zip ->
+            buildList {
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    add(entry.name)
+                    zip.closeEntry()
+                }
+            }
+        }
+}

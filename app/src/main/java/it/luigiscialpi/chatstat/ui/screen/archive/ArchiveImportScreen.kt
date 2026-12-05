@@ -1,0 +1,318 @@
+package it.luigiscialpi.chatstat.ui.screen.archive
+
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import it.luigiscialpi.chatstat.R
+import it.luigiscialpi.chatstat.data.archive.ArchiveImportGroup
+import it.luigiscialpi.chatstat.data.archive.ArchiveImportJobState
+import it.luigiscialpi.chatstat.data.archive.ArchiveImportStage
+import it.luigiscialpi.chatstat.ui.component.SimpleScreenHeader
+
+@Composable
+@Suppress("FunctionName")
+fun ArchiveImportScreen(
+    onNavigateBack: () -> Unit,
+    onImportComplete: () -> Unit,
+    viewModel: ArchiveImportViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsState()
+    val context = LocalContext.current
+    val picker =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenMultipleDocuments(),
+            onResult = viewModel::onDocumentsSelected,
+        )
+    val completedResult = (state.jobState as? ArchiveImportJobState.Completed)?.result
+
+    LaunchedEffect(completedResult) {
+        if (completedResult?.liteModeReady == true) {
+            val message =
+                if (completedResult.missingMediaVolumeIndices.isEmpty()) {
+                    context.getString(R.string.archive_import_success)
+                } else {
+                    context.getString(
+                        R.string.archive_import_missing_media,
+                        completedResult.missingMediaVolumeIndices.joinToString(),
+                    )
+                }
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            viewModel.consumeCompletion()
+            onImportComplete()
+        }
+    }
+
+    Column(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState()),
+    ) {
+        SimpleScreenHeader(
+            title = stringResource(R.string.archive_import_title),
+            onBack = onNavigateBack,
+        )
+
+        Column(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.archive_import_intro),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            OutlinedButton(
+                onClick = { picker.launch(arrayOf("*/*")) },
+                enabled = !state.isScanning && state.jobState !is ArchiveImportJobState.Running,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(56.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.FolderOpen,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.size(8.dp))
+                Text(stringResource(R.string.archive_import_select_files))
+            }
+
+            if (state.isScanning) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.archive_import_notification_scanning),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+
+            state.error?.let { error ->
+                val errorText =
+                    if (error.requiredMegabytes != null && error.availableMegabytes != null) {
+                        stringResource(
+                            error.messageRes,
+                            error.requiredMegabytes,
+                            error.availableMegabytes,
+                        )
+                    } else {
+                        stringResource(error.messageRes)
+                    }
+                Card(
+                    colors =
+                        CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                        ),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = errorText,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        TextButton(onClick = viewModel::dismissError) {
+                            Text(stringResource(R.string.dialog_close))
+                        }
+                    }
+                }
+            }
+
+            (state.jobState as? ArchiveImportJobState.Running)?.let { running ->
+                val progress = running.progress
+                val label =
+                    when (progress.stage) {
+                        ArchiveImportStage.SCANNING ->
+                            stringResource(R.string.archive_import_notification_scanning)
+                        ArchiveImportStage.CORE -> stringResource(R.string.archive_import_notification_core)
+                        ArchiveImportStage.MEDIA ->
+                            stringResource(
+                                R.string.archive_import_notification_media,
+                                progress.currentVolumeIndex ?: 0,
+                            )
+                        ArchiveImportStage.COMPLETE -> stringResource(R.string.archive_import_notification_core)
+                    }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    LinearProgressIndicator(
+                        progress = { progress.percent.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            (state.jobState as? ArchiveImportJobState.Completed)?.result
+                ?.takeIf { !it.liteModeReady }
+                ?.let { result ->
+                    Card(
+                        colors =
+                            CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            ),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.archive_import_media_only_success),
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                            if (result.missingMediaVolumeIndices.isNotEmpty()) {
+                                Text(
+                                    text =
+                                        stringResource(
+                                            R.string.archive_import_missing_media,
+                                            result.missingMediaVolumeIndices.joinToString(),
+                                        ),
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            }
+                            TextButton(onClick = viewModel::consumeCompletion) {
+                                Text(stringResource(R.string.dialog_close))
+                            }
+                        }
+                    }
+                }
+
+            if (state.groups.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.archive_import_groups_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                state.groups.forEach { group ->
+                    ArchiveImportGroupCard(
+                        group = group,
+                        enabled = state.jobState !is ArchiveImportJobState.Running,
+                        onImport = { viewModel.importGroup(group) },
+                    )
+                }
+            }
+        }
+    }
+
+    val pendingReplacement =
+        (state.jobState as? ArchiveImportJobState.AwaitingReplacementConfirmation)?.group
+    if (pendingReplacement != null) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissReplacementConfirmation,
+            title = { Text(stringResource(R.string.archive_import_replace_title)) },
+            text = { Text(stringResource(R.string.archive_import_replace_message)) },
+            confirmButton = {
+                TextButton(onClick = viewModel::confirmReplacement) {
+                    Text(stringResource(R.string.archive_import_replace_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissReplacementConfirmation) {
+                    Text(stringResource(R.string.dialog_cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ArchiveImportGroupCard(
+    group: ArchiveImportGroup,
+    enabled: Boolean,
+    onImport: () -> Unit,
+) {
+    val coreLabel =
+        stringResource(
+            if (group.core != null) {
+                R.string.archive_import_core_present
+            } else {
+                R.string.archive_import_core_missing
+            },
+        )
+    val mediaIndices =
+        group.mediaVolumes
+            .joinToString { it.header.volumeIndex.toString() }
+            .ifEmpty { stringResource(R.string.archive_import_no_media) }
+    val encrypted = group.volumes.any { it.header.encrypted }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text =
+                    stringResource(
+                        R.string.archive_import_archive_id,
+                        group.archiveId.toString().take(8),
+                    ),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(R.string.archive_import_group_summary, coreLabel, mediaIndices),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (encrypted) {
+                Text(
+                    text = stringResource(R.string.archive_import_encrypted_notice),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            Button(
+                onClick = onImport,
+                enabled = enabled && !encrypted,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.archive_import_import_button))
+            }
+        }
+    }
+}
