@@ -10,6 +10,8 @@ import it.luigiscialpi.chatstat.data.lite.LiteSchema
 import it.luigiscialpi.chatstat.data.preferences.BadgeUnlockStore
 import it.luigiscialpi.chatstat.data.preferences.SenderColorOverrideStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.decodeFromString
@@ -54,6 +56,8 @@ class ArchiveCoreInstaller
             replaceExistingLite: Boolean,
             onProgress: (Float?) -> Unit,
         ): ArchiveManifest {
+            val coroutineContext = currentCoroutineContext()
+            coroutineContext.ensureActive()
             val expectedHeader = volume.header
             if (expectedHeader.role != ArchiveVolumeRole.CORE || expectedHeader.volumeIndex != 0) {
                 throw InvalidArchiveFile("Selected core volume has an invalid header")
@@ -89,6 +93,7 @@ class ArchiveCoreInstaller
 
                     ZipInputStream(payload, Charsets.UTF_8).use { archiveZip ->
                         while (true) {
+                            coroutineContext.ensureActive()
                             val entry = archiveZip.nextEntry ?: break
                             val entryName = normalizedEntryName(entry)
                             validateCorePath(entryName)
@@ -153,6 +158,7 @@ class ArchiveCoreInstaller
                     decodeRequired<ArchivedSenderColorOverrides>(senderColorBytes, "Sender color preferences")
                 validateManifest(manifest, expectedHeader)
 
+                coroutineContext.ensureActive()
                 val msgstoreDb = File(payloadDirectory, MSGSTORE_ENTRY)
                 val waDb = File(payloadDirectory, WA_DB_ENTRY)
                 val counts = migrateAndValidateDatabases(msgstoreDb, waDb)
@@ -160,6 +166,7 @@ class ArchiveCoreInstaller
                     throw InvalidArchiveFile("Archive manifest counts do not match its databases")
                 }
 
+                coroutineContext.ensureActive()
                 val stagedAvatarInstall =
                     if (stagedAvatars.exists()) {
                         buildMergedAvatarDirectory(stagingRoot, stagedAvatars)
@@ -275,7 +282,7 @@ class ArchiveCoreInstaller
             }
         }
 
-        private fun buildMergedAvatarDirectory(
+        private suspend fun buildMergedAvatarDirectory(
             stagingRoot: File,
             importedAvatars: File,
         ): File {
@@ -293,13 +300,15 @@ class ArchiveCoreInstaller
             return mergedAvatars
         }
 
-        private fun copyDirectoryContents(
+        private suspend fun copyDirectoryContents(
             source: File,
             destination: File,
         ) {
             val canonicalSource = source.canonicalFile
-            source.walkTopDown().forEach { sourceFile ->
-                if (sourceFile == source) return@forEach
+            val coroutineContext = currentCoroutineContext()
+            for (sourceFile in source.walkTopDown()) {
+                coroutineContext.ensureActive()
+                if (sourceFile == source) continue
                 val canonicalFile = sourceFile.canonicalFile
                 if (!canonicalFile.path.startsWith(canonicalSource.path + File.separator)) {
                     throw IOException("Avatar entry is outside its source directory")
@@ -328,6 +337,7 @@ class ArchiveCoreInstaller
             badges: ArchivedBadgeUnlocks,
             senderColors: ArchivedSenderColorOverrides,
         ) {
+            val coroutineContext = currentCoroutineContext()
             val oldRootBadges = badgeUnlockStore.read(isLiteMode = false)
             val oldLiteBadges = badgeUnlockStore.read(isLiteMode = true)
             val oldSenderColors = senderColorOverrideStore.snapshot()
@@ -347,24 +357,31 @@ class ArchiveCoreInstaller
             val installed = mutableListOf<File>()
 
             try {
+                coroutineContext.ensureActive()
                 liteDatabase.close()
                 targets.forEach { target ->
+                    coroutineContext.ensureActive()
                     if (!target.exists()) return@forEach
                     val backup = File(backupDirectory, target.name)
                     moveFile(target, backup)
                     backups += target to backup
                 }
 
+                coroutineContext.ensureActive()
                 moveFile(msgstoreDb, File(context.filesDir, MSGSTORE_ENTRY))
                 installed += File(context.filesDir, MSGSTORE_ENTRY)
+                coroutineContext.ensureActive()
                 moveFile(waDb, File(context.filesDir, WA_DB_ENTRY))
                 installed += File(context.filesDir, WA_DB_ENTRY)
                 avatars?.let {
+                    coroutineContext.ensureActive()
                     moveFile(it, File(context.filesDir, "avatars"))
                     installed += File(context.filesDir, "avatars")
                 }
 
+                coroutineContext.ensureActive()
                 liteDatabase.ensureIndexes()
+                coroutineContext.ensureActive()
                 badgeUnlockStore.replace(
                     isLiteMode = false,
                     BadgeUnlockStore.Snapshot(
@@ -425,7 +442,7 @@ class ArchiveCoreInstaller
             }
         }
 
-        private fun writeEntry(
+        private suspend fun writeEntry(
             input: InputStream,
             target: File,
         ) {
@@ -435,13 +452,15 @@ class ArchiveCoreInstaller
             }
         }
 
-        private fun copyEntry(
+        private suspend fun copyEntry(
             input: InputStream,
             output: OutputStream,
         ): Long {
+            val coroutineContext = currentCoroutineContext()
             val buffer = ByteArray(BUFFER_SIZE)
             var totalBytes = 0L
             while (true) {
+                coroutineContext.ensureActive()
                 val bytesRead = input.read(buffer)
                 if (bytesRead < 0) break
                 storageGuard.requireChunkSpace(bytesRead)
@@ -451,11 +470,13 @@ class ArchiveCoreInstaller
             return totalBytes
         }
 
-        private fun readSmallEntry(input: InputStream): ByteArray {
+        private suspend fun readSmallEntry(input: InputStream): ByteArray {
+            val coroutineContext = currentCoroutineContext()
             val output = ByteArrayOutputStream()
             val buffer = ByteArray(BUFFER_SIZE)
             var totalBytes = 0
             while (true) {
+                coroutineContext.ensureActive()
                 val bytesRead = input.read(buffer)
                 if (bytesRead < 0) break
                 totalBytes += bytesRead

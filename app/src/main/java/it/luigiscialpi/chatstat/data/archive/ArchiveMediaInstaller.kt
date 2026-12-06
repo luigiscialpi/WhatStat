@@ -4,6 +4,8 @@ import android.content.Context
 import android.system.ErrnoException
 import android.system.Os
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -25,10 +27,12 @@ class ArchiveMediaInstaller
     ) {
         private val storageGuard = ArchiveStorageGuard(context.filesDir)
 
-        fun importVolume(
+        suspend fun importVolume(
             volume: ArchiveVolumeDocument,
             onProgress: (Float?) -> Unit = {},
         ) {
+            val coroutineContext = currentCoroutineContext()
+            coroutineContext.ensureActive()
             val header = volume.header
             if (header.role != ArchiveVolumeRole.MEDIA) {
                 throw InvalidArchiveFile("Media volume has an invalid role")
@@ -63,6 +67,7 @@ class ArchiveMediaInstaller
                         ZipOutputStream(FileOutputStream(stagedZip), Charsets.UTF_8).use { mediaZip ->
                             mediaZip.setLevel(0)
                             while (true) {
+                                coroutineContext.ensureActive()
                                 val entry = archiveZip.nextEntry ?: break
                                 val entryName = normalizedEntryName(entry)
                                 validateEntryPath(header, entryName)
@@ -124,12 +129,14 @@ class ArchiveMediaInstaller
             }
         }
 
-        private fun installStagedFiles(
+        private suspend fun installStagedFiles(
             stagingFiles: File,
             archiveRoot: File,
             volumeIndex: Int,
             stagedZip: File,
         ) {
+            val coroutineContext = currentCoroutineContext()
+            coroutineContext.ensureActive()
             stagingFiles.walkTopDown().filter(File::isFile).forEach { stagedFile ->
                 val relativePath = stagedFile.relativeTo(stagingFiles).invariantSeparatorsPath
                 val target = resolveInside(File(archiveRoot, "files"), relativePath)
@@ -219,13 +226,15 @@ class ArchiveMediaInstaller
             }
         }
 
-        private fun copyEntry(
+        private suspend fun copyEntry(
             input: InputStream,
             output: OutputStream,
         ): Long {
+            val coroutineContext = currentCoroutineContext()
             val buffer = ByteArray(BUFFER_SIZE)
             var totalBytes = 0L
             while (true) {
+                coroutineContext.ensureActive()
                 val bytesRead = input.read(buffer)
                 if (bytesRead < 0) break
                 storageGuard.requireChunkSpace(bytesRead)

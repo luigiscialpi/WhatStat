@@ -281,7 +281,6 @@ class MainViewModel
                     }
                     if (clearLite) {
                         analyticsRepository.fullResetLiteMode()
-                        File(context.filesDir, "lite_media").deleteRecursively()
                         badgeUnlockStore.clear(isLiteMode = true)
                     }
                 }

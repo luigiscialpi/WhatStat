@@ -9,6 +9,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import it.luigiscialpi.chatstat.data.lite.LiteDatabase
 import it.luigiscialpi.chatstat.data.repository.AnalyticsRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.UUID
@@ -29,8 +31,10 @@ class ArchiveImporter
             withContext(Dispatchers.IO) {
                 if (uris.isEmpty()) return@withContext emptyList()
 
+                val coroutineContext = currentCoroutineContext()
                 val documents =
                     uris.map { uri ->
+                        coroutineContext.ensureActive()
                         val display = readDocumentMetadata(context.contentResolver, uri)
                         val header =
                             context.contentResolver.openInputStream(uri)?.use(ArchiveHeader::readFrom)
@@ -57,6 +61,7 @@ class ArchiveImporter
             onProgress: (ArchiveImportProgress) -> Unit = {},
         ): ArchiveImportResult =
             withContext(Dispatchers.IO) {
+                val coroutineContext = currentCoroutineContext()
                 validateGroup(group.archiveId, group.volumes)
                 if (group.volumes.any { it.header.encrypted }) {
                     throw ArchiveEncryptionUnavailableException()
@@ -88,6 +93,7 @@ class ArchiveImporter
 
                 try {
                     core?.let { volume ->
+                        coroutineContext.ensureActive()
                         publishVolumeProgress(
                             volume,
                             ArchiveImportStage.CORE,
@@ -113,6 +119,7 @@ class ArchiveImporter
 
                     val importedMediaIndices = mutableListOf<Int>()
                     mediaVolumes.forEach { volume ->
+                        coroutineContext.ensureActive()
                         publishVolumeProgress(
                             volume,
                             ArchiveImportStage.MEDIA,
@@ -125,6 +132,7 @@ class ArchiveImporter
                         dataChanged = true
                     }
 
+                    coroutineContext.ensureActive()
                     val liteModeReady = coreImported || liteDatabase.hasChatData()
                     if (dataChanged && liteModeReady) {
                         analyticsRepository.notifyLiteImportDone()

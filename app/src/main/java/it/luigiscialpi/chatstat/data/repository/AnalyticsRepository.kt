@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.net.URI
 import java.util.UUID
 import java.util.regex.Pattern
@@ -177,12 +178,16 @@ class AnalyticsRepository
         }
 
         /**
-         * Cancellazione completa: elimina i file DB Lite, svuota la cache e disattiva la Lite mode.
+         * Cancellazione completa: elimina DB e media Lite, svuota la cache e disattiva la Lite mode.
          * Da chiamare solo quando l'utente ha eliminato l'ultima chat rimasta.
          */
         suspend fun fullResetLiteMode() =
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching { cacheManager.clearCache(resetWordIndexes = true) }
+                val mediaDirectory = File(liteDatabase.filesDir, "lite_media")
+                if (mediaDirectory.exists() && !mediaDirectory.deleteRecursively()) {
+                    throw IOException("Unable to delete Lite media directory")
+                }
                 liteDatabase.deleteAll()
                 setLiteMode(false)
             }

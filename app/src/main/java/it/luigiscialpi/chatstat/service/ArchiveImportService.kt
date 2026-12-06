@@ -158,6 +158,18 @@ class ArchiveImportService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onTimeout(
+        startId: Int,
+        fgsType: Int,
+    ) {
+        handleArchiveImportTimeout(
+            importJob = importJob,
+            startId = startId,
+            removeForegroundNotification = { stopForeground(STOP_FOREGROUND_REMOVE) },
+            stopService = ::stopSelf,
+        )
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         importJob?.cancel()
@@ -210,4 +222,15 @@ class ArchiveImportService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
     }
+}
+
+internal fun handleArchiveImportTimeout(
+    importJob: Job?,
+    startId: Int,
+    removeForegroundNotification: () -> Unit,
+    stopService: (Int) -> Unit,
+) {
+    importJob?.cancel(CancellationException("Archive import exceeded foreground service timeout"))
+    removeForegroundNotification()
+    stopService(startId)
 }

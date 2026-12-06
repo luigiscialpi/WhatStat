@@ -1,7 +1,7 @@
 # WhatStat - Piano di sviluppo: Archivio ChatStat (export/import completo)
 
 Data: 2026-12-05
-Stato: F1-F3 implementate a livello di codice. Le verifiche end-to-end di F2/F3 restano aperte. F4-PC e' avviata: ricevitore desktop ed export del solo core sono implementati; media, ripresa e UI restano da implementare. SAF e cloud sono sospesi.
+Stato: F1-F3 implementate. F2 e' chiusa. F3 e' accettata su Samsung: import UI/SAF, Media Gallery e riavvio verificati con fixture sintetica; la logica del timeout e' coperta da test. Il timeout Android reale (6 ore) non e' stato attivato. F4-PC e' avviata: ricevitore desktop ed export del solo core sono implementati; media, ripresa e UI restano da implementare. SAF e cloud sono sospesi.
 
 Scopo: esportare tutto cio' che ChatStat usa per le statistiche (DB messaggi, contatti, avatar, media, preferenze), in modo che sia importabile su un telefono SENZA root e poi ampliabile con nuovi import ZIP in Lite Mode.
 
@@ -394,7 +394,7 @@ Mette in uno ZIP (DEFLATED normale, e' piccolo) `manifest.json`, i due DB, `avat
 
 **Obiettivo:** ripristinare un archivio su un telefono qualsiasi, anche a pezzi.
 
-**Stato:** implementata; criteri end-to-end non ancora chiusi.
+**Stato:** implementata e accettata su Samsung. Import core+media via UI/SAF, Media Gallery, riavvio e permessi SAF persistenti verificati con fixture sintetica nel package Debug. La logica di `onTimeout` e' testata; il timeout Android reale non e' stato attivato.
 
 **File:**
 - `data/archive/ArchiveImporter.kt` (logica)
@@ -409,15 +409,23 @@ Il volume `core` viene validato prima dell'installazione: header, manifest, inte
 
 Ogni volume media viene letto in streaming. I file audio/video vengono installati fisicamente; gli altri restano nel relativo ZIP. L'import valida i percorsi, limita le entry a 50000, controlla lo spazio libero con una riserva di 32 MiB e sostituisce i file del volume in modo idempotente. Il risultato indica i volumi media attesi ma non selezionati.
 
-Il servizio foreground inizializza il canale di notifica condiviso se manca e pubblica avanzamento e stato. La percentuale indica i byte letti del singolo volume; scansione iniziale, verifica finale e volumi senza dimensione nota usano avanzamento indeterminato. A import completato aggiorna la modalita' Lite e invalida la cache. La schermata offre l'accesso da Setup e drawer, conferma la sostituzione e avvisa che reset Lite o eliminazione dell'ultima chat rimuovono anche i media archivio. Dopo l'import suggerisce di eliminare i file sorgente selezionati per liberare spazio.
+Il servizio foreground inizializza il canale di notifica condiviso se manca e pubblica avanzamento e stato. La percentuale indica i byte letti del singolo volume; scansione iniziale, verifica finale e volumi senza dimensione nota usano avanzamento indeterminato. Il servizio gestisce il timeout foreground di Android 15+, cancella il job, rimuove la notifica e si arresta. Scansione e copia controllano la cancellazione tra file e blocchi. L'estrazione media interrotta rimuove lo staging; un volume gia' in fase d'installazione termina per evitare un'installazione parziale. A import completato aggiorna la modalita' Lite e invalida la cache. La schermata offre l'accesso da Setup e drawer, conferma la sostituzione e avvisa che reset Lite o eliminazione dell'ultima chat rimuovono anche i media archivio. Dopo l'import suggerisce di eliminare i file sorgente selezionati per liberare spazio.
 
-**Test automatici:** `ArchiveCoreInstallerTest` verifica conferma prima della sostituzione, rifiuto di un core invalido senza perdita dei dati correnti e import di DB, contatti, preferenze e avatar. `ArchiveMediaInstallerTest` verifica due volumi, import ripetuto e rifiuto di path traversal. `ArchiveManifestTest` verifica il calcolo dei volumi media mancanti.
+Il reset Lite elimina anche `filesDir/lite_media`. Eliminare una chat non ultima conserva invece i volumi condivisi; eliminare l'ultima chat richiama il reset completo.
 
-**Verificato su device:** i 3 test Android mirati sono passati su Redmi Note 9 Pro (Android 12). L'intera suite non e' stata completata: i test performance richiedono `root_S.db`, `root_M.db` e `root_L.db`, assenti dal device; l'esecuzione e' stata interrotta a 24/27 test.
+**Test automatici:** `ArchiveCoreInstallerTest` verifica conferma prima della sostituzione, rifiuto di un core invalido senza perdita dei dati correnti e import di DB, contatti, preferenze e avatar. `ArchiveMediaInstallerTest` verifica due volumi, import ripetuto, rifiuto di path traversal e cancellazione durante l'estrazione con pulizia dello staging. `ArchiveManifestTest` verifica il calcolo dei volumi media mancanti. `ArchiveImporterEndToEndTest` importa un core e due volumi, verifica volume mancante, dati della Media Gallery, riapertura del DB, conservazione dei media dopo la cancellazione di una chat e pulizia dopo l'eliminazione dell'ultima chat.
 
-**Da verificare:** import end-to-end di core + 2 volumi con statistiche e Media Gallery; volume mancante, riavvio app e cancellazione chat; persistenza URI SAF e comportamento dei provider cloud; interruzione e timeout del foreground service su Android recente. I test su provider OneDrive/MEGA e trasferimento PC restano nello spike F0.
+**Verificato su device:** i 3 test Android mirati sono passati su Redmi Note 9 Pro (Android 12). L'intera suite non e' stata completata: i test performance richiedono `root_S.db`, `root_M.db` e `root_L.db`, assenti dal device; l'esecuzione e' stata interrotta a 24/27 test. Su Samsung SM-A366B (Android 17), `ArchiveCoreInstallerTest`, `ArchiveMediaInstallerTest` e `ArchiveImporterEndToEndTest` hanno completato `OK (5 tests)` con dati e directory temporanei. `ArchiveManifestTest` passa con il test JVM mirato. Debug e AndroidTest sono stati reinstallati senza disinstallare; al termine app chiusa (`pidof` vuoto, exit 1), `stay_on_while_plugged_in=2`.
 
-**Accettazione F3:** ancora aperta fino al completamento delle verifiche end-to-end indicate sopra. I test installer non sostituiscono la verifica della galleria e dei provider reali.
+**Aggiornamento lifecycle:** su Samsung, `ArchiveMediaInstallerTest` ha completato `OK (3 tests)`; `ArchiveCoreInstallerTest`, `ArchiveImporterEndToEndTest` e `ArchiveImportServiceTest` hanno completato `OK (4 tests)`. Build Debug/Release/AndroidTest e `ktlintCheck` passano. Il force-stop finale restituisce `exit=0`, `pidof` non trova il processo (`exit=1`) e `stay_on_while_plugged_in=2`. Il timeout Android e' gestito nel servizio, ma non e' stato forzato sul device.
+
+**Verifica UI/SAF su Samsung (2026-12-06):** selezionati insieme un core e un volume media dal picker. Import completato nel package Debug. Dopo il riavvio, la Dashboard mostra 2 messaggi e 2 media. Media Gallery mostra 1 immagine renderizzata e 1 audio; la preview immagine si apre. Force-stop: `exit=0`; `pidof` vuoto, `exit=1`. Il test strumentato temporaneo `selectedSafDocumentsRemainPersistedAfterRestart` passa (`OK (1 test)`) e conferma entrambi i permessi read dopo il riavvio. I dati Lite Debug ora sono sintetici; Release non toccata. Fixture e test temporaneo rimossi.
+
+**Test callback timeout:** `ArchiveImportServiceTimeoutTest` passa (`OK (1 test)`) e verifica cancellazione del job, rimozione notifica e arresto servizio. Il timeout Android reale non e' stato attivato: il limite `dataSync` e' di 6 ore.
+
+**Da verificare:** nessun flusso F3 manuale residuo. Il timeout di sistema resta non attivato sul device; la callback e' coperta dal test. I provider OneDrive/MEGA e il trasferimento PC restano nello spike F0/F4.
+
+**Accettazione F3:** completata. UI, picker SAF, Media Gallery, riavvio e persistenza dei permessi verificati su Samsung con fixture sintetica. La callback di timeout e' verificata in test; il timeout OS reale e' registrato come limite non bloccante.
 
 ### F4 - Export PC diretto
 
@@ -568,7 +576,7 @@ La dimensione volume resta configurabile secondo T14. Il passaggio della passphr
 - [ ] Test di parita' F2 eseguito e documentato (numeri Root vs archivio).
 - [ ] Nessuna stringa hardcoded; tutte le locale `res/values-*` aggiornate.
 - [ ] Servizi `ArchiveExportService` / `ArchiveImportService` dichiarati nel manifest (`dataSync`).
-- [ ] La cancellazione di una chat non tocca `lite_archive_*` (verificato a mano).
+- [x] La cancellazione di una chat non ultima conserva `lite_archive_*`; l'eliminazione dell'ultima chat richiama il reset Lite e rimuove `lite_media` (test strumentato isolato).
 - [ ] Avvisi di cancellazione (T12) presenti.
 - [ ] README aggiornato: nuova sezione "Archivio ChatStat", sezione 10 (privacy: l'archivio contiene le chat in chiaro se non cifrato), sezione 16 (roadmap), sezione 18 (limitazioni Lite).
 - [ ] Il report finale elenca cosa NON e' stato verificato su device reale.
