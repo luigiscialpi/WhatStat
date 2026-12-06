@@ -18,6 +18,8 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class PcArchiveTransferClientTest {
     @Test
@@ -78,6 +80,31 @@ class PcArchiveTransferClientTest {
                 }
             } finally {
                 session.close()
+            }
+        }
+    }
+
+    @Test
+    fun `a ZIP writer closing its stream still lets the client send the checksum`() {
+        val header = ArchiveHeader(ArchiveVolumeRole.CORE, 0, UUID.randomUUID())
+
+        withServer({ it }) { port, request ->
+            PcArchiveTransferClient().openSession(port, PAIRING_CODE).use { session ->
+                val result =
+                    runBlocking {
+                        // ArchiveCoreBuilder wraps the transfer stream in a ZipOutputStream and closes it.
+                        session.sendVolume(header) { output ->
+                            header.writeTo(output)
+                            ZipOutputStream(output).use { zip ->
+                                zip.putNextEntry(ZipEntry("manifest.json"))
+                                zip.write("{}".toByteArray())
+                                zip.closeEntry()
+                            }
+                        }
+                    }
+
+                assertEquals(request.get().volume.size.toLong(), result.bytesSent)
+                assertEquals(sha256(request.get().volume), request.get().footerSha256)
             }
         }
     }

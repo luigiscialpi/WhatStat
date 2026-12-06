@@ -1,7 +1,7 @@
 # WhatStat - Piano di sviluppo: Archivio ChatStat (export/import completo)
 
 Data: 2026-12-05
-Stato: F1-F3 implementate a livello di codice. Le verifiche end-to-end di F2/F3 restano aperte. F4-PC e' avviata: il ricevitore desktop e' pronto; l'invio dall'app Android resta da implementare. SAF e cloud sono sospesi.
+Stato: F1-F3 implementate a livello di codice. Le verifiche end-to-end di F2/F3 restano aperte. F4-PC e' avviata: ricevitore desktop ed export del solo core sono implementati; media, ripresa e UI restano da implementare. SAF e cloud sono sospesi.
 
 Scopo: esportare tutto cio' che ChatStat usa per le statistiche (DB messaggi, contatti, avatar, media, preferenze), in modo che sia importabile su un telefono SENZA root e poi ampliabile con nuovi import ZIP in Lite Mode.
 
@@ -423,7 +423,7 @@ Il servizio foreground pubblica avanzamento e stato. A import completato aggiorn
 
 **Perimetro:** il ricevitore desktop usa una finestra. SAF, cloud, staging locale/SD e condivisione Android restano sospesi. F4 esporta archivi non cifrati; la passphrase appartiene a F5.
 
-**Stato attuale:** il modulo `pc-receiver` offre una finestra Swing, scelta cartella, porta temporanea, codice di sessione e configurazione automatica di `adb reverse`. Il ricevitore ascolta solo su `127.0.0.1`, controlla i metadati e l'header archivio, verifica SHA-256 e rinomina il file solo dopo la verifica. `PcArchiveTransferClient` invia lo stream Android in un solo passaggio: calcola SHA-256 durante la generazione e aggiunge il digest in coda, senza staging del volume sul telefono. Il client confronta il digest restituito dal PC. Un reinvio identico e' idempotente; un volume diverso nello stesso slot viene rifiutato. Test JVM e ktlint passano su macOS. La pipeline che genera gli archivi non e' ancora collegata al client. La finestra non e' stata provata manualmente; test device, Windows e pacchetti installabili restano da verificare.
+**Stato attuale:** il modulo `pc-receiver` offre una finestra Swing, scelta cartella, porta temporanea, codice di sessione e configurazione automatica di `adb reverse`. Il ricevitore ascolta solo su `127.0.0.1`, controlla i metadati e l'header archivio, verifica SHA-256 e rinomina il file solo dopo la verifica. `PcArchiveTransferClient` invia lo stream Android in un solo passaggio: calcola SHA-256 durante la generazione e aggiunge il digest in coda, senza staging del volume sul telefono. Il client confronta il digest restituito dal PC. Un reinvio identico e' idempotente; un volume diverso nello stesso slot viene rifiutato. Test JVM e ktlint passano su macOS. `ArchiveExporter` collega il solo core (DB, avatar e preferenze) al client, senza media e senza UI; si avvia dal test su device descritto in `docs/archive_export_device_tests.md` e non e' ancora verificato su device. La finestra non e' stata provata manualmente; test device, Windows e pacchetti installabili restano da verificare.
 
 Per avviare il prototipo servono Java 17 o superiore e `adb` nel `PATH`:
 
@@ -432,6 +432,8 @@ Per avviare il prototipo servono Java 17 o superiore e `adb` nel `PATH`:
 ```
 
 **Protocollo PC:** inviare `POST /api/v1/volumes` con `Authorization: Bearer <codice>` e gli header `X-ChatStat-Archive-Id`, `X-ChatStat-Volume-Role` e `X-ChatStat-Volume-Index`. Usare un body HTTP chunked con i byte del volume `.chatstat` seguiti dal digest SHA-256 binario da 32 byte. Il ricevitore genera il nome dal `archiveId`, dal ruolo e dall'indice; non accetta path dal client. Verificare che l'header binario corrisponda ai metadati e che il digest finale corrisponda al volume. Scrivere prima in un `.part` nella cartella scelta, poi rinominare. Restituire `X-ChatStat-Sha256` in esadecimale minuscolo, `201` per un nuovo volume, `200` per un reinvio identico, `409` per uno slot in conflitto, `422` per header/hash non validi e `507` se manca spazio. Dopo 10 codici errati, bloccare la sessione. Conservare almeno 32 MiB liberi sul PC.
+
+**Da risolvere prima della ripresa:** il core rigenerato non e' identico byte per byte (orari delle voci ZIP e DB riconvertito), quindi il suo reinvio nello stesso slot riceve `409`. `ArchiveJobStore` deve tenerne conto.
 
 **Controllo preliminare:** prima di generare dati l'app chiama `GET /api/v1/session` con lo stesso `Authorization`. Il ricevitore risponde `200` con `X-ChatStat-Free-Bytes` (spazio accettabile nella cartella scelta), `401` se il codice e' errato e `429` se la sessione e' bloccata. Serve perche' durante un `POST` il rifiuto arriva prima della lettura del body e il client vede solo un errore di scrittura.
 

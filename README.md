@@ -1060,7 +1060,7 @@ In basso: indicatori dot animati (dot attivo = `width 20 dp`, inattivo = `8 dp`)
 - Confronto tra due periodi temporali
 - Supporto WhatsApp Business
 - Backup automatico delle statistiche (non dei messaggi)
-- Archivio ChatStat (export/import completo di DB, contatti, media e preferenze per migrare da Root a Lite): F1-F3 implementate a livello di codice; verifiche end-to-end ancora aperte. F4-PC avviata: ricevitore desktop e client di trasporto Android pronti; generazione archivi, UI Android e test device da completare. SAF e cloud sospesi. Avvio prototipo: `./gradlew :pc-receiver:run` (Java 17+ e `adb` nel `PATH`). Piano in `docs/archive_export_plan.md`
+- Archivio ChatStat (export/import completo di DB, contatti, media e preferenze per migrare da Root a Lite): F1-F3 implementate a livello di codice; verifiche end-to-end ancora aperte. F4-PC avviata: ricevitore desktop ed export del solo core Android implementati, senza UI; media, ripresa, UI e test device da completare. SAF e cloud sospesi. Avvio prototipo: `./gradlew :pc-receiver:run` (Java 17+ e `adb` nel `PATH`). Piano in `docs/archive_export_plan.md`
 
 ### Monetizzazione ads — TODO da audit AdMob (non ancora scelti/implementati)
 
