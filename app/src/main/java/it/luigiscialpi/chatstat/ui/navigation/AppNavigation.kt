@@ -38,6 +38,7 @@ import it.luigiscialpi.chatstat.migration.isLegacyAppInstalled
 import it.luigiscialpi.chatstat.migration.isPackageInstalled
 import it.luigiscialpi.chatstat.migration.shouldShowMigrationNote
 import it.luigiscialpi.chatstat.ui.MainViewModel
+import it.luigiscialpi.chatstat.ui.screen.archive.ArchiveExportScreen
 import it.luigiscialpi.chatstat.ui.screen.archive.ArchiveImportScreen
 import it.luigiscialpi.chatstat.ui.screen.badges.BadgesScreen
 import it.luigiscialpi.chatstat.ui.screen.calls.CallsStatsScreen
@@ -85,6 +86,8 @@ sealed class Screen(val route: String) {
     }
 
     data object ArchiveImport : Screen("archive_import")
+
+    data object ArchiveExport : Screen("archive_export")
 
     data object ChatDetail : Screen("chat_detail/{chatId}") {
         fun createRoute(chatId: Long) = "chat_detail/$chatId"
@@ -230,6 +233,11 @@ fun appNavigation(
                                 launchSingleTop = true
                             }
                         },
+                    )
+                }
+                composable(Screen.ArchiveExport.route) {
+                    ArchiveExportScreen(
+                        onNavigateBack = { navController.popBackStack() },
                     )
                 }
             }

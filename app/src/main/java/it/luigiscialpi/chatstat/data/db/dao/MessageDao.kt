@@ -11,6 +11,7 @@ import it.luigiscialpi.chatstat.data.db.model.GroupParticipantHistoryEntity
 import it.luigiscialpi.chatstat.data.db.model.LexicalDelta
 import it.luigiscialpi.chatstat.data.db.model.LinkStat
 import it.luigiscialpi.chatstat.data.db.model.MediaStat
+import it.luigiscialpi.chatstat.data.db.model.MediaTable
 import it.luigiscialpi.chatstat.data.db.model.MediaTypeStat
 import it.luigiscialpi.chatstat.data.db.model.SenderStat
 import it.luigiscialpi.chatstat.data.db.model.StickerStat
@@ -1760,7 +1761,11 @@ class MessageDao
                 END AS mime_type,
                 m.timestamp AS timestamp,
                 mm.message_row_id AS message_row_id,
-                $mediaDurationExpr
+                $mediaDurationExpr,
+                mm.rowid AS media_row_id,
+                m.chat_row_id AS chat_row_id,
+                '$tableName' AS media_table,
+                COALESCE(mm.file_size, 0) AS file_size
             FROM message m
             JOIN $tableName mm ON m._id = mm.message_row_id
             WHERE $whereClause
@@ -2312,6 +2317,7 @@ class MessageDao
             startTime: Long? = null,
             endTime: Long? = null,
             includeStickers: Boolean = false,
+            includeAllMediaTypes: Boolean = false,
         ): List<MediaStat> {
             val hasMediaDurationColumn =
                 hasMessageMediaDurationColumn ?: run {
@@ -2371,18 +2377,20 @@ class MessageDao
             // Escludi messaggi di sistema (7)
             conditions.add("m.message_type != 7")
 
-            // In Root mode gli sticker non devono entrare nella galleria media.
-            if (!includeStickers) {
-                conditions.add("m.message_type != 20")
-            }
+            if (!includeAllMediaTypes) {
+                // In Root mode gli sticker non devono entrare nella galleria media.
+                if (!includeStickers) {
+                    conditions.add("m.message_type != 20")
+                }
 
-            // Condizione MIME: includi foto/video/audio, oppure sticker se richiesto
-            val stickerOr = if (includeStickers) " OR m.message_type = 20" else ""
-            conditions.add(
-                "(mm.mime_type LIKE 'image/%' OR mm.mime_type LIKE 'video/%' OR mm.mime_type LIKE 'audio/%' " +
-                    "OR (mm.mime_type IS NULL AND m.message_type IN (1, 2, 3, 13))" +
-                    "$stickerOr)",
-            )
+                // Condizione MIME: includi foto/video/audio, oppure sticker se richiesto
+                val stickerOr = if (includeStickers) " OR m.message_type = 20" else ""
+                conditions.add(
+                    "(mm.mime_type LIKE 'image/%' OR mm.mime_type LIKE 'video/%' OR mm.mime_type LIKE 'audio/%' " +
+                        "OR (mm.mime_type IS NULL AND m.message_type IN (1, 2, 3, 13))" +
+                        "$stickerOr)",
+                )
+            }
             val whereClause = conditions.joinToString(" AND ")
             val query =
                 """
@@ -2403,6 +2411,16 @@ class MessageDao
                                 timestamp = cursor.getLong(2),
                                 messageRowId = cursor.getLong(3),
                                 mediaDuration = if (cursor.isNull(4)) 0L else cursor.getLong(4),
+                                mediaRowId = cursor.getLong(5),
+                                chatRowId = cursor.getLong(6),
+                                mediaTable =
+                                    when (cursor.getString(7)) {
+                                        "message_media" -> MediaTable.MESSAGE_MEDIA
+                                        "addon_message_media" -> MediaTable.ADDON_MESSAGE_MEDIA
+                                        else -> throw IllegalStateException("Unknown media table")
+                                    },
+                                fileSizeBytes = cursor.getLong(8),
+                                originalFilePath = cursor.getString(0) ?: "",
                             ),
                         )
                     }

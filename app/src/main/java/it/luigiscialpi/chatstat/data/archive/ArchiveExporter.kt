@@ -1,9 +1,11 @@
 package it.luigiscialpi.chatstat.data.archive
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import android.os.StatFs
 import dagger.hilt.android.qualifiers.ApplicationContext
 import it.luigiscialpi.chatstat.BuildConfig
+import it.luigiscialpi.chatstat.data.db.model.MediaTable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.Closeable
@@ -56,6 +58,271 @@ class ArchiveExporter
         private val liteCoreExporter: LiteCoreExporter,
         private val coreBuilder: ArchiveCoreBuilder,
     ) {
+        suspend fun exportFullArchive(
+            session: PcArchiveTransferClient.Session,
+            job: ArchiveExportJob,
+            plan: ArchiveMediaPlan,
+            mediaPacker: MediaPacker,
+            jobStore: ArchiveJobStore,
+            onProgress: (ArchiveExportProgress) -> Unit = {},
+        ): ArchiveFullExportResult =
+            withContext(Dispatchers.IO) {
+                val archiveId =
+                    try {
+                        UUID.fromString(job.archiveId)
+                    } catch (e: IllegalArgumentException) {
+                        throw IOException("Archive export job ID is invalid", e)
+                    }
+
+                val receiverFreeBytes = session.checkReady()
+                val requiredBytes = plan.totalBytes + sourceBytes(job.source) * 2 + PHONE_RESERVE_BYTES
+                if (receiverFreeBytes < requiredBytes) {
+                    throw ArchiveExportSpaceException(true, requiredBytes, receiverFreeBytes)
+                }
+                requirePhoneSpace(sourceBytes(job.source))
+                jobStore.updateStatus(job.archiveId, ArchiveExportJobStatus.RUNNING)
+
+                onProgress(
+                    ArchiveExportProgress(
+                        stage = ArchiveExportStage.MEDIA,
+                        percent = null,
+                        volumeIndex = 1,
+                        totalVolumes = plan.volumeCount,
+                    ),
+                )
+
+                (1..plan.volumeCount).forEach { volumeIndex ->
+                    val currentJob = jobStore.load(job.archiveId)
+                    if (currentJob.completedVolumes.any {
+                            it.role == ArchiveVolumeRole.MEDIA && it.index == volumeIndex
+                        }
+                    ) {
+                        return@forEach
+                    }
+
+                    val entries = plan.entries.filter { it.volumeIndex == volumeIndex }
+                    val receiverFreeBeforeVolume = session.checkReady()
+                    val estimatedVolumeBytes = entries.sumOf { it.sizeBytes } + 1024L
+                    if (receiverFreeBeforeVolume < estimatedVolumeBytes) {
+                        throw ArchiveExportSpaceException(true, estimatedVolumeBytes, receiverFreeBeforeVolume)
+                    }
+
+                    val header = ArchiveHeader(ArchiveVolumeRole.MEDIA, volumeIndex, archiveId)
+                    lateinit var packResult: MediaVolumePackResult
+                    val transfer =
+                        session.sendVolume(
+                            header,
+                            onProgress = { bytes ->
+                                onProgress(
+                                    ArchiveExportProgress(
+                                        stage = ArchiveExportStage.MEDIA,
+                                        percent =
+                                            (bytes.toFloat() / estimatedVolumeBytes.toFloat())
+                                                .coerceIn(0f, 1f),
+                                        volumeIndex = volumeIndex,
+                                        totalVolumes = plan.volumeCount,
+                                    ),
+                                )
+                            },
+                        ) { output ->
+                            packResult =
+                                mediaPacker.writeVolume(
+                                    output = output,
+                                    header = header,
+                                    source = job.source,
+                                    entries = entries,
+                                )
+                        }
+
+                    jobStore.recordVolume(
+                        job.archiveId,
+                        ArchiveCompletedVolume(
+                            role = ArchiveVolumeRole.MEDIA,
+                            index = volumeIndex,
+                            fileName = mediaVolumeFileName(archiveId, volumeIndex),
+                            bytes = transfer.bytesSent,
+                            entries = packResult.packedEntries.size,
+                            sha256 = transfer.sha256,
+                            duplicate = transfer.duplicate,
+                            packedEntryNames = packResult.packedEntries,
+                        ),
+                    )
+                    onProgress(
+                        ArchiveExportProgress(
+                            stage = ArchiveExportStage.MEDIA,
+                            percent = (volumeIndex.toFloat() / plan.volumeCount.coerceAtLeast(1)),
+                            volumeIndex = volumeIndex,
+                            totalVolumes = plan.volumeCount,
+                        ),
+                    )
+                }
+
+                val currentJob = jobStore.load(job.archiveId)
+                val packedNames =
+                    currentJob.completedVolumes
+                        .filter { it.role == ArchiveVolumeRole.MEDIA }
+                        .flatMap { it.packedEntryNames }
+                        .toSet()
+                val coreDirectory = jobStore.coreSnapshotDirectory(job.archiveId)
+                val snapshot =
+                    if (currentJob.corePrepared &&
+                        File(coreDirectory, "lite_msgstore.db").isFile &&
+                        File(coreDirectory, "lite_wa.db").isFile
+                    ) {
+                        loadCoreSnapshot(coreDirectory)
+                    } else {
+                        if (coreDirectory.exists() && !coreDirectory.deleteRecursively()) {
+                            throw IOException("Unable to reset archive core snapshot")
+                        }
+                        if (!coreDirectory.mkdirs()) {
+                            throw IOException("Unable to create archive core snapshot")
+                        }
+                        val snapshot = createSnapshot(job.source, coreDirectory, job.createdAtMs)
+                        rewriteMediaPaths(snapshot.msgstoreDb, plan, packedNames, archiveId)
+                        SQLiteDatabase.openDatabase(
+                            snapshot.msgstoreDb.absolutePath,
+                            null,
+                            SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+                        ).use(::readArchiveCounts)
+                            .let {
+                                snapshot.copy(counts = it)
+                            }.also {
+                                jobStore.markCorePrepared(job.archiveId)
+                            }
+                    }
+
+                val mediaVolumes =
+                    currentJob.completedVolumes
+                        .filter { it.role == ArchiveVolumeRole.MEDIA }
+                        .sortedBy { it.index }
+                        .map {
+                            ArchiveVolumeInfo(
+                                role = ArchiveVolumeRole.MEDIA,
+                                index = it.index,
+                                fileName = it.fileName,
+                                bytes = it.bytes,
+                                entries = it.entries,
+                            )
+                        }
+                val warnings =
+                    (
+                        snapshot.warnings +
+                            if (jobStore.load(job.archiveId).missingMediaCount > 0) {
+                                listOf("Media files missing or unreadable: ${jobStore.load(job.archiveId).missingMediaCount}")
+                            } else {
+                                emptyList()
+                            }
+                    ).distinct()
+                val manifest =
+                    createManifest(
+                        archiveId = archiveId,
+                        createdAtMs = job.createdAtMs,
+                        source = job.source,
+                        snapshot = snapshot,
+                        mediaVolumes = mediaVolumes,
+                        warnings = warnings,
+                    )
+                val prepared =
+                    PreparedCoreArchive(
+                        header = ArchiveHeader(ArchiveVolumeRole.CORE, 0, archiveId),
+                        manifest = manifest,
+                        snapshot = snapshot,
+                        workDirectory = coreDirectory,
+                    )
+
+                onProgress(
+                    ArchiveExportProgress(
+                        stage = ArchiveExportStage.CORE,
+                        percent = null,
+                        volumeIndex = 0,
+                        totalVolumes = plan.volumeCount,
+                    ),
+                )
+
+                val coreAlreadyCompleted =
+                    jobStore.load(job.archiveId).completedVolumes.any {
+                        it.role == ArchiveVolumeRole.CORE && it.index == 0
+                    }
+                val coreTransfer =
+                    if (!coreAlreadyCompleted) {
+                        val receiverFreeBeforeCore = session.checkReady()
+                        val estimatedCoreBytes = snapshot.msgstoreDb.length() + snapshot.waDb.length() + 1024L
+                        if (receiverFreeBeforeCore < estimatedCoreBytes) {
+                            throw ArchiveExportSpaceException(true, estimatedCoreBytes, receiverFreeBeforeCore)
+                        }
+                        try {
+                            session.sendVolume(
+                                prepared.header,
+                                onProgress = { bytes ->
+                                    onProgress(
+                                        ArchiveExportProgress(
+                                            stage = ArchiveExportStage.CORE,
+                                            percent = null,
+                                            volumeIndex = 0,
+                                            totalVolumes = plan.volumeCount,
+                                        ),
+                                    )
+                                },
+                            ) { output ->
+                                writeCore(prepared, output)
+                            }
+                        } catch (e: PcReceiverRejectedException) {
+                            if (e.statusCode == 409) {
+                                PcArchiveTransferResult(
+                                    archiveId = archiveId,
+                                    role = ArchiveVolumeRole.CORE,
+                                    volumeIndex = 0,
+                                    bytesSent = 0L,
+                                    sha256 = "",
+                                    duplicate = true,
+                                )
+                            } else {
+                                throw e
+                            }
+                        }
+                    } else {
+                        currentJob.completedVolumes.first {
+                            it.role == ArchiveVolumeRole.CORE && it.index == 0
+                        }.let {
+                            PcArchiveTransferResult(
+                                archiveId = archiveId,
+                                role = ArchiveVolumeRole.CORE,
+                                volumeIndex = 0,
+                                bytesSent = it.bytes,
+                                sha256 = it.sha256,
+                                duplicate = true,
+                            )
+                        }
+                    }
+
+                jobStore.recordVolume(
+                    job.archiveId,
+                    ArchiveCompletedVolume(
+                        role = ArchiveVolumeRole.CORE,
+                        index = 0,
+                        fileName = coreVolumeFileName(archiveId),
+                        bytes = coreTransfer.bytesSent,
+                        entries = 0,
+                        sha256 = coreTransfer.sha256,
+                        duplicate = coreTransfer.duplicate,
+                    ),
+                )
+                jobStore.markCompleted(job.archiveId)
+                onProgress(
+                    ArchiveExportProgress(
+                        stage = ArchiveExportStage.COMPLETE,
+                        percent = 1f,
+                        totalVolumes = plan.volumeCount,
+                    ),
+                )
+
+                ArchiveFullExportResult(
+                    archiveId = archiveId,
+                    manifest = manifest,
+                    volumes = jobStore.load(job.archiveId).completedVolumes,
+                )
+            }
+
         suspend fun sendCoreToPc(
             session: PcArchiveTransferClient.Session,
             source: ArchiveSource,
@@ -127,8 +394,22 @@ class ArchiveExporter
             createdAtMs: Long,
             source: ArchiveSource,
             snapshot: ArchiveCoreSnapshot,
-        ): ArchiveManifest =
-            ArchiveManifest(
+            mediaVolumes: List<ArchiveVolumeInfo> = emptyList(),
+            warnings: List<String>? = null,
+        ): ArchiveManifest {
+            val volumeInfos =
+                buildList {
+                    add(
+                        ArchiveVolumeInfo(
+                            role = ArchiveVolumeRole.CORE,
+                            index = 0,
+                            fileName = coreVolumeFileName(archiveId),
+                            bytes = 0L,
+                        ),
+                    )
+                    addAll(mediaVolumes)
+                }
+            return ArchiveManifest(
                 formatVersion = ArchiveHeader.CURRENT_FORMAT_VERSION,
                 archiveId = archiveId.toString(),
                 createdAtMs = createdAtMs,
@@ -137,18 +418,166 @@ class ArchiveExporter
                 source = source,
                 liteSchemaVersion = LITE_SCHEMA_VERSION,
                 counts = snapshot.counts,
-                // The core cannot contain its own final size.
-                volumes =
-                    listOf(
-                        ArchiveVolumeInfo(
-                            role = ArchiveVolumeRole.CORE,
-                            index = 0,
-                            fileName = "chatstat-$archiveId-core.chatstat",
-                            bytes = 0L,
-                        ),
-                    ),
-                warnings = (snapshot.warnings + WARNING_MEDIA_NOT_INCLUDED).distinct(),
+                volumes = volumeInfos,
+                warnings =
+                    (
+                        warnings
+                            ?: (snapshot.warnings + WARNING_MEDIA_NOT_INCLUDED).distinct()
+                    ).distinct(),
             )
+        }
+
+        private fun loadCoreSnapshot(directory: File): ArchiveCoreSnapshot {
+            val msgstoreDb = File(directory, "lite_msgstore.db")
+            val waDb = File(directory, "lite_wa.db")
+            requireDatabaseFile(msgstoreDb)
+            requireDatabaseFile(waDb)
+            val counts =
+                SQLiteDatabase.openDatabase(
+                    msgstoreDb.absolutePath,
+                    null,
+                    SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+                ).use(::readArchiveCounts)
+            return ArchiveCoreSnapshot(
+                msgstoreDb = msgstoreDb,
+                waDb = waDb,
+                counts = counts,
+            )
+        }
+
+        private fun rewriteMediaPaths(
+            msgstoreDb: File,
+            plan: ArchiveMediaPlan,
+            packedEntryNames: Set<String>,
+            archiveId: UUID,
+        ) {
+            if (!msgstoreDb.isFile) throw IOException("Archive core snapshot database is missing")
+
+            SQLiteDatabase.openDatabase(
+                msgstoreDb.absolutePath,
+                null,
+                SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+            ).use { database ->
+                database.beginTransaction()
+                try {
+                    val messageMediaExists = tableExists(database, "message_media")
+                    val addonMediaExists = tableExists(database, "addon_message_media")
+                    val addonHasId =
+                        addonMediaExists && tableColumns(database, "addon_message_media").contains("_id")
+
+                    plan.entries.forEach { entry ->
+                        val localPath =
+                            if (entry.entryName in packedEntryNames) {
+                                ArchivePaths.localPathFor(archiveId, entry.volumeIndex, entry.entryName)
+                            } else {
+                                ""
+                            }
+                        entry.references.forEach { reference ->
+                            when (reference.mediaTable) {
+                                MediaTable.MESSAGE_MEDIA -> {
+                                    if (messageMediaExists) {
+                                        compileUpdate(
+                                            database,
+                                            "UPDATE message_media SET file_path = ? WHERE message_row_id = ?",
+                                            localPath,
+                                            reference.messageRowId,
+                                        )
+                                    }
+                                }
+
+                                MediaTable.ADDON_MESSAGE_MEDIA -> {
+                                    if (addonMediaExists) {
+                                        val updated =
+                                            if (addonHasId && reference.mediaRowId > 0L) {
+                                                compileUpdate(
+                                                    database,
+                                                    "UPDATE addon_message_media SET file_path = ? WHERE _id = ?",
+                                                    localPath,
+                                                    reference.mediaRowId,
+                                                )
+                                            } else {
+                                                compileUpdate(
+                                                    database,
+                                                    "UPDATE addon_message_media SET file_path = ? WHERE rowid = ?",
+                                                    localPath,
+                                                    reference.mediaRowId,
+                                                )
+                                            }
+                                        if (updated == 0) {
+                                            compileUpdate(
+                                                database,
+                                                "UPDATE addon_message_media SET file_path = ? " +
+                                                    "WHERE message_row_id = ? AND chat_row_id = ?",
+                                                localPath,
+                                                reference.messageRowId,
+                                                reference.chatRowId,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    database.setTransactionSuccessful()
+                } finally {
+                    database.endTransaction()
+                }
+                checkpointWal(database)
+            }
+        }
+
+        private fun compileUpdate(
+            database: SQLiteDatabase,
+            sql: String,
+            stringValue: String,
+            vararg numericValues: Long,
+        ): Int {
+            val statement = database.compileStatement(sql)
+            return try {
+                statement.bindString(1, stringValue)
+                numericValues.forEachIndexed { index, value ->
+                    statement.bindLong(index + 2, value)
+                }
+                statement.executeUpdateDelete()
+            } finally {
+                statement.close()
+            }
+        }
+
+        private fun tableExists(
+            database: SQLiteDatabase,
+            tableName: String,
+        ): Boolean =
+            database.rawQuery(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                arrayOf(tableName),
+            ).use { it.moveToFirst() }
+
+        private fun tableColumns(
+            database: SQLiteDatabase,
+            tableName: String,
+        ): Set<String> =
+            database.rawQuery("PRAGMA table_info($tableName)", null).use { cursor ->
+                val nameIndex = cursor.getColumnIndex("name")
+                buildSet {
+                    while (cursor.moveToNext()) {
+                        if (nameIndex >= 0) add(cursor.getString(nameIndex))
+                    }
+                }
+            }
+
+        private fun requireDatabaseFile(file: File) {
+            if (!file.isFile || file.length() == 0L) {
+                throw IOException("Archive core snapshot database is missing or empty")
+            }
+        }
+
+        private fun coreVolumeFileName(archiveId: UUID): String = "chatstat-$archiveId-core.chatstat"
+
+        private fun mediaVolumeFileName(
+            archiveId: UUID,
+            volumeIndex: Int,
+        ): String = "chatstat-$archiveId-media-${volumeIndex.toString().padStart(3, '0')}.chatstat"
 
         private fun sourceBytes(source: ArchiveSource): Long {
             val names =

@@ -8,6 +8,7 @@ import coil.fetch.Fetcher
 import coil.fetch.SourceResult
 import coil.request.Options
 import com.topjohnwu.superuser.Shell
+import it.luigiscialpi.chatstat.data.root.RootMediaPath
 import okio.buffer
 import okio.source
 import java.io.File
@@ -129,12 +130,7 @@ class RootFileFetcher(
         private const val CACHE_PREFIX = "media_"
         private const val CACHE_SUFFIX = ".tmp"
 
-        internal fun toDirectRootPath(path: String): String =
-            when {
-                path.startsWith("/sdcard/") -> "/data/media/0/" + path.removePrefix("/sdcard/")
-                path.startsWith("/storage/emulated/0/") -> "/data/media/0/" + path.removePrefix("/storage/emulated/0/")
-                else -> path
-            }
+        internal fun toDirectRootPath(path: String): String = RootMediaPath.toDirectPath(path)
 
         /** Serializza il trimming per evitare race tra copie concorrenti (Coil IO). */
         private val cacheTrimLock = Any()
@@ -160,11 +156,11 @@ class RootFileFetcher(
                 return dest
             }
 
-            val directPath = toDirectRootPath(absolutePath)
+            val directPath = RootMediaPath.toDirectPath(absolutePath)
             val destEscaped = dest.absolutePath // cacheDir non ha mai spazi
-            var result = Shell.cmd("cp '${directPath.replace("'", "'\\''")}' '$destEscaped'").exec()
+            var result = Shell.cmd("cp ${RootMediaPath.shellQuote(directPath)} '$destEscaped'").exec()
             if ((!result.isSuccess || !dest.exists() || dest.length() == 0L) && directPath != absolutePath) {
-                result = Shell.cmd("cp '${absolutePath.replace("'", "'\\''")}' '$destEscaped'").exec()
+                result = Shell.cmd("cp ${RootMediaPath.shellQuote(absolutePath)} '$destEscaped'").exec()
             }
 
             return if (result.isSuccess && dest.exists() && dest.length() > 0L) {

@@ -186,6 +186,12 @@ data class StickerStat(
 
 /** Media file (foto/video) per galleria */
 @Serializable
+enum class MediaTable {
+    MESSAGE_MEDIA,
+    ADDON_MESSAGE_MEDIA,
+}
+
+@Serializable
 data class MediaStat(
     // percorso relativo dal DB (es. "Media/WhatsApp Images/IMG-xxx.jpg")
     val filePath: String,
@@ -199,6 +205,11 @@ data class MediaStat(
     // durata media in secondi (da message_media.media_duration). 0 = assente.
     // Evita MediaMetadataRetriever (e la copia root del file) per video/audio.
     val mediaDuration: Long = 0L,
+    val mediaRowId: Long = messageRowId,
+    val chatRowId: Long = 0L,
+    val mediaTable: MediaTable = MediaTable.MESSAGE_MEDIA,
+    val fileSizeBytes: Long = 0L,
+    val originalFilePath: String = filePath,
 )
 
 /** Singolo messaggio trovato dalla ricerca Radar */

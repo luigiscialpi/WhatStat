@@ -1,0 +1,292 @@
+package it.luigiscialpi.chatstat.service
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import dagger.hilt.android.AndroidEntryPoint
+import it.luigiscialpi.chatstat.MainActivity
+import it.luigiscialpi.chatstat.R
+import it.luigiscialpi.chatstat.data.archive.ArchiveExportJobState
+import it.luigiscialpi.chatstat.data.archive.ArchiveExportJobStatus
+import it.luigiscialpi.chatstat.data.archive.ArchiveExportProgress
+import it.luigiscialpi.chatstat.data.archive.ArchiveExportStage
+import it.luigiscialpi.chatstat.data.archive.ArchiveExportStatus
+import it.luigiscialpi.chatstat.data.archive.ArchiveExporter
+import it.luigiscialpi.chatstat.data.archive.ArchiveJobStore
+import it.luigiscialpi.chatstat.data.archive.ArchiveMediaPlanner
+import it.luigiscialpi.chatstat.data.archive.MediaPacker
+import it.luigiscialpi.chatstat.data.archive.PcArchiveTransferClient
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import java.io.IOException
+import java.util.UUID
+import javax.inject.Inject
+import kotlin.math.roundToInt
+
+@AndroidEntryPoint
+class ArchiveExportService : Service() {
+    @Inject
+    lateinit var archiveExporter: ArchiveExporter
+
+    @Inject
+    lateinit var archiveMediaPlanner: ArchiveMediaPlanner
+
+    @Inject
+    lateinit var archiveJobStore: ArchiveJobStore
+
+    @Inject
+    lateinit var mediaPacker: MediaPacker
+
+    @Inject
+    lateinit var pcArchiveTransferClient: PcArchiveTransferClient
+
+    private val notificationManager by lazy {
+        getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+    }
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var exportJob: Job? = null
+    private var currentArchiveId: String? = null
+
+    companion object {
+        const val ACTION_START = "it.luigiscialpi.chatstat.action.ARCHIVE_EXPORT_START"
+        const val EXTRA_ARCHIVE_ID = "archive_export_id"
+        const val EXTRA_PORT = "archive_export_port"
+        const val EXTRA_PAIRING_CODE = "archive_export_pairing_code"
+
+        private const val CHANNEL_ID = SetupService.CHANNEL_ID
+        private const val NOTIFICATION_ID = 1003
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        if (notificationManager.getNotificationChannel(CHANNEL_ID) == null) {
+            val channel =
+                NotificationChannel(
+                    CHANNEL_ID,
+                    getString(R.string.setup_service_channel_name),
+                    NotificationManager.IMPORTANCE_LOW,
+                ).apply {
+                    description = getString(R.string.setup_service_channel_desc)
+                }
+            notificationManager.createNotificationChannel(channel)
+        }
+    }
+
+    override fun onStartCommand(
+        intent: Intent?,
+        flags: Int,
+        startId: Int,
+    ): Int {
+        if (intent?.action != ACTION_START) {
+            stopSelfResult(startId)
+            return START_NOT_STICKY
+        }
+        if (exportJob?.isActive == true) return START_NOT_STICKY
+
+        val archiveIdValue = intent.getStringExtra(EXTRA_ARCHIVE_ID)
+        val port = intent.getIntExtra(EXTRA_PORT, 0)
+        val pairingCode = intent.getStringExtra(EXTRA_PAIRING_CODE)
+        if (archiveIdValue.isNullOrBlank()) {
+            ArchiveExportStatus.publish(
+                ArchiveExportJobState.Failed(IOException("Archive export request is incomplete")),
+            )
+            stopSelfResult(startId)
+            return START_NOT_STICKY
+        }
+        val archiveId =
+            try {
+                UUID.fromString(archiveIdValue)
+            } catch (e: IllegalArgumentException) {
+                ArchiveExportStatus.publish(ArchiveExportJobState.Failed(IOException("Archive export ID is invalid", e)))
+                stopSelfResult(startId)
+                return START_NOT_STICKY
+            }
+        if (port <= 0 || pairingCode == null) {
+            ArchiveExportStatus.publish(
+                ArchiveExportJobState.Failed(IOException("Archive export connection details are incomplete")),
+            )
+            stopSelfResult(startId)
+            return START_NOT_STICKY
+        }
+
+        currentArchiveId = archiveIdValue
+        startForeground(
+            NOTIFICATION_ID,
+            buildNotification(
+                ArchiveExportProgress(
+                    stage = ArchiveExportStage.PLANNING,
+                    percent = null,
+                ),
+            ),
+        )
+        archiveJobStore.updateStatus(archiveId.toString(), ArchiveExportJobStatus.RUNNING)
+        ArchiveExportStatus.publish(
+            ArchiveExportJobState.Running(
+                archiveId = archiveId,
+                progress =
+                    ArchiveExportProgress(
+                        stage = ArchiveExportStage.PLANNING,
+                        percent = null,
+                    ),
+            ),
+        )
+
+        exportJob =
+            serviceScope.launch {
+                try {
+                    val job = archiveJobStore.load(archiveId.toString())
+                    val plan =
+                        if (job.planReady) {
+                            archiveJobStore.readPlan(job.archiveId)
+                        } else {
+                            val newPlan =
+                                archiveMediaPlanner.createPlan(
+                                    source = job.source,
+                                    chatIds = job.selectedChatIds.toSet(),
+                                    mediaTypes = job.mediaTypes.toSet(),
+                                    startTimeMs = job.startTimeMs,
+                                    endTimeMs = job.endTimeMs,
+                                    maxVolumeBytes = job.maxVolumeBytes,
+                                    onProgress = { percent ->
+                                        publishProgress(
+                                            ArchiveExportProgress(
+                                                stage = ArchiveExportStage.PLANNING,
+                                                percent = percent,
+                                            ),
+                                        )
+                                    },
+                                )
+                            archiveJobStore.writePlan(job.archiveId, newPlan)
+                            newPlan
+                        }
+
+                    pcArchiveTransferClient.openSession(port, pairingCode).use { session ->
+                        val result =
+                            archiveExporter.exportFullArchive(
+                                session = session,
+                                job = job,
+                                plan = plan,
+                                mediaPacker = mediaPacker,
+                                jobStore = archiveJobStore,
+                                onProgress = ::publishProgress,
+                            )
+                        ArchiveExportStatus.publish(
+                            ArchiveExportJobState.Completed(result),
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    archiveIdValue?.let {
+                        archiveJobStore.updateStatus(it, ArchiveExportJobStatus.INTERRUPTED)
+                    }
+                    ArchiveExportStatus.publish(ArchiveExportJobState.Interrupted(archiveId))
+                    throw e
+                } catch (e: Exception) {
+                    archiveJobStore.updateStatus(archiveId.toString(), ArchiveExportJobStatus.INTERRUPTED)
+                    ArchiveExportStatus.publish(ArchiveExportJobState.Failed(e))
+                } finally {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelfResult(startId)
+                }
+            }
+
+        return START_NOT_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onTimeout(
+        startId: Int,
+        fgsType: Int,
+    ) {
+        currentArchiveId?.let {
+            archiveJobStore.updateStatus(it, ArchiveExportJobStatus.INTERRUPTED)
+        }
+        handleArchiveExportTimeout(
+            exportJob = exportJob,
+            archiveId = currentArchiveId?.let { UUID.fromString(it) },
+            removeForegroundNotification = { stopForeground(STOP_FOREGROUND_REMOVE) },
+            stopService = ::stopSelf,
+            startId = startId,
+        )
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        exportJob?.cancel()
+        serviceScope.cancel()
+        notificationManager.cancel(NOTIFICATION_ID)
+    }
+
+    private fun publishProgress(progress: ArchiveExportProgress) {
+        val archiveId = UUID.fromString(requireNotNull(currentArchiveId))
+        ArchiveExportStatus.publish(
+            ArchiveExportJobState.Running(
+                archiveId = archiveId,
+                progress = progress,
+            ),
+        )
+        notificationManager.notify(NOTIFICATION_ID, buildNotification(progress))
+    }
+
+    private fun buildNotification(progress: ArchiveExportProgress): Notification {
+        val text =
+            when (progress.stage) {
+                ArchiveExportStage.PLANNING ->
+                    getString(R.string.archive_export_notification_planning)
+                ArchiveExportStage.MEDIA ->
+                    getString(
+                        R.string.archive_export_notification_media,
+                        progress.volumeIndex ?: 1,
+                    )
+                ArchiveExportStage.CORE ->
+                    getString(R.string.archive_export_notification_core)
+                ArchiveExportStage.COMPLETE ->
+                    getString(R.string.archive_export_notification_complete)
+            }
+        val pendingIntent =
+            PendingIntent.getActivity(
+                this,
+                NOTIFICATION_ID,
+                Intent(this, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                },
+                PendingIntent.FLAG_IMMUTABLE,
+            )
+        val progressInt = progress.percent?.let { (it * 100).roundToInt().coerceIn(0, 100) } ?: 0
+
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle(getString(R.string.archive_export_notification_title))
+            .setContentText(text)
+            .setSmallIcon(R.drawable.ic_launcher)
+            .setOngoing(true)
+            .setProgress(100, progressInt, progress.percent == null)
+            .setContentIntent(pendingIntent)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+    }
+}
+
+internal fun handleArchiveExportTimeout(
+    exportJob: Job?,
+    archiveId: UUID?,
+    removeForegroundNotification: () -> Unit,
+    stopService: (Int) -> Unit,
+    startId: Int,
+) {
+    exportJob?.cancel(CancellationException("Archive export exceeded foreground service timeout"))
+    if (archiveId != null) {
+        ArchiveExportStatus.publish(ArchiveExportJobState.Interrupted(archiveId))
+    }
+    removeForegroundNotification()
+    stopService(startId)
+}

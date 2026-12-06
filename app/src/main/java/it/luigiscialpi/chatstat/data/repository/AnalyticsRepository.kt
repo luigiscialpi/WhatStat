@@ -1390,39 +1390,82 @@ class AnalyticsRepository
                 }
                 onProgress?.invoke(90)
 
-                val result = mutableListOf<MediaStat>()
-                for (stat in rawList) {
-                    if (isLite) {
-                        if (stat.filePath.startsWith("zip://")) {
-                            val parts = stat.filePath.removePrefix("zip://").split("|")
-                            if (parts.size >= 2) {
-                                val zipMaster = File(base, parts[0])
-                                if (zipMaster.exists()) {
-                                    result.add(stat) // Mantiene il path virtuale zip:// per il Coil Fetcher
-                                }
-                            }
-                        } else {
-                            // Supporta sia path relativi (nuovo import) che assoluti (vecchio import)
-                            val file = if (stat.filePath.startsWith("/")) File(stat.filePath) else File(base, stat.filePath)
-                            if (file.exists()) {
-                                result.add(stat.copy(filePath = file.absolutePath))
-                            }
-                        }
-                    } else {
-                        val (direct, sent) = buildMediaCandidatePaths(stat.filePath, base)
-                        val found =
-                            when {
-                                existingFiles != null && direct in existingFiles -> direct
-                                existingFiles != null && sent != null && sent in existingFiles -> sent
-                                else -> null
-                            }
-                        if (found != null) result.add(stat.copy(filePath = found))
-                    }
-                }
+                val result = resolveMediaFiles(rawList, isLite, base, existingFiles)
 
                 onProgress?.invoke(100)
                 result
             }
+
+        suspend fun resolveArchiveMediaFiles(
+            rawList: List<MediaStat>,
+            isLiteMode: Boolean,
+        ): List<MediaStat> =
+            withContext(Dispatchers.IO) {
+                if (rawList.isEmpty()) return@withContext emptyList()
+
+                val safeRawList =
+                    if (isLiteMode) {
+                        rawList
+                    } else {
+                        rawList.filter { it.filePath.isSafeWhatsAppMediaPath() }
+                    }
+                val base =
+                    if (isLiteMode) {
+                        File(liteDatabase.filesDir, "lite_media").absolutePath
+                    } else {
+                        detectWhatsAppBase()
+                    }
+                val existingFiles =
+                    if (isLiteMode) {
+                        null
+                    } else {
+                        checkExistingMediaPaths(safeRawList, base)
+                    }
+                resolveMediaFiles(safeRawList, isLiteMode, base, existingFiles)
+            }
+
+        private fun String.isSafeWhatsAppMediaPath(): Boolean =
+            startsWith("Media/") &&
+                '\\' !in this &&
+                '\u0000' !in this &&
+                split('/').none { it.isEmpty() || it == "." || it == ".." }
+
+        private fun resolveMediaFiles(
+            rawList: List<MediaStat>,
+            isLite: Boolean,
+            base: String,
+            existingFiles: Set<String>?,
+        ): List<MediaStat> {
+            val result = mutableListOf<MediaStat>()
+            for (stat in rawList) {
+                if (isLite) {
+                    if (stat.filePath.startsWith("zip://")) {
+                        val parts = stat.filePath.removePrefix("zip://").split("|")
+                        if (parts.size >= 2) {
+                            val zipMaster = File(base, parts[0])
+                            if (zipMaster.exists()) {
+                                result.add(stat)
+                            }
+                        }
+                    } else {
+                        val file = if (stat.filePath.startsWith("/")) File(stat.filePath) else File(base, stat.filePath)
+                        if (file.exists()) {
+                            result.add(stat.copy(filePath = file.absolutePath))
+                        }
+                    }
+                } else {
+                    val (direct, sent) = buildMediaCandidatePaths(stat.filePath, base)
+                    val found =
+                        when {
+                            existingFiles != null && direct in existingFiles -> direct
+                            existingFiles != null && sent != null && sent in existingFiles -> sent
+                            else -> null
+                        }
+                    if (found != null) result.add(stat.copy(filePath = found))
+                }
+            }
+            return result
+        }
 
         /**
          * Thumbnail JPEG (BLOB) del video dal DB di WhatsApp (message_thumbnail).

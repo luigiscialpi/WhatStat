@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerState
@@ -75,6 +76,7 @@ fun AppDrawerContent(
     isOnSetupScreen: Boolean = false,
     onNavigateToSetup: () -> Unit = {},
     onNavigateToArchiveImport: () -> Unit = {},
+    onNavigateToArchiveExport: () -> Unit = {},
     mainViewModel: MainViewModel = hiltViewModel(),
     feedbackViewModel: FeedbackViewModel = hiltViewModel(),
 ) {
@@ -238,6 +240,16 @@ fun AppDrawerContent(
                         mainViewModel.trackClick("drawer", "archive_import", "maintenance")
                         closeDrawer()
                         onNavigateToArchiveImport()
+                    },
+                )
+
+                DrawerItem(
+                    icon = Icons.Outlined.Upload,
+                    label = stringResource(R.string.archive_export_entry),
+                    onClick = {
+                        mainViewModel.trackClick("drawer", "archive_export", "maintenance")
+                        closeDrawer()
+                        onNavigateToArchiveExport()
                     },
                 )
 
