@@ -274,7 +274,7 @@ Dipendenze: F1 -> F2 -> F3. F4 richiede F1 e F0. F5 richiede F1 (si innesta sui 
 
 **Obiettivo:** produrre il volume `core` da qualunque sorgente (Root o Lite), senza toccare i DB vivi dell'app.
 
-**Stato:** implementati F2.1-F2.4. `ktlintCheck`, compilazione Debug/Release, test JVM e i test Android del core sono passati. Il test strumentato T2 ha confrontato dati Root reali con un core importato in una cartella isolata: metriche confrontate uguali. La prova manuale su Samsung senza root ha confermato il ripristino e la parita' della Dashboard su "Sempre", del dettaglio chat e della ricerca parole. F2 resta aperta: manca il confronto di import Lite prima/dopo.
+**Stato:** F2.1-F2.4 implementati e F2 chiusa. `ktlintCheck`, compilazione Debug/Release, test JVM e test Android del core passati. `LiteZipImportRegressionTest` e' passato sul baseline pre-refactor `df9ca9de` e sul codice corrente `d0bd36f8` (`OK (1 test)` per build), con le stesse righe SQLite attese. Il core reale supera `PRAGMA quick_check` (`ok`): 675 chat e 1.152.634 messaggi, conteggi uguali al manifest. T2 ha confrontato metriche Root/Lite; la prova manuale su Samsung senza root ha confermato la parita' della Dashboard su "Sempre", del dettaglio chat e della ricerca parole.
 
 **Task F2.1 - Estrazione dello schema Lite (refactor puro).**
 In `data/lite/` crea `LiteSchema.kt` (object `internal`) con `fun create(db: SQLiteDatabase)` (corpo identico a `LiteDatabase.createSchema`, incluso `ensureColumnExists`) e `fun createIndexes(db: SQLiteDatabase)` (gli indici di `LiteDatabase.ensureIndexes`). `LiteDatabase` li richiama. Zero cambi di comportamento: stessi DDL, stesso ordine.
@@ -386,9 +386,9 @@ Mette in uno ZIP (DEFLATED normale, e' piccolo) `manifest.json`, i due DB, `avat
 
 `DeviceCoreExportTest` ha confrontato sul device le statistiche Root con quelle del core importato in una cartella isolata (passo T2 di `docs/archive_export_device_tests.md`): metriche uguali. Non sostituisce il confronto a occhio della Dashboard.
 
-**Test automatici implementati:** `RootToLiteConverterTest` copre JID duplicati, rimappatura chat e JID, tabelle correlate, sticker/media, contatti e warning; `LiteCoreExporterTest` verifica checkpoint e copia dei DB Lite; `ArchiveCoreBuilderTest` verifica ZIP, manifest, DB, avatar e preferenze su emulatore.
+**Test automatici implementati:** `RootToLiteConverterTest` copre JID duplicati, rimappatura chat e JID, tabelle correlate, sticker/media, contatti e warning; `LiteCoreExporterTest` verifica checkpoint e copia dei DB Lite; `ArchiveCoreBuilderTest` verifica ZIP, manifest, DB, avatar e preferenze su emulatore; `LiteZipImportRegressionTest` importa uno ZIP sintetico in directory isolate e confronta righe, mittente, metadati, contatti e media prima/dopo il refactor.
 
-**Accettazione F2:** gate verdi; il refactor `LiteSchema` non cambia l'import Lite esistente (importa un ZIP di prova prima/dopo e confronta le righe); il `core` prodotto si apre con `sqlite3` e contiene le chat attese; confronto di parita' Root/Lite eseguito. Restano da eseguire il confronto import Lite prima/dopo e la verifica con `sqlite3`.
+**Accettazione F2:** superata. Gate verdi; il refactor `LiteSchema` non cambia l'import Lite; il `core` prodotto si apre con `sqlite3` e contiene le chat attese; confronto di parita' Root/Lite eseguito. Nessuna verifica F2 residua.
 
 ### F3 - Import (core + media) e UI di ripristino
 

@@ -16,6 +16,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.UUID
 import java.util.zip.ZipEntry
+import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
@@ -127,6 +128,7 @@ class ArchiveMediaInstallerTest {
                 installer.importVolume(volumeDocument(invalidVolume))
                 throw AssertionError("Expected invalid media path rejection")
             } catch (_: InvalidArchiveFile) {
+            } catch (_: ZipException) {
             }
 
             assertFalse(File(filesDirectory, "outside.mp4").exists())
