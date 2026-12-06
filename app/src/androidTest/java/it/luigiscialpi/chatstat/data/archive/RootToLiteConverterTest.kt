@@ -5,10 +5,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
@@ -94,6 +97,158 @@ class RootToLiteConverterTest {
                 workDirectory.deleteRecursively()
             }
         }
+
+    @Test
+    fun skipsMessagesWithoutChatAndReportsThem() =
+        runBlocking {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val workDirectory = File(context.cacheDir, "root_to_lite_orphans_${UUID.randomUUID()}")
+            assertTrue(workDirectory.mkdirs())
+
+            try {
+                val sourceMsgstoreDb = File(workDirectory, "msgstore.db")
+                createRootMsgstore(sourceMsgstoreDb)
+                addMessagesWithoutChat(sourceMsgstoreDb, validMessages = 200)
+
+                val result =
+                    RootToLiteConverter().convert(
+                        sourceMsgstoreDb = sourceMsgstoreDb,
+                        sourceWaDb = null,
+                        outputDirectory = File(workDirectory, "output"),
+                        exportTimestampMs = 1L,
+                    )
+
+                assertEquals(204L, result.counts.messages)
+                assertEquals(2L, result.counts.mediaFiles)
+                assertTrue(result.warnings.toString(), "Messages without chat skipped: 1" in result.warnings)
+
+                SQLiteDatabase.openDatabase(
+                    result.msgstoreDb.absolutePath,
+                    null,
+                    SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+                ).use { database ->
+                    assertEquals(0L, queryLong(database, "SELECT COUNT(*) FROM message WHERE _id = 500"))
+                    assertEquals(0L, queryLong(database, "SELECT COUNT(*) FROM message_system WHERE message_row_id = 500"))
+                    assertEquals(0L, queryLong(database, "SELECT COUNT(*) FROM message_media WHERE message_row_id = 500"))
+                    assertEquals(
+                        0L,
+                        queryLong(database, "SELECT COUNT(*) FROM message_system_chat_participant WHERE message_row_id = 500"),
+                    )
+                    assertEquals(1L, queryLong(database, "SELECT COUNT(*) FROM message_system WHERE message_row_id = 300"))
+                }
+            } finally {
+                workDirectory.deleteRecursively()
+            }
+        }
+
+    @Test
+    fun rejectsDatabaseWhereMostMessagesHaveNoChat() =
+        runBlocking {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val workDirectory = File(context.cacheDir, "root_to_lite_partial_${UUID.randomUUID()}")
+            assertTrue(workDirectory.mkdirs())
+
+            try {
+                val sourceMsgstoreDb = File(workDirectory, "msgstore.db")
+                createRootMsgstore(sourceMsgstoreDb)
+                addMessagesWithoutChat(sourceMsgstoreDb, validMessages = 0)
+
+                try {
+                    RootToLiteConverter().convert(
+                        sourceMsgstoreDb = sourceMsgstoreDb,
+                        sourceWaDb = null,
+                        outputDirectory = File(workDirectory, "output"),
+                        exportTimestampMs = 1L,
+                    )
+                    fail("Expected the conversion to be rejected")
+                } catch (e: IOException) {
+                    assertTrue(e.message.orEmpty(), e.message.orEmpty().contains("reference missing chats: 1 of 5"))
+                }
+                assertFalse(File(workDirectory, "output/lite_msgstore.db").exists())
+            } finally {
+                workDirectory.deleteRecursively()
+            }
+        }
+
+    @Test
+    fun removesBothDatabasesWhenContactsConversionFails() =
+        runBlocking {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val workDirectory = File(context.cacheDir, "root_to_lite_contacts_failure_${UUID.randomUUID()}")
+            assertTrue(workDirectory.mkdirs())
+
+            try {
+                val sourceMsgstoreDb = File(workDirectory, "msgstore.db")
+                val sourceWaDb = File(workDirectory, "wa.db")
+                val outputDirectory = File(workDirectory, "output")
+                assertTrue(outputDirectory.mkdirs())
+                val unrelatedFile = File(outputDirectory, "keep.txt")
+                unrelatedFile.writeText("keep")
+                createRootMsgstore(sourceMsgstoreDb)
+                SQLiteDatabase.openOrCreateDatabase(sourceWaDb, null).use { database ->
+                    database.execSQL("CREATE TABLE unrelated (_id INTEGER)")
+                }
+
+                try {
+                    RootToLiteConverter().convert(sourceMsgstoreDb, sourceWaDb, outputDirectory, 1L)
+                    fail("Expected the conversion to be rejected")
+                } catch (e: IOException) {
+                    assertEquals("Root contacts database is missing wa_contacts", e.message)
+                }
+                assertEquals(listOf("keep.txt"), outputDirectory.list()?.toList())
+                assertEquals("keep", unrelatedFile.readText())
+
+                val retry = RootToLiteConverter().convert(sourceMsgstoreDb, null, outputDirectory, 1L)
+                assertEquals(4L, retry.counts.messages)
+            } finally {
+                workDirectory.deleteRecursively()
+            }
+        }
+
+    @Test
+    fun preservesExistingDatabaseSidecar() =
+        runBlocking {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val workDirectory = File(context.cacheDir, "root_to_lite_sidecar_${UUID.randomUUID()}")
+            assertTrue(workDirectory.mkdirs())
+
+            try {
+                val sourceMsgstoreDb = File(workDirectory, "msgstore.db")
+                val outputDirectory = File(workDirectory, "output")
+                assertTrue(outputDirectory.mkdirs())
+                val sidecar = File(outputDirectory, "lite_msgstore.db-wal")
+                sidecar.writeText("keep")
+                createRootMsgstore(sourceMsgstoreDb)
+
+                try {
+                    RootToLiteConverter().convert(sourceMsgstoreDb, null, outputDirectory, 1L)
+                    fail("Expected the conversion to be rejected")
+                } catch (e: IOException) {
+                    assertEquals("Archive build database or SQLite sidecar already exists", e.message)
+                }
+                assertEquals("keep", sidecar.readText())
+                assertFalse(File(outputDirectory, "lite_msgstore.db").exists())
+            } finally {
+                workDirectory.deleteRecursively()
+            }
+        }
+
+    /** Adds one message of a deleted chat, with related rows, and optionally many valid messages. */
+    private fun addMessagesWithoutChat(
+        file: File,
+        validMessages: Int,
+    ) {
+        SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { database ->
+            database.execSQL("INSERT INTO message VALUES (500, 999, 0, 0, 5000, 7, NULL, 'k500', 0, 0)")
+            database.execSQL("INSERT INTO message_system VALUES (500, 1)")
+            database.execSQL("INSERT INTO message_system_chat_participant VALUES (500, 2)")
+            database.execSQL("INSERT INTO message_media VALUES (500, 'Media/WhatsApp Images/x.jpg', 'image/jpeg', 1, 'hash500', 0)")
+            repeat(validMessages) { index ->
+                val id = 1000 + index
+                database.execSQL("INSERT INTO message VALUES ($id, 10, 1, 0, ${5000 + index}, 0, 'x', 'k$id', 0, 0)")
+            }
+        }
+    }
 
     private fun createRootMsgstore(file: File) {
         SQLiteDatabase.openOrCreateDatabase(file, null).use { database ->

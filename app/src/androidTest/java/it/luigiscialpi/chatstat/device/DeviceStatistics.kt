@@ -60,15 +60,16 @@ private fun collectStatistics(
     metric("dashboard.primo_messaggio") { messages.getFirstMessageTimestamp() }
     metric("messaggi.inviati") { msgDb.count("$VISIBLE_MESSAGES AND from_me = 1") }
     metric("messaggi.ricevuti") { msgDb.count("$VISIBLE_MESSAGES AND from_me = 0") }
-    metric("messaggi.ultimo") { msgDb.count("SELECT MAX(timestamp) FROM message") }
+    // Raw metrics ignore messages whose chat is missing: the converter does not copy them.
+    metric("messaggi.ultimo") { msgDb.count("SELECT MAX(m.timestamp) $WITH_CHAT") }
     metric("messaggi.per_tipo") {
-        msgDb.joined("SELECT COALESCE(message_type, 0) AS type, COUNT(*) FROM message GROUP BY type ORDER BY type")
+        msgDb.joined("SELECT COALESCE(m.message_type, 0) AS type, COUNT(*) $WITH_CHAT GROUP BY type ORDER BY type")
     }
     metric("attivita.per_ora") {
         digest(
             msgDb.joined(
-                "SELECT strftime('%H', timestamp / 1000, 'unixepoch', 'localtime') AS hour, COUNT(*) " +
-                    "FROM message GROUP BY hour ORDER BY hour",
+                "SELECT strftime('%H', m.timestamp / 1000, 'unixepoch', 'localtime') AS hour, COUNT(*) " +
+                    "$WITH_CHAT GROUP BY hour ORDER BY hour",
             ),
         )
     }
@@ -97,7 +98,8 @@ private fun collectStatistics(
             } else {
                 msgDb.count(
                     "SELECT COUNT(DISTINCT t.message_row_id) FROM $table AS t " +
-                        "JOIN message AS m ON m._id = t.message_row_id",
+                        "JOIN message AS m ON m._id = t.message_row_id " +
+                        "JOIN chat AS c ON c._id = m.chat_row_id",
                 )
             }
         }
@@ -114,17 +116,17 @@ private fun collectStatistics(
     return DeviceStatistics(metrics, perChat)
 }
 
-private fun openReadOnly(file: File): SQLiteDatabase =
+internal fun openReadOnly(file: File): SQLiteDatabase =
     SQLiteDatabase.openDatabase(
         file.absolutePath,
         null,
         SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
     )
 
-private fun SQLiteDatabase.count(query: String): Long =
+internal fun SQLiteDatabase.count(query: String): Long =
     rawQuery(query, null).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else 0L }
 
-private fun SQLiteDatabase.joined(query: String): String =
+internal fun SQLiteDatabase.joined(query: String): String =
     rawQuery(query, null).use { cursor ->
         buildList {
             while (cursor.moveToNext()) {
@@ -133,7 +135,7 @@ private fun SQLiteDatabase.joined(query: String): String =
         }.joinToString(",")
     }
 
-private fun SQLiteDatabase.hasTable(name: String): Boolean =
+internal fun SQLiteDatabase.hasTable(name: String): Boolean =
     rawQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", arrayOf(name)).use { it.moveToFirst() }
 
 private fun digest(value: String): String =
@@ -144,3 +146,4 @@ private fun digest(value: String): String =
         .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
 private const val VISIBLE_MESSAGES = "SELECT COUNT(*) FROM message WHERE message_type NOT IN (7, 15, 90)"
+private const val WITH_CHAT = "FROM message AS m JOIN chat AS c ON c._id = m.chat_row_id"

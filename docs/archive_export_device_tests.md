@@ -68,9 +68,19 @@ Atteso: una riga con `it.luigiscialpi.chatstat.debug.test/androidx.test.runner.A
 `[PROPRIETARIO]` Apri l'app ChatStat DEBUG (non quella del Play Store), scegli la modalita' Root, concedi root in Magisk, aspetta che la Dashboard mostri i numeri. Poi rispondi "fatto".
 
 ```
-adb shell am force-stop it.luigiscialpi.chatstat.debug
-adb shell svc power stayon usb
+adb shell am force-stop it.luigiscialpi.chatstat.debug; echo "exit=$?"
+adb shell pidof it.luigiscialpi.chatstat.debug; echo "exit=$?"
 ```
+
+Atteso: primo `exit=0`; secondo nessun output e `exit=1`. Se `pidof` stampa un numero l'app e' ancora aperta: ripeti il force-stop e ricontrolla; se resta aperta FERMATI (un'app aperta tiene occupato il DB e T2 fallisce).
+
+Schermo acceso (facoltativo, NON bloccante):
+
+```
+adb shell settings get global stay_on_while_plugged_in
+```
+
+Valore 2, 3, 6 o 7 = ok. Valore 0: `[PROPRIETARIO]` attiva nelle Opzioni sviluppatore la voce "Resta attivo" / "Stay awake" (schermo acceso durante la ricarica) e spegnila alla fine. NON usare `svc power stayon`: sul Redmi esce con codice 137 (processo ucciso). Se anche `settings get` fallisce, annotalo nel report e vai avanti: il proprietario tiene lo schermo acceso a mano.
 
 Tieni il telefono collegato e in carica fino alla fine. Non aprire l'app durante i test.
 
@@ -88,7 +98,7 @@ P=it.luigiscialpi.chatstat.data.archive
 adb shell am instrument -w -e class $P.ArchiveCoreBuilderTest,$P.ArchiveCoreInstallerTest,$P.ArchiveMediaInstallerTest,$P.LiteCoreExporterTest,$P.RootToLiteConverterTest $R | tee "$HOME/chatstat-test/t1.log"
 ```
 
-Atteso: `OK (6 tests)`.
+Atteso: `OK (10 tests)`.
 
 ## T2 - Parita' Root / Lite sui dati veri
 
@@ -104,6 +114,18 @@ Atteso: righe con tempi e spazio, tabella `metrica | root | lite importato | esi
 - `OK` = numeri uguali. `INFO` = differenza prevista. `DIFF` = possibile bug di conversione.
 - Con `DIFF` il test fallisce: e' un risultato utile. Riporta TUTTA la tabella e continua con T3.
 - Parole, emoji e ore sono confrontate tramite impronta (hash): non si vedono i contenuti.
+- Se fallisce con `Root message rows reference missing chats: N`: NON e' un errore del test. Riporta il messaggio, esegui T2a e non correggere il convertitore.
+
+## T2a - Diagnosi: messaggi senza chat
+
+Solo se T2 o T3 falliscono con `Root message rows reference missing chats`. E' sola lettura: non modifica nulla e stampa solo numeri.
+
+```
+R=it.luigiscialpi.chatstat.debug.test/androidx.test.runner.AndroidJUnitRunner
+adb shell am instrument -w -e chatstatDevice true -e class it.luigiscialpi.chatstat.device.DeviceRootDiagnosticTest#describesMessagesWithoutChat $R | tee "$HOME/chatstat-test/t2a.log"
+```
+
+Atteso: `OK (1 test)` e circa 15-25 righe. Riportale tutte, senza commenti. La decisione su come trattare quei messaggi spetta al proprietario.
 
 ## T3 - Invio del core al PC
 
@@ -128,6 +150,8 @@ grep -E "^(RECEIVED|ERROR)" "$W/receiver.log"
 ```
 
 Atteso: nel test `archiveId`, `byte inviati`, `sha256`, `duplicato: false`, `OK (1 test)`; nel ricevitore una riga `RECEIVED`.
+
+Se fallisce con `reference missing chats` (stesso errore di T2): non riprovare e non fermare il ricevitore. Salta la verifica del file, esegui T2a, poi T4 e T5: non dipendono dal convertitore.
 
 Verifica del file ricevuto (su Linux usa `sha256sum` al posto di `shasum -a 256`):
 
@@ -198,12 +222,13 @@ Se il DB e' piccolo, l'invio dura pochi secondi e il punto 3 puo' non essere rip
 ## 6. Chiusura
 
 ```
-adb shell svc power stayon false
 adb pull /sdcard/Android/data/it.luigiscialpi.chatstat.debug/files/device-tests "$HOME/chatstat-test/device-reports"
 adb reverse --list
 ```
 
 Se `adb pull` fallisce va bene: i numeri sono gia' nei file `t*.log`.
+
+`[PROPRIETARIO]` Se hai attivato "Resta attivo" a mano, spegnilo.
 
 `[PROPRIETARIO]` I file `.chatstat` in `$HOME/chatstat-test/ricevuti` contengono le chat IN CHIARO. Decidi quando cancellarli. L'app debug sul telefono conserva una copia dei DB: non disinstallarla da solo.
 
@@ -219,6 +244,7 @@ Salvalo in `$HOME/chatstat-test/report.md` (fuori dal repository).
 - Build: ktlintFormat (file modificati: ...), ktlintCheck, compile, unit test, androidTest: OK/FALLITO
 - T1: <riga finale>
 - T2: <tempi, spazio, tabella completa, riga finale>
+- T2a: <tutte le righe, se eseguito>
 - T3: <righe del test, riga RECEIVED, RISULTATO, hash uguale si/no>
 - T4: <riga finale, porta rimossa si/no>
 - T5: <tabella giro 1, tabella giro 2>

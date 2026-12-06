@@ -25,22 +25,39 @@ class RootToLiteConverter
 
                 checkpointSource(sourceMsgstoreDb)
                 val output = prepareCoreOutputFiles(outputDirectory)
-                val warnings = convertMsgstore(sourceMsgstoreDb, output.msgstoreDb, exportTimestampMs)
-                convertContacts(sourceWaDb, output.waDb)
+                val outputFiles =
+                    listOf(output.msgstoreDb, output.waDb).flatMap { database ->
+                        listOf(database, File("${database.path}-wal"), File("${database.path}-shm"), File("${database.path}-journal"))
+                    }
+                if (outputFiles.any { it.exists() }) {
+                    throw IOException("Archive build database or SQLite sidecar already exists")
+                }
 
-                val counts =
-                    SQLiteDatabase.openDatabase(
-                        output.msgstoreDb.absolutePath,
-                        null,
-                        SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
-                    ).use(::readArchiveCounts)
+                try {
+                    val warnings = convertMsgstore(sourceMsgstoreDb, output.msgstoreDb, exportTimestampMs)
+                    convertContacts(sourceWaDb, output.waDb)
 
-                ArchiveCoreSnapshot(
-                    msgstoreDb = output.msgstoreDb,
-                    waDb = output.waDb,
-                    counts = counts,
-                    warnings = warnings,
-                )
+                    val counts =
+                        SQLiteDatabase.openDatabase(
+                            output.msgstoreDb.absolutePath,
+                            null,
+                            SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+                        ).use(::readArchiveCounts)
+
+                    ArchiveCoreSnapshot(
+                        msgstoreDb = output.msgstoreDb,
+                        waDb = output.waDb,
+                        counts = counts,
+                        warnings = warnings,
+                    )
+                } catch (e: Exception) {
+                    outputFiles.forEach { file ->
+                        if (file.exists() && !file.delete()) {
+                            e.addSuppressed(IOException("Unable to clean temporary archive database: ${file.name}"))
+                        }
+                    }
+                    throw e
+                }
             }
 
         private fun convertMsgstore(
@@ -61,7 +78,7 @@ class RootToLiteConverter
                         insertChats(database)
                         createChatRemap(database)
                         assertAllChatsHaveJids(database)
-                        assertAllMessagesHaveChats(database)
+                        val messagesWithoutChat = countMessagesWithoutChat(database)
                         copyMessages(database)
                         copyMessageMedia(database)
                         val unmappedJids = copyRelatedTables(database)
@@ -72,6 +89,9 @@ class RootToLiteConverter
                         val mergedChats = sourceChatCount - outputChatCount
                         if (mergedChats > 0) {
                             warnings += "Chats merged after JID remapping: $mergedChats"
+                        }
+                        if (messagesWithoutChat > 0) {
+                            warnings += "Messages without chat skipped: $messagesWithoutChat"
                         }
                         if (unmappedJids > 0) {
                             warnings += "Unmapped JID references replaced with 0: $unmappedJids"
@@ -239,7 +259,12 @@ class RootToLiteConverter
             }
         }
 
-        private fun assertAllMessagesHaveChats(database: SQLiteDatabase) {
+        /**
+         * Root databases can keep message rows whose chat no longer exists (leftover system messages).
+         * They cannot be shown anywhere, so [copyMessages] skips them and the caller reports the count.
+         * A large share means a damaged or partial database: the export stops instead.
+         */
+        private fun countMessagesWithoutChat(database: SQLiteDatabase): Long {
             requireSourceTable(database, "message")
             val columns = sourceColumns(database, "message")
             if (!setOf("_id", "chat_row_id", "from_me", "timestamp").all { it in columns }) {
@@ -257,9 +282,11 @@ class RootToLiteConverter
                     WHERE chat_remap.new_id IS NULL
                     """.trimIndent(),
                 )
-            if (unmappedMessages > 0) {
-                throw IOException("Root message rows reference missing chats: $unmappedMessages")
+            val totalMessages = scalarCount(database, "SELECT COUNT(*) FROM src.message")
+            if (unmappedMessages * 100 > totalMessages * MAX_MESSAGES_WITHOUT_CHAT_PERCENT) {
+                throw IOException("Root message rows reference missing chats: $unmappedMessages of $totalMessages")
             }
+            return unmappedMessages
         }
 
         private fun copyMessages(database: SQLiteDatabase) {
@@ -601,4 +628,8 @@ class RootToLiteConverter
             val jidColumns: Set<String> = emptySet(),
             val chatColumns: Set<String> = emptySet(),
         )
+
+        private companion object {
+            const val MAX_MESSAGES_WITHOUT_CHAT_PERCENT = 1L
+        }
     }

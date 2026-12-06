@@ -146,7 +146,7 @@ La prova ha eseguito tre metodi sullo stesso campione. I tempi includono una sol
 
 La misura `tar` usa page cache calda e non e' confrontabile come throughput a freddo. Il test non misura `RootFileFetcher`, il dispatch di `Shell.cmd` dall'app o `libsu:nio`; il progetto non include `libsu:nio`. S1 resta parziale.
 
-Per misurare dall'app `cp` per file contro un solo `tar`, a cache fredda e calda, esiste `DeviceRootReadBenchmarkTest` (passo T5 di `docs/archive_export_device_tests.md`). Non ancora eseguito.
+`DeviceRootReadBenchmarkTest` (T5 di `docs/archive_export_device_tests.md`) e' stato eseguito sul Redmi in due giri da 5000 file, 1515,0 MB per giro. `cp` ha impiegato 173,0-176,1 s; `tar` 27,4-33,3 s. Entrambi hanno letto 5000 file in ogni prova. La prova `RootService` resta aperta.
 
 **Esito parziale S2 (2026-12-04/05, Redmi Note 9 Pro Android 12):** il picker `CREATE_DOCUMENT` mostra Download, memoria interna e Scheda SD, ma non MEGA. Anche `OPEN_DOCUMENT_TREE` non ha mostrato MEGA. MEGA 16.16 e' installato e l'utente ha confermato il login. `dumpsys package` mostra `CloudDriveDocumentProvider` registrato con authority `mega.privacy.android.app.cloud.documents` e azione `android.content.action.DOCUMENTS_PROVIDER`, ma questo non lo rende selezionabile nei picker. OneDrive e Google Drive non sono installati. La misura piu' recente indica 5,172,140 KiB disponibili su `/data`. I picker sono stati annullati prima di creare file: nessun upload e' avvenuto. `OPEN_DOCUMENT`, lettura e volumi da 500 MiB/2 GiB non sono stati provati. S2 resta incompleto.
 
@@ -274,7 +274,7 @@ Dipendenze: F1 -> F2 -> F3. F4 richiede F1 e F0. F5 richiede F1 (si innesta sui 
 
 **Obiettivo:** produrre il volume `core` da qualunque sorgente (Root o Lite), senza toccare i DB vivi dell'app.
 
-**Stato:** implementati F2.1-F2.4. `ktlintCheck`, compilazione Debug/Release, test JVM e i test Android del core sono passati. F2 resta aperta: manca il confronto di import Lite prima/dopo e la parita' con dati Root reali.
+**Stato:** implementati F2.1-F2.4. `ktlintCheck`, compilazione Debug/Release, test JVM e i test Android del core sono passati. Il test strumentato T2 ha confrontato dati Root reali con un core importato in una cartella isolata: metriche confrontate uguali. F2 resta aperta: mancano il confronto di import Lite prima/dopo e la prova manuale su un dispositivo senza root.
 
 **Task F2.1 - Estrazione dello schema Lite (refactor puro).**
 In `data/lite/` crea `LiteSchema.kt` (object `internal`) con `fun create(db: SQLiteDatabase)` (corpo identico a `LiteDatabase.createSchema`, incluso `ensureColumnExists`) e `fun createIndexes(db: SQLiteDatabase)` (gli indici di `LiteDatabase.ensureIndexes`). `LiteDatabase` li richiama. Zero cambi di comportamento: stessi DDL, stesso ordine.
@@ -358,7 +358,7 @@ UPDATE main.message_media SET media_duration =
 
 Se il Lite ha una colonna che la sorgente non ha (es. `is_me_joined`), resta al valore di default dello schema Lite.
 
-Il converter accorpa anche le chat che puntano a JID duplicati e rimappa `chat_row_id` in `addon_message_media`. I riferimenti JID non risolvibili diventano `0` e generano un warning nel manifest.
+Il converter accorpa anche le chat che puntano a JID duplicati e rimappa `chat_row_id` in `addon_message_media`. I riferimenti JID non risolvibili diventano `0` e generano un warning nel manifest. I messaggi il cui `chat_row_id` non esiste piu' (di solito messaggi di sistema residui) non si copiano e generano il warning `Messages without chat skipped: N`; se superano l'1% delle righe `message` la conversione si ferma, perche' il DB e' probabilmente incompleto. Sul Redmi di prova: 197 righe su 1.152.831, tutte di tipo 7 o senza tipo, nessuna contata nel totale Dashboard. Se la conversione fallisce, il converter elimina i DB temporanei e i relativi file SQLite creati; eventuali errori di pulizia sono associati all'errore originale.
 
 5. Contatti: `ATTACH DATABASE '<filesDir>/wa.db' AS wa` sul DB `lite_wa.db` e:
 
@@ -427,7 +427,7 @@ Il servizio foreground pubblica avanzamento e stato. A import completato aggiorn
 
 **Perimetro:** il ricevitore desktop usa una finestra. SAF, cloud, staging locale/SD e condivisione Android restano sospesi. F4 esporta archivi non cifrati; la passphrase appartiene a F5.
 
-**Stato attuale:** il modulo `pc-receiver` offre una finestra Swing, scelta cartella, porta temporanea, codice di sessione e configurazione automatica di `adb reverse`. Il ricevitore ascolta solo su `127.0.0.1`, controlla i metadati e l'header archivio, verifica SHA-256 e rinomina il file solo dopo la verifica. `PcArchiveTransferClient` invia lo stream Android in un solo passaggio: calcola SHA-256 durante la generazione e aggiunge il digest in coda, senza staging del volume sul telefono. Il client confronta il digest restituito dal PC. Un reinvio identico e' idempotente; un volume diverso nello stesso slot viene rifiutato. Test JVM e ktlint passano su macOS. `ArchiveExporter` collega il solo core (DB, avatar e preferenze) al client, senza media e senza UI; si avvia dal test su device descritto in `docs/archive_export_device_tests.md` e non e' ancora verificato su device. La finestra non e' stata provata manualmente; test device, Windows e pacchetti installabili restano da verificare.
+**Stato attuale:** il modulo `pc-receiver` offre una finestra Swing, scelta cartella, porta temporanea, codice di sessione e configurazione automatica di `adb reverse`. Il ricevitore ascolta solo su `127.0.0.1`, controlla i metadati e l'header archivio, verifica SHA-256 e rinomina il file solo dopo la verifica. `PcArchiveTransferClient` invia lo stream Android in un solo passaggio: calcola SHA-256 durante la generazione e aggiunge il digest in coda, senza staging del volume sul telefono. Il client confronta il digest restituito dal PC. Un reinvio identico e' idempotente; un volume diverso nello stesso slot viene rifiutato. Test JVM e ktlint passano su macOS. `ArchiveExporter` collega il solo core (DB, avatar e preferenze) al client, senza media e senza UI; il test T3 su Redmi e macOS ha inviato un core verificato con SHA-256 e `verify_core.py`. La finestra non e' stata provata manualmente; disconnessione, Windows e pacchetti installabili restano da verificare.
 
 Per avviare il prototipo servono Java 17 o superiore e `adb` nel `PATH`:
 
