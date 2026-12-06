@@ -16,6 +16,10 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 
+class PcReceiverRejectedException(
+    val statusCode: Int,
+) : IOException("PC receiver returned HTTP $statusCode")
+
 class PcArchiveTransferClient
     @Inject
     constructor() {
@@ -36,6 +40,36 @@ class PcArchiveTransferClient
 
             @Volatile
             private var closed = false
+
+            /**
+             * Checks reachability and pairing code before any expensive work.
+             * A rejected code cannot be reported reliably while sending a volume: the receiver
+             * answers before reading the body and the write on this side fails first.
+             *
+             * @return bytes the receiver can still accept in its destination folder
+             */
+            suspend fun checkReady(): Long =
+                withContext(Dispatchers.IO) {
+                    if (closed) throw IOException("Transfer session is closed")
+
+                    val connection = openReadinessConnection()
+                    if (!activeConnection.compareAndSet(null, connection)) {
+                        connection.disconnect()
+                        throw IOException("A transfer is already active in this session")
+                    }
+
+                    try {
+                        if (closed) throw IOException("Transfer session is closed")
+                        val responseCode = connection.responseCode
+                        if (responseCode != STATUS_OK) throw PcReceiverRejectedException(responseCode)
+
+                        connection.getHeaderField(PcArchiveTransferClient.FREE_BYTES_HEADER)?.toLongOrNull()?.takeIf { it >= 0L }
+                            ?: throw IOException("PC receiver omitted its free space")
+                    } finally {
+                        activeConnection.compareAndSet(connection, null)
+                        connection.disconnect()
+                    }
+                }
 
             suspend fun sendVolume(
                 header: ArchiveHeader,
@@ -74,7 +108,7 @@ class PcArchiveTransferClient
 
                         val responseCode = connection.responseCode
                         if (responseCode != STATUS_CREATED && responseCode != STATUS_OK) {
-                            throw IOException("PC receiver returned HTTP $responseCode")
+                            throw PcReceiverRejectedException(responseCode)
                         }
 
                         val expectedSha256 = checksum.toHexString()
@@ -104,6 +138,19 @@ class PcArchiveTransferClient
             override fun close() {
                 closed = true
                 activeConnection.get()?.disconnect()
+            }
+
+            private fun openReadinessConnection(): HttpURLConnection {
+                val connection =
+                    URL("http://$LOOPBACK_ADDRESS:$port${PcArchiveTransferClient.SESSION_ENDPOINT}")
+                        .openConnection(Proxy.NO_PROXY) as HttpURLConnection
+                connection.requestMethod = "GET"
+                connection.instanceFollowRedirects = false
+                connection.useCaches = false
+                connection.connectTimeout = CONNECT_TIMEOUT_MILLIS
+                connection.readTimeout = CONNECT_TIMEOUT_MILLIS
+                connection.setRequestProperty(AUTHORIZATION_HEADER, "$BEARER_PREFIX$pairingCode")
+                return connection
             }
 
             private fun openConnection(header: ArchiveHeader): HttpURLConnection {
@@ -170,6 +217,8 @@ class PcArchiveTransferClient
 
         companion object {
             const val ENDPOINT = "/api/v1/volumes"
+            const val SESSION_ENDPOINT = "/api/v1/session"
+            const val FREE_BYTES_HEADER = "X-ChatStat-Free-Bytes"
 
             private const val LOOPBACK_ADDRESS = "127.0.0.1"
             private const val AUTHORIZATION_HEADER = "Authorization"

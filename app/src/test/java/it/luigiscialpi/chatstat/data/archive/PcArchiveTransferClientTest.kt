@@ -82,6 +82,56 @@ class PcArchiveTransferClientTest {
         }
     }
 
+    @Test
+    fun `session check returns the receiver free space`() {
+        withReadinessServer("HTTP/1.1 200 OK\r\nX-ChatStat-Free-Bytes: 4096\r\n") { port ->
+            PcArchiveTransferClient().openSession(port, PAIRING_CODE).use { session ->
+                assertEquals(4096L, runBlocking { session.checkReady() })
+            }
+        }
+    }
+
+    @Test
+    fun `session check exposes the status of a rejected pairing code`() {
+        withReadinessServer("HTTP/1.1 401 Unauthorized\r\n") { port ->
+            PcArchiveTransferClient().openSession(port, PAIRING_CODE).use { session ->
+                val error =
+                    assertThrows(PcReceiverRejectedException::class.java) {
+                        runBlocking { session.checkReady() }
+                    }
+                assertEquals(401, error.statusCode)
+            }
+        }
+    }
+
+    private fun withReadinessServer(
+        statusAndHeaders: String,
+        block: (Int) -> Unit,
+    ) {
+        ServerSocket(0, 0, InetAddress.getByName(LOOPBACK_ADDRESS)).use { server ->
+            server.soTimeout = SOCKET_TIMEOUT_MILLIS
+            val serverThread =
+                Thread {
+                    server.accept().use { socket ->
+                        socket.soTimeout = SOCKET_TIMEOUT_MILLIS
+                        val input = socket.getInputStream()
+                        readHttpLine(input)
+                        readHeaders(input)
+                        val response = "${statusAndHeaders}Content-Length: 0\r\nConnection: close\r\n\r\n"
+                        socket.getOutputStream().write(response.toByteArray(StandardCharsets.US_ASCII))
+                        socket.getOutputStream().flush()
+                    }
+                }.apply {
+                    isDaemon = true
+                    start()
+                }
+
+            block(server.localPort)
+            serverThread.join(SOCKET_TIMEOUT_MILLIS.toLong())
+            assertFalse("Local HTTP receiver did not finish", serverThread.isAlive)
+        }
+    }
+
     private fun withServer(
         responseSha256: (String) -> String,
         block: (Int, AtomicReference<ReceivedRequest>) -> Unit,

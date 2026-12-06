@@ -179,6 +179,46 @@ class PcTransferReceiverTest {
         }
     }
 
+    @Test
+    fun `session check reports free space only to the paired phone`() {
+        withReceiver { receiver, destination ->
+            val ready = checkSession(receiver, PAIRING_CODE)
+            val rejected = checkSession(receiver, "00000000")
+
+            assertEquals(200, ready.first)
+            assertTrue(requireNotNull(ready.second).toLong() >= 0L)
+            assertEquals(401, rejected.first)
+            assertEquals(null, rejected.second)
+            assertTrue(Files.list(destination).use { paths -> paths.findAny().isEmpty })
+        }
+    }
+
+    @Test
+    fun `failed session checks count towards the pairing lock`() {
+        withReceiver { receiver, _ ->
+            repeat(9) {
+                assertEquals(401, checkSession(receiver, "00000000").first)
+            }
+            assertEquals(429, checkSession(receiver, "00000000").first)
+            assertEquals(429, upload(receiver, "payload".toByteArray()).statusCode)
+        }
+    }
+
+    private fun checkSession(
+        receiver: PcTransferReceiver,
+        pairingCode: String,
+    ): Pair<Int, String?> {
+        val connection =
+            URL("http://127.0.0.1:${receiver.port}${PcTransferReceiver.SESSION_ENDPOINT}")
+                .openConnection() as HttpURLConnection
+        connection.setRequestProperty("Authorization", "Bearer $pairingCode")
+        return try {
+            connection.responseCode to connection.getHeaderField("X-ChatStat-Free-Bytes")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     private fun withReceiver(block: (PcTransferReceiver, Path) -> Unit) {
         val destination = temporaryFolder.newFolder().toPath()
         val receiver = PcTransferReceiver(destination, PAIRING_CODE)

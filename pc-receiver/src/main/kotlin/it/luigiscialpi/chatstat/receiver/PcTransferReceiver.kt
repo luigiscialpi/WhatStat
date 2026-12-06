@@ -51,6 +51,7 @@ class PcTransferReceiver(
         require(pairingCode.matches(PAIRING_CODE_PATTERN)) { "Pairing code must contain eight digits" }
         server.executor = requestExecutor
         server.createContext(ENDPOINT, ::handle)
+        server.createContext(SESSION_ENDPOINT, ::handleSession)
     }
 
     fun start() {
@@ -78,21 +79,7 @@ class PcTransferReceiver(
                 respond(exchange, STATUS_METHOD_NOT_ALLOWED, "POST required")
                 return
             }
-            if (failedPairingAttempts.get() >= MAX_FAILED_PAIRING_ATTEMPTS) {
-                respond(exchange, STATUS_TOO_MANY_REQUESTS, "Pairing session locked")
-                return
-            }
-            if (!isAuthorized(exchange)) {
-                val attempts = failedPairingAttempts.incrementAndGet()
-                val status =
-                    if (attempts >= MAX_FAILED_PAIRING_ATTEMPTS) {
-                        STATUS_TOO_MANY_REQUESTS
-                    } else {
-                        STATUS_UNAUTHORIZED
-                    }
-                respond(exchange, status, "Invalid pairing code")
-                return
-            }
+            if (!requireAuthorization(exchange)) return
 
             val request = readRequest(exchange)
             val target = destinationDirectory.resolve(request.fileName)
@@ -113,6 +100,52 @@ class PcTransferReceiver(
         } finally {
             exchange.close()
         }
+    }
+
+    private fun handleSession(exchange: HttpExchange) {
+        try {
+            if (exchange.requestURI.rawPath != SESSION_ENDPOINT) {
+                respond(exchange, STATUS_NOT_FOUND, "Unknown endpoint")
+                return
+            }
+            if (exchange.requestMethod != "GET") {
+                exchange.responseHeaders.set("Allow", "GET")
+                respond(exchange, STATUS_METHOD_NOT_ALLOWED, "GET required")
+                return
+            }
+            if (!requireAuthorization(exchange)) return
+
+            val usableSpace = Files.getFileStore(destinationDirectory).usableSpace
+            val freeBytes = maxOf(0L, usableSpace - MINIMUM_FREE_SPACE_BYTES)
+            exchange.responseHeaders.set(FREE_BYTES_HEADER, freeBytes.toString())
+            respond(exchange, STATUS_OK, "Receiver ready")
+        } catch (e: IOException) {
+            onFailure(e)
+            if (exchange.responseCode == -1) {
+                respond(exchange, STATUS_INTERNAL_SERVER_ERROR, "Unable to check the destination")
+            }
+        } finally {
+            exchange.close()
+        }
+    }
+
+    private fun requireAuthorization(exchange: HttpExchange): Boolean {
+        if (failedPairingAttempts.get() >= MAX_FAILED_PAIRING_ATTEMPTS) {
+            respond(exchange, STATUS_TOO_MANY_REQUESTS, "Pairing session locked")
+            return false
+        }
+        if (!isAuthorized(exchange)) {
+            val attempts = failedPairingAttempts.incrementAndGet()
+            val status =
+                if (attempts >= MAX_FAILED_PAIRING_ATTEMPTS) {
+                    STATUS_TOO_MANY_REQUESTS
+                } else {
+                    STATUS_UNAUTHORIZED
+                }
+            respond(exchange, status, "Invalid pairing code")
+            return false
+        }
+        return true
     }
 
     private fun isAuthorized(exchange: HttpExchange): Boolean {
@@ -479,6 +512,7 @@ class PcTransferReceiver(
 
     companion object {
         const val ENDPOINT = "/api/v1/volumes"
+        const val SESSION_ENDPOINT = "/api/v1/session"
 
         private const val AUTHORIZATION_HEADER = "Authorization"
         private const val BEARER_PREFIX = "Bearer "
@@ -499,6 +533,7 @@ class PcTransferReceiver(
         private const val VOLUME_ROLE_HEADER = "X-ChatStat-Volume-Role"
         private const val ARCHIVE_ID_HEADER = "X-ChatStat-Archive-Id"
         private const val SHA256_HEADER = "X-ChatStat-Sha256"
+        private const val FREE_BYTES_HEADER = "X-ChatStat-Free-Bytes"
         private const val SHA256_SIZE_BYTES = 32
         private const val MAX_AUTH_HEADER_LENGTH = 64
         private const val MAX_FAILED_PAIRING_ATTEMPTS = 10

@@ -433,6 +433,10 @@ Per avviare il prototipo servono Java 17 o superiore e `adb` nel `PATH`:
 
 **Protocollo PC:** inviare `POST /api/v1/volumes` con `Authorization: Bearer <codice>` e gli header `X-ChatStat-Archive-Id`, `X-ChatStat-Volume-Role` e `X-ChatStat-Volume-Index`. Usare un body HTTP chunked con i byte del volume `.chatstat` seguiti dal digest SHA-256 binario da 32 byte. Il ricevitore genera il nome dal `archiveId`, dal ruolo e dall'indice; non accetta path dal client. Verificare che l'header binario corrisponda ai metadati e che il digest finale corrisponda al volume. Scrivere prima in un `.part` nella cartella scelta, poi rinominare. Restituire `X-ChatStat-Sha256` in esadecimale minuscolo, `201` per un nuovo volume, `200` per un reinvio identico, `409` per uno slot in conflitto, `422` per header/hash non validi e `507` se manca spazio. Dopo 10 codici errati, bloccare la sessione. Conservare almeno 32 MiB liberi sul PC.
 
+**Controllo preliminare:** prima di generare dati l'app chiama `GET /api/v1/session` con lo stesso `Authorization`. Il ricevitore risponde `200` con `X-ChatStat-Free-Bytes` (spazio accettabile nella cartella scelta), `401` se il codice e' errato e `429` se la sessione e' bloccata. Serve perche' durante un `POST` il rifiuto arriva prima della lettura del body e il client vede solo un errore di scrittura.
+
+**Uso da terminale:** `./gradlew :pc-receiver:installDist`, poi `pc-receiver/build/install/pc-receiver/bin/pc-receiver --headless <cartella>`. Stampa `PORT=` e `CODE=`, configura `adb reverse` e scrive una riga `RECEIVED` per ogni volume verificato.
+
 Il server usa HTTP solo su loopback. L'app Android consente cleartext solo verso `127.0.0.1`; non allargare la regola ad altri host.
 
 **File:**
