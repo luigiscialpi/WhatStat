@@ -25,6 +25,38 @@ import java.util.zip.ZipOutputStream
 @RunWith(AndroidJUnit4::class)
 class ArchiveCoreInstallerTest {
     @Test
+    fun reportsCoreReadProgressBeforeRejectingIncompleteArchive() =
+        runBlocking {
+            val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
+            val workDirectory = File(baseContext.cacheDir, "archive_core_progress_${UUID.randomUUID()}")
+            assertTrue(workDirectory.mkdirs())
+            val context = contextWithFilesDir(baseContext, File(workDirectory, "app-files"))
+            val database = LiteDatabase(context, telemetryRepository(context))
+            val installer =
+                ArchiveCoreInstaller(
+                    context = context,
+                    liteDatabase = database,
+                    badgeUnlockStore = BadgeUnlockStore(context),
+                    senderColorOverrideStore = SenderColorOverrideStore(context),
+                    streamFactory = PlainArchiveStreamFactory,
+                )
+            try {
+                val volume = volumeDocument(createInvalidCoreVolume(workDirectory, UUID.randomUUID()))
+                val progress = mutableListOf<Float?>()
+                try {
+                    installer.importCore(volume, replaceExistingLite = false, onProgress = progress::add)
+                    throw AssertionError("Expected incomplete archive rejection")
+                } catch (_: InvalidArchiveFile) {
+                }
+                assertTrue(progress.any { it != null && it > 0f })
+                assertEquals(null, progress.last())
+            } finally {
+                database.close()
+                workDirectory.deleteRecursively()
+            }
+        }
+
+    @Test
     fun validatesBeforeReplacingAndImportsCoreData() =
         runBlocking {
             val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
@@ -91,8 +123,11 @@ class ArchiveCoreInstallerTest {
                 assertEquals(1L, scalarCount(targetDatabase.getOrCreate(), "SELECT COUNT(*) FROM chat WHERE import_key = 'old-chat'"))
                 assertEquals("Old Contact", scalarString(targetDatabase.getWaDb(), "SELECT display_name FROM wa_contacts"))
 
-                val manifest = installer.importCore(validVolume, replaceExistingLite = true)
+                val progress = mutableListOf<Float?>()
+                val manifest = installer.importCore(validVolume, replaceExistingLite = true, onProgress = progress::add)
 
+                assertTrue(progress.any { it != null && it > 0f })
+                assertEquals(null, progress.last())
                 assertEquals(1L, manifest.counts.chats)
                 assertEquals(1L, manifest.counts.messages)
                 val importedDatabase = targetDatabase.getOrCreate()

@@ -43,14 +43,16 @@ class ArchiveCoreInstaller
         suspend fun importCore(
             volume: ArchiveVolumeDocument,
             replaceExistingLite: Boolean,
+            onProgress: (Float?) -> Unit = {},
         ): ArchiveManifest =
             withContext(Dispatchers.IO) {
-                importCoreOnIo(volume, replaceExistingLite)
+                importCoreOnIo(volume, replaceExistingLite, onProgress)
             }
 
         private suspend fun importCoreOnIo(
             volume: ArchiveVolumeDocument,
             replaceExistingLite: Boolean,
+            onProgress: (Float?) -> Unit,
         ): ArchiveManifest {
             val expectedHeader = volume.header
             if (expectedHeader.role != ArchiveVolumeRole.CORE || expectedHeader.volumeIndex != 0) {
@@ -80,9 +82,10 @@ class ArchiveCoreInstaller
 
             try {
                 context.contentResolver.openInputStream(volume.uri)?.use { source ->
-                    val actualHeader = ArchiveHeader.readFrom(source)
+                    val progressSource = ArchiveProgressInputStream(source, volume.sizeBytes, onProgress)
+                    val actualHeader = ArchiveHeader.readFrom(progressSource)
                     requireMatchingHeader(volume, actualHeader)
-                    val payload = streamFactory.wrapInput(source, actualHeader, null)
+                    val payload = streamFactory.wrapInput(progressSource, actualHeader, null)
 
                     ZipInputStream(payload, Charsets.UTF_8).use { archiveZip ->
                         while (true) {
@@ -139,6 +142,7 @@ class ArchiveCoreInstaller
                     }
                 } ?: throw IOException("Unable to open selected core volume")
 
+                onProgress(null)
                 if (!hasMsgstore || !hasWaDb) {
                     throw InvalidArchiveFile("Core volume is missing a database")
                 }

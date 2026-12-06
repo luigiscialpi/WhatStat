@@ -25,7 +25,10 @@ class ArchiveMediaInstaller
     ) {
         private val storageGuard = ArchiveStorageGuard(context.filesDir)
 
-        fun importVolume(volume: ArchiveVolumeDocument) {
+        fun importVolume(
+            volume: ArchiveVolumeDocument,
+            onProgress: (Float?) -> Unit = {},
+        ) {
             val header = volume.header
             if (header.role != ArchiveVolumeRole.MEDIA) {
                 throw InvalidArchiveFile("Media volume has an invalid role")
@@ -51,9 +54,10 @@ class ArchiveMediaInstaller
                 var entryCount = 0
 
                 context.contentResolver.openInputStream(volume.uri)?.use { source ->
-                    val actualHeader = ArchiveHeader.readFrom(source)
+                    val progressSource = ArchiveProgressInputStream(source, volume.sizeBytes, onProgress)
+                    val actualHeader = ArchiveHeader.readFrom(progressSource)
                     requireMatchingHeader(volume, actualHeader)
-                    val payload = streamFactory.wrapInput(source, actualHeader, null)
+                    val payload = streamFactory.wrapInput(progressSource, actualHeader, null)
 
                     ZipInputStream(payload, Charsets.UTF_8).use { archiveZip ->
                         ZipOutputStream(FileOutputStream(stagedZip), Charsets.UTF_8).use { mediaZip ->
@@ -108,6 +112,7 @@ class ArchiveMediaInstaller
                     }
                 } ?: throw IOException("Unable to open selected archive volume")
 
+                onProgress(null)
                 installStagedFiles(
                     stagingFiles = stagingFiles,
                     archiveRoot = archiveRoot,

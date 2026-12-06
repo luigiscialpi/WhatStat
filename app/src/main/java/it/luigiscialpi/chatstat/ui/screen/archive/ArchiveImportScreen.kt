@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,6 +43,7 @@ import it.luigiscialpi.chatstat.data.archive.ArchiveImportGroup
 import it.luigiscialpi.chatstat.data.archive.ArchiveImportJobState
 import it.luigiscialpi.chatstat.data.archive.ArchiveImportStage
 import it.luigiscialpi.chatstat.ui.component.SimpleScreenHeader
+import kotlin.math.roundToInt
 
 @Composable
 @Suppress("FunctionName")
@@ -178,10 +180,26 @@ fun ArchiveImportScreen(
                         text = label,
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    LinearProgressIndicator(
-                        progress = { progress.percent.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    val percent = progress.percent?.coerceIn(0f, 1f)
+                    if (percent != null) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = stringResource(R.string.archive_import_notification_scanning),
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            Text(
+                                text = stringResource(R.string.engagement_percent_value, (percent * 100).roundToInt()),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { percent },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
                 }
             }
 

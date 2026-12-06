@@ -274,7 +274,7 @@ Dipendenze: F1 -> F2 -> F3. F4 richiede F1 e F0. F5 richiede F1 (si innesta sui 
 
 **Obiettivo:** produrre il volume `core` da qualunque sorgente (Root o Lite), senza toccare i DB vivi dell'app.
 
-**Stato:** implementati F2.1-F2.4. `ktlintCheck`, compilazione Debug/Release, test JVM e i test Android del core sono passati. Il test strumentato T2 ha confrontato dati Root reali con un core importato in una cartella isolata: metriche confrontate uguali. F2 resta aperta: mancano il confronto di import Lite prima/dopo e la prova manuale su un dispositivo senza root.
+**Stato:** implementati F2.1-F2.4. `ktlintCheck`, compilazione Debug/Release, test JVM e i test Android del core sono passati. Il test strumentato T2 ha confrontato dati Root reali con un core importato in una cartella isolata: metriche confrontate uguali. La prova manuale su Samsung senza root ha confermato il ripristino e la parita' della Dashboard su "Sempre", del dettaglio chat e della ricerca parole. F2 resta aperta: manca il confronto di import Lite prima/dopo.
 
 **Task F2.1 - Estrazione dello schema Lite (refactor puro).**
 In `data/lite/` crea `LiteSchema.kt` (object `internal`) con `fun create(db: SQLiteDatabase)` (corpo identico a `LiteDatabase.createSchema`, incluso `ensureColumnExists`) e `fun createIndexes(db: SQLiteDatabase)` (gli indici di `LiteDatabase.ensureIndexes`). `LiteDatabase` li richiama. Zero cambi di comportamento: stessi DDL, stesso ordine.
@@ -384,11 +384,11 @@ Mette in uno ZIP (DEFLATED normale, e' piccolo) `manifest.json`, i due DB, `avat
 2. Esporta il `core`. Importalo (dopo F3) su emulatore/telefono senza root.
 3. Confronta i numeri. Differenze ammesse e da annotare: conteggio media (sticker inclusi in Lite, T19), sezioni nascoste in Lite (chiamate, milestone). Tutto il resto deve coincidere. Se un numero base (messaggi, chat, parole) differisce: BUG di conversione, non ammesso.
 
-`DeviceCoreExportTest` confronta sul device le statistiche Root con quelle del core importato in una cartella isolata (passo T2 di `docs/archive_export_device_tests.md`). Non ancora eseguito; non sostituisce il confronto a occhio della Dashboard.
+`DeviceCoreExportTest` ha confrontato sul device le statistiche Root con quelle del core importato in una cartella isolata (passo T2 di `docs/archive_export_device_tests.md`): metriche uguali. Non sostituisce il confronto a occhio della Dashboard.
 
 **Test automatici implementati:** `RootToLiteConverterTest` copre JID duplicati, rimappatura chat e JID, tabelle correlate, sticker/media, contatti e warning; `LiteCoreExporterTest` verifica checkpoint e copia dei DB Lite; `ArchiveCoreBuilderTest` verifica ZIP, manifest, DB, avatar e preferenze su emulatore.
 
-**Accettazione F2:** gate verdi; il refactor `LiteSchema` non cambia l'import Lite esistente (importa un ZIP di prova prima/dopo e confronta le righe); il `core` prodotto si apre con `sqlite3` e contiene le chat attese; confronto di parita' Root/Lite eseguito. Restano da eseguire il confronto import Lite prima/dopo, la verifica con `sqlite3` e la parita' Root/Lite dopo F3.
+**Accettazione F2:** gate verdi; il refactor `LiteSchema` non cambia l'import Lite esistente (importa un ZIP di prova prima/dopo e confronta le righe); il `core` prodotto si apre con `sqlite3` e contiene le chat attese; confronto di parita' Root/Lite eseguito. Restano da eseguire il confronto import Lite prima/dopo e la verifica con `sqlite3`.
 
 ### F3 - Import (core + media) e UI di ripristino
 
@@ -409,7 +409,7 @@ Il volume `core` viene validato prima dell'installazione: header, manifest, inte
 
 Ogni volume media viene letto in streaming. I file audio/video vengono installati fisicamente; gli altri restano nel relativo ZIP. L'import valida i percorsi, limita le entry a 50000, controlla lo spazio libero con una riserva di 32 MiB e sostituisce i file del volume in modo idempotente. Il risultato indica i volumi media attesi ma non selezionati.
 
-Il servizio foreground pubblica avanzamento e stato. A import completato aggiorna la modalita' Lite e invalida la cache. La schermata offre l'accesso da Setup e drawer, conferma la sostituzione e avvisa che reset Lite o eliminazione dell'ultima chat rimuovono anche i media archivio. Dopo l'import suggerisce di eliminare i file sorgente selezionati per liberare spazio.
+Il servizio foreground inizializza il canale di notifica condiviso se manca e pubblica avanzamento e stato. La percentuale indica i byte letti del singolo volume; scansione iniziale, verifica finale e volumi senza dimensione nota usano avanzamento indeterminato. A import completato aggiorna la modalita' Lite e invalida la cache. La schermata offre l'accesso da Setup e drawer, conferma la sostituzione e avvisa che reset Lite o eliminazione dell'ultima chat rimuovono anche i media archivio. Dopo l'import suggerisce di eliminare i file sorgente selezionati per liberare spazio.
 
 **Test automatici:** `ArchiveCoreInstallerTest` verifica conferma prima della sostituzione, rifiuto di un core invalido senza perdita dei dati correnti e import di DB, contatti, preferenze e avatar. `ArchiveMediaInstallerTest` verifica due volumi, import ripetuto e rifiuto di path traversal. `ArchiveManifestTest` verifica il calcolo dei volumi media mancanti.
 

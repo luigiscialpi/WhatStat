@@ -65,27 +65,40 @@ class ArchiveImporter
                 val core = group.core
                 val mediaVolumes = group.mediaVolumes
                 val totalVolumes = group.volumes.size
-                var completedVolumes = 0
                 var coreImported = false
                 var dataChanged = false
                 var importNotified = false
                 var operationFailure: Exception? = null
                 var manifest: ArchiveManifest? = null
 
+                fun publishVolumeProgress(
+                    volume: ArchiveVolumeDocument,
+                    stage: ArchiveImportStage,
+                    percent: Float?,
+                ) {
+                    onProgress(
+                        ArchiveImportProgress(
+                            percent = percent,
+                            stage = stage,
+                            currentVolumeIndex = volume.header.volumeIndex,
+                            totalVolumes = totalVolumes,
+                        ),
+                    )
+                }
+
                 try {
                     core?.let { volume ->
-                        onProgress(
-                            ArchiveImportProgress(
-                                percent = completedVolumes.toFloat() / totalVolumes,
-                                stage = ArchiveImportStage.CORE,
-                                currentVolumeIndex = volume.header.volumeIndex,
-                                totalVolumes = totalVolumes,
-                            ),
+                        publishVolumeProgress(
+                            volume,
+                            ArchiveImportStage.CORE,
+                            if (volume.sizeBytes != null && volume.sizeBytes > 0L) 0f else null,
                         )
-                        manifest = coreInstaller.importCore(volume, replaceExistingLite)
+                        manifest =
+                            coreInstaller.importCore(volume, replaceExistingLite) { percent ->
+                                publishVolumeProgress(volume, ArchiveImportStage.CORE, percent)
+                            }
                         coreImported = true
                         dataChanged = true
-                        completedVolumes++
                     }
 
                     val expectedMediaIndices =
@@ -100,18 +113,16 @@ class ArchiveImporter
 
                     val importedMediaIndices = mutableListOf<Int>()
                     mediaVolumes.forEach { volume ->
-                        onProgress(
-                            ArchiveImportProgress(
-                                percent = completedVolumes.toFloat() / totalVolumes,
-                                stage = ArchiveImportStage.MEDIA,
-                                currentVolumeIndex = volume.header.volumeIndex,
-                                totalVolumes = totalVolumes,
-                            ),
+                        publishVolumeProgress(
+                            volume,
+                            ArchiveImportStage.MEDIA,
+                            if (volume.sizeBytes != null && volume.sizeBytes > 0L) 0f else null,
                         )
-                        mediaInstaller.importVolume(volume)
+                        mediaInstaller.importVolume(volume) { percent ->
+                            publishVolumeProgress(volume, ArchiveImportStage.MEDIA, percent)
+                        }
                         importedMediaIndices += volume.header.volumeIndex
                         dataChanged = true
-                        completedVolumes++
                     }
 
                     val liteModeReady = coreImported || liteDatabase.hasChatData()

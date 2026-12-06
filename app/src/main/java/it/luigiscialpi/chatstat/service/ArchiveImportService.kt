@@ -1,6 +1,7 @@
 package it.luigiscialpi.chatstat.service
 
 import android.app.Notification
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -29,6 +30,7 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
+import kotlin.math.roundToInt
 
 @AndroidEntryPoint
 class ArchiveImportService : Service() {
@@ -49,6 +51,21 @@ class ArchiveImportService : Service() {
 
         private const val CHANNEL_ID = SetupService.CHANNEL_ID
         private const val NOTIFICATION_ID = 1004
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        if (notificationManager.getNotificationChannel(CHANNEL_ID) == null) {
+            val channel =
+                NotificationChannel(
+                    CHANNEL_ID,
+                    getString(R.string.setup_service_channel_name),
+                    NotificationManager.IMPORTANCE_LOW,
+                ).apply {
+                    description = getString(R.string.setup_service_channel_desc)
+                }
+            notificationManager.createNotificationChannel(channel)
+        }
     }
 
     override fun onStartCommand(
@@ -87,7 +104,7 @@ class ArchiveImportService : Service() {
             NOTIFICATION_ID,
             buildNotification(
                 ArchiveImportProgress(
-                    percent = 0f,
+                    percent = null,
                     stage = ArchiveImportStage.SCANNING,
                     totalVolumes = uriStrings.size,
                 ),
@@ -98,7 +115,7 @@ class ArchiveImportService : Service() {
                 archiveId = archiveId,
                 progress =
                     ArchiveImportProgress(
-                        percent = 0f,
+                        percent = null,
                         stage = ArchiveImportStage.SCANNING,
                         totalVolumes = uriStrings.size,
                     ),
@@ -181,14 +198,14 @@ class ArchiveImportService : Service() {
                 },
                 PendingIntent.FLAG_IMMUTABLE,
             )
-        val progressInt = (progress.percent * 100).toInt().coerceIn(0, 100)
+        val progressInt = progress.percent?.let { (it * 100).roundToInt().coerceIn(0, 100) } ?: 0
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.archive_import_notification_title))
             .setContentText(text)
             .setSmallIcon(R.drawable.ic_launcher)
             .setOngoing(true)
-            .setProgress(100, progressInt, progressInt == 0)
+            .setProgress(100, progressInt, progress.percent == null)
             .setContentIntent(pendingIntent)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()

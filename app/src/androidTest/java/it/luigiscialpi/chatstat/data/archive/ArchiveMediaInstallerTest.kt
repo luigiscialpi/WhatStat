@@ -56,8 +56,11 @@ class ArchiveMediaInstallerTest {
         val installer = ArchiveMediaInstaller(context, PlainArchiveStreamFactory)
 
         try {
-            installer.importVolume(volumeDocument(firstVolume))
+            val progress = mutableListOf<Float?>()
+            installer.importVolume(volumeDocument(firstVolume), progress::add)
             installer.importVolume(volumeDocument(secondVolume))
+            assertTrue(progress.any { it != null && it > 0f })
+            assertEquals(null, progress.last())
 
             val archiveRoot = File(filesDirectory, "lite_media/lite_archive_$archiveId")
             assertArrayEquals(

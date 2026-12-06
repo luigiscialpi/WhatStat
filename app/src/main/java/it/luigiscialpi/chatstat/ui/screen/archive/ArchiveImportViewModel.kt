@@ -122,7 +122,7 @@ class ArchiveImportViewModel
                             archiveId = group.archiveId,
                             progress =
                                 ArchiveImportProgress(
-                                    percent = 0f,
+                                    percent = null,
                                     stage = ArchiveImportStage.SCANNING,
                                     totalVolumes = group.volumes.size,
                                 ),

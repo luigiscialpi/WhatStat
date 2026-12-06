@@ -33,7 +33,7 @@ enum class ArchiveImportStage {
 }
 
 data class ArchiveImportProgress(
-    val percent: Float,
+    val percent: Float?,
     val stage: ArchiveImportStage,
     val currentVolumeIndex: Int? = null,
     val totalVolumes: Int = 0,
