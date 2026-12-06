@@ -29,6 +29,8 @@ import it.luigiscialpi.chatstat.data.db.model.WordMessageResult
 import it.luigiscialpi.chatstat.data.db.model.WordSearchResult
 import it.luigiscialpi.chatstat.data.db.model.YearTrendCount
 import it.luigiscialpi.chatstat.data.lite.LiteModeManager
+import it.luigiscialpi.chatstat.data.root.buildMediaCandidatePaths
+import it.luigiscialpi.chatstat.data.root.isSafeWhatsAppMediaPath
 import it.luigiscialpi.chatstat.domain.activity.ActivityAggregates
 import it.luigiscialpi.chatstat.domain.activity.ActivitySenderCount
 import it.luigiscialpi.chatstat.domain.lexical.LexicalRanking
@@ -1424,12 +1426,6 @@ class AnalyticsRepository
                 resolveMediaFiles(safeRawList, isLiteMode, base, existingFiles)
             }
 
-        private fun String.isSafeWhatsAppMediaPath(): Boolean =
-            startsWith("Media/") &&
-                '\\' !in this &&
-                '\u0000' !in this &&
-                split('/').none { it.isEmpty() || it == "." || it == ".." }
-
         private fun resolveMediaFiles(
             rawList: List<MediaStat>,
             isLite: Boolean,
@@ -1559,7 +1555,7 @@ class AnalyticsRepository
 
         @Volatile private var cachedWhatsAppBase: String? = null
 
-        private fun detectWhatsAppBase(): String {
+        internal fun detectWhatsAppBase(): String {
             cachedWhatsAppBase?.let { return it }
             val base =
                 resolveWhatsAppBasePath(WHATSAPP_BASE_CANDIDATES) { candidate ->
@@ -1953,19 +1949,3 @@ internal fun resolveWhatsAppBasePath(
     candidates: List<String>,
     exists: (String) -> Boolean,
 ): String = candidates.firstOrNull { exists(it) } ?: "/sdcard/WhatsApp"
-
-internal fun buildMediaCandidatePaths(
-    statPath: String,
-    base: String,
-): Pair<String, String?> {
-    val direct = "$base/$statPath"
-    val sent =
-        if (statPath.contains("Media/") && !statPath.contains("/Sent/")) {
-            val relDir = statPath.substringBeforeLast("/", "")
-            val fileName = statPath.substringAfterLast("/")
-            "$base/$relDir/Sent/$fileName"
-        } else {
-            null
-        }
-    return direct to sent
-}

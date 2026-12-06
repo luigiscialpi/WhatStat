@@ -31,12 +31,17 @@ class RootMediaNioProvider
         @Volatile
         private var connection: ServiceConnection? = null
 
-        fun open(path: String): InputStream? =
+        @Volatile
+        private var unavailable = false
+
+        fun open(path: String): InputStream? {
+            if (unavailable) return null
             try {
-                ensureConnected()?.getFile(path)?.newInputStream()
+                return ensureConnected()?.getFile(path)?.newInputStream()
             } catch (e: IOException) {
-                null
+                return null
             }
+        }
 
         private fun ensureConnected(): FileSystemManager? =
             synchronized(connectionLock) {
@@ -80,6 +85,7 @@ class RootMediaNioProvider
                 }
 
                 if (!connected.await(BIND_TIMEOUT_SECONDS, TimeUnit.SECONDS) || bindFailed) {
+                    unavailable = true
                     Handler(Looper.getMainLooper()).post {
                         RootService.unbind(serviceConnection)
                     }

@@ -2,7 +2,7 @@ package it.luigiscialpi.chatstat.data.archive
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
-import com.topjohnwu.superuser.Shell
+import android.os.SystemClock
 import dagger.hilt.android.qualifiers.ApplicationContext
 import it.luigiscialpi.chatstat.data.db.DatabaseProvider
 import it.luigiscialpi.chatstat.data.db.dao.ChatDao
@@ -12,7 +12,13 @@ import it.luigiscialpi.chatstat.data.db.model.ChatListItem
 import it.luigiscialpi.chatstat.data.db.model.MediaStat
 import it.luigiscialpi.chatstat.data.lite.LiteDatabase
 import it.luigiscialpi.chatstat.data.repository.AnalyticsRepository
+import it.luigiscialpi.chatstat.data.root.RootFileInfo
+import it.luigiscialpi.chatstat.data.root.RootMediaInventory
+import it.luigiscialpi.chatstat.data.root.isSafeWhatsAppMediaPath
+import it.luigiscialpi.chatstat.data.root.resolveFromInventory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -27,6 +33,7 @@ class ArchiveMediaPlanner
         @ApplicationContext private val context: Context,
         private val liteDatabase: LiteDatabase,
         private val analyticsRepository: AnalyticsRepository,
+        private val rootMediaInventory: RootMediaInventory,
     ) {
         suspend fun availableSources(): List<ArchiveSource> =
             withContext(Dispatchers.IO) {
@@ -55,6 +62,7 @@ class ArchiveMediaPlanner
             endTimeMs: Long?,
             maxVolumeBytes: Long,
             onProgress: (Float) -> Unit = {},
+            onPhase: (String, Long) -> Unit = { _, _ -> },
         ): ArchiveMediaPlan =
             withContext(Dispatchers.IO) {
                 require(startTimeMs == null || endTimeMs == null || startTimeMs <= endTimeMs) {
@@ -68,6 +76,7 @@ class ArchiveMediaPlanner
 
                 onProgress(0.05f)
                 val sortedChatIds = chatIds.sorted()
+                var phaseStarted = SystemClock.elapsedRealtime()
                 val rawMedia =
                     withSourceDatabase(source) { database ->
                         val messageDao = MessageDao(database)
@@ -82,34 +91,60 @@ class ArchiveMediaPlanner
                         val selectedChatIds = sortedChatIds.toSet()
                         allMedia.filter { it.chatRowId in selectedChatIds }
                     }.filter { ArchiveMediaPlanBuilder.mediaType(it) in mediaTypes }
+                currentCoroutineContext().ensureActive()
+                onPhase("db_query", SystemClock.elapsedRealtime() - phaseStarted)
                 onProgress(0.70f)
 
-                if (rawMedia.isEmpty()) {
-                    onProgress(1f)
-                    return@withContext ArchiveMediaPlan(emptyList(), 0)
-                }
-
-                val resolvedMedia =
-                    analyticsRepository.resolveArchiveMediaFiles(
-                        rawList = rawMedia,
-                        isLiteMode = source == ArchiveSource.LITE,
-                    )
-                onProgress(0.80f)
-                val resolvedKeys = resolvedMedia.mapTo(mutableSetOf()) { it.archiveKey() }
-                var missingCount = rawMedia.count { it.archiveKey() !in resolvedKeys }
-                val mediaRoot = File(liteDatabase.filesDir, LITE_MEDIA_DIRECTORY).canonicalFile
-                val metadata =
-                    if (source == ArchiveSource.ROOT) {
-                        rootMetadata(resolvedMedia, onProgress)
+                phaseStarted = SystemClock.elapsedRealtime()
+                val baseAndInventory =
+                    if (source == ArchiveSource.ROOT && rawMedia.isNotEmpty()) {
+                        val base = analyticsRepository.detectWhatsAppBase()
+                        base to rootMediaInventory.scan(base)
                     } else {
-                        emptyMap()
+                        null
                     }
-                onProgress(0.95f)
+                currentCoroutineContext().ensureActive()
+                onPhase("inventory", SystemClock.elapsedRealtime() - phaseStarted)
+
+                phaseStarted = SystemClock.elapsedRealtime()
+                var missingCount = 0
+                val resolvedMedia =
+                    if (source == ArchiveSource.ROOT) {
+                        val (base, inventory) = baseAndInventory ?: ("" to emptyMap())
+                        rawMedia.mapNotNull { media ->
+                            currentCoroutineContext().ensureActive()
+                            if (!media.filePath.isSafeWhatsAppMediaPath()) {
+                                missingCount++
+                                return@mapNotNull null
+                            }
+                            val (path, _) =
+                                resolveFromInventory(media.filePath, base, inventory) ?: run {
+                                    missingCount++
+                                    return@mapNotNull null
+                                }
+                            media.copy(filePath = path)
+                        }
+                    } else {
+                        analyticsRepository.resolveArchiveMediaFiles(
+                            rawList = rawMedia,
+                            isLiteMode = true,
+                        ).also { resolved ->
+                            val resolvedKeys = resolved.mapTo(mutableSetOf()) { it.archiveKey() }
+                            missingCount = rawMedia.count { it.archiveKey() !in resolvedKeys }
+                        }
+                    }
+                currentCoroutineContext().ensureActive()
+                onPhase("resolve", SystemClock.elapsedRealtime() - phaseStarted)
+                onProgress(0.80f)
+                val mediaRoot = File(liteDatabase.filesDir, LITE_MEDIA_DIRECTORY).canonicalFile
+                val inventory = baseAndInventory?.second.orEmpty()
+                phaseStarted = SystemClock.elapsedRealtime()
                 val candidates =
                     resolvedMedia.mapNotNull { media ->
+                        currentCoroutineContext().ensureActive()
                         val sourceInfo =
                             if (source == ArchiveSource.ROOT) {
-                                metadata[media.filePath]
+                                inventory[media.filePath]?.toMediaSourceInfo()
                             } else {
                                 liteSourceInfo(media.filePath, mediaRoot)
                             }
@@ -133,13 +168,16 @@ class ArchiveMediaPlanner
                             sizeBytes = sourceInfo.mediaSizeBytes,
                         )
                     }
+                onProgress(0.95f)
 
+                currentCoroutineContext().ensureActive()
                 val plan =
                     ArchiveMediaPlanBuilder.build(
                         candidates = candidates,
                         maxVolumeBytes = maxVolumeBytes,
                         missingMediaCount = missingCount,
                     )
+                onPhase("build", SystemClock.elapsedRealtime() - phaseStarted)
                 onProgress(1f)
                 plan
             }
@@ -198,45 +236,6 @@ class ArchiveMediaPlanner
                     )
                 }
             }
-
-        private fun rootMetadata(
-            media: List<MediaStat>,
-            onProgress: (Float) -> Unit,
-        ): Map<String, MediaSourceInfo> {
-            val paths = media.map { it.filePath }.distinct()
-            val result = mutableMapOf<String, MediaSourceInfo>()
-            val batches = paths.chunked(ROOT_STAT_BATCH_SIZE)
-            batches.forEachIndexed { batchIndex, batch ->
-                val command =
-                    batch.joinToString("; ") { path ->
-                        "if [ -f ${shellQuote(path)} ]; then stat -c '%s %Y' ${shellQuote(path)}; else printf 'missing\\n'; fi"
-                    }
-                val shellResult = Shell.cmd(command).exec()
-                if (!shellResult.isSuccess && shellResult.out.isEmpty()) {
-                    throw IOException("Unable to inspect Root media files")
-                }
-                if (shellResult.out.size != batch.size) {
-                    throw IOException("Root media metadata response was incomplete")
-                }
-                batch.zip(shellResult.out).forEach { (path, line) ->
-                    val values = line.trim().split(WHITESPACE, limit = 2)
-                    val size = values.firstOrNull()?.toLongOrNull() ?: return@forEach
-                    val modifiedSeconds = values.getOrNull(1)?.toLongOrNull() ?: return@forEach
-                    result[path] =
-                        MediaSourceInfo(
-                            mediaSizeBytes = size,
-                            sourceSizeBytes = size,
-                            sourceModifiedAtMs = modifiedSeconds * MILLIS_PER_SECOND,
-                        )
-                }
-                onProgress(
-                    0.80f +
-                        0.15f *
-                        ((batchIndex + 1).toFloat() / batches.size.coerceAtLeast(1).toFloat()),
-                )
-            }
-            return result
-        }
 
         private fun liteSourceInfo(
             sourcePath: String,
@@ -302,9 +301,14 @@ class ArchiveMediaPlanner
             return path.startsWith(rootPath + File.separator)
         }
 
-        private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
-
         private fun MediaStat.archiveKey() = "$mediaTable:$mediaRowId:$messageRowId"
+
+        private fun RootFileInfo.toMediaSourceInfo() =
+            MediaSourceInfo(
+                mediaSizeBytes = sizeBytes,
+                sourceSizeBytes = sizeBytes,
+                sourceModifiedAtMs = modifiedAtMs,
+            )
 
         private data class MediaSourceInfo(
             val mediaSizeBytes: Long,
@@ -318,8 +322,5 @@ class ArchiveMediaPlanner
             const val LITE_MEDIA_DIRECTORY = "lite_media"
             const val ZIP_SCHEME = "zip://"
             const val MEDIA_PATH_COMPONENT = "Media/"
-            const val ROOT_STAT_BATCH_SIZE = 200
-            const val MILLIS_PER_SECOND = 1000L
-            val WHITESPACE = Regex("\\s+")
         }
     }

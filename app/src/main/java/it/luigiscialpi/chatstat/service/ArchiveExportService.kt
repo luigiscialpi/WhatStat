@@ -145,32 +145,32 @@ class ArchiveExportService : Service() {
             serviceScope.launch {
                 try {
                     val job = archiveJobStore.load(archiveId.toString())
-                    val plan =
-                        if (job.planReady) {
-                            archiveJobStore.readPlan(job.archiveId)
-                        } else {
-                            val newPlan =
-                                archiveMediaPlanner.createPlan(
-                                    source = job.source,
-                                    chatIds = job.selectedChatIds.toSet(),
-                                    mediaTypes = job.mediaTypes.toSet(),
-                                    startTimeMs = job.startTimeMs,
-                                    endTimeMs = job.endTimeMs,
-                                    maxVolumeBytes = job.maxVolumeBytes,
-                                    onProgress = { percent ->
-                                        publishProgress(
-                                            ArchiveExportProgress(
-                                                stage = ArchiveExportStage.PLANNING,
-                                                percent = percent,
-                                            ),
-                                        )
-                                    },
-                                )
-                            archiveJobStore.writePlan(job.archiveId, newPlan)
-                            newPlan
-                        }
-
                     pcArchiveTransferClient.openSession(port, pairingCode).use { session ->
+                        session.checkReady()
+                        val plan =
+                            if (job.planReady) {
+                                archiveJobStore.readPlan(job.archiveId)
+                            } else {
+                                val newPlan =
+                                    archiveMediaPlanner.createPlan(
+                                        source = job.source,
+                                        chatIds = job.selectedChatIds.toSet(),
+                                        mediaTypes = job.mediaTypes.toSet(),
+                                        startTimeMs = job.startTimeMs,
+                                        endTimeMs = job.endTimeMs,
+                                        maxVolumeBytes = job.maxVolumeBytes,
+                                        onProgress = { percent ->
+                                            publishProgress(
+                                                ArchiveExportProgress(
+                                                    stage = ArchiveExportStage.PLANNING,
+                                                    percent = percent,
+                                                ),
+                                            )
+                                        },
+                                    )
+                                archiveJobStore.writePlan(job.archiveId, newPlan)
+                                newPlan
+                            }
                         val result =
                             archiveExporter.exportFullArchive(
                                 session = session,

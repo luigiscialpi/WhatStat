@@ -1,5 +1,6 @@
 package it.luigiscialpi.chatstat.data.repository
 
+import it.luigiscialpi.chatstat.data.root.buildMediaCandidatePaths
 import it.luigiscialpi.chatstat.ui.component.RootFileFetcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
