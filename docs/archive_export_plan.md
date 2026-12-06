@@ -131,12 +131,12 @@ F0 raccoglie quattro verifiche tecniche. Per F4, completare S1 e l'integrazione 
 
 | ID | Domanda | Come misurare | Esito |
 |---|---|---|---|
-| S1 | Come leggere 100.000 file WhatsApp via root senza 1 processo per file? | Confronta: (a) `cp` per file (baseline); (b) `libsu:nio` con `RootService` e stream diretto; (c) un solo `su` con `tar -c -T lista` in pipe verso l'app. Misura file/secondo su 5000 file reali | PARZIALE: campione locale e `tar` misurati; `RootService` non testato; vedi esito sotto |
+| S1 | Come leggere 100.000 file WhatsApp via root senza 1 processo per file? | Confronta: (a) `cp` per file (baseline); (b) `libsu:nio` con `RootService` e stream diretto; (c) un solo `su` con `tar -c -T lista` in pipe verso l'app. Misura file/secondo su 5000 file reali | COMPLETATO: due giri da 5000; stima lineare per 100000, senza run diretto da 100000 |
 | S2 | I provider SAF di OneDrive, MEGA e Google Drive supportano scrittura e lettura affidabili? | Sul device target, controlla `CREATE_DOCUMENT`, `OPEN_DOCUMENT_TREE` e `OPEN_DOCUMENT`. Per ogni provider disponibile, scrivi e rileggi volumi da 500 MB e 2 GB. Registra app/versione, tempo, errori, ripresa e spazio occupato sul telefono. Ripeti su locale e SD | IN SOSPESO: SAF e cloud esclusi dalla fase PC |
 | S3 | Libreria per lo streaming cifrato e firma esatta | Verifica che `com.google.crypto.tink:tink-android` (classe `AesGcmHkdfStreaming`, pacchetto `subtle`) sia disponibile e leggi la firma del costruttore nella versione scelta. Alternativa: JCA puro con costruzione STREAM a chunk | DA COMPILARE |
-| S4 | Si puo' esportare direttamente su PC Windows e macOS senza salvare i volumi sul telefono? | Verifica un ricevitore desktop cross-platform collegato via USB/ADB. Prova `adb reverse`, trasferimento di volumi da 500 MB e 2 GB, spazio libero sul PC, disconnessione, ripresa e spazio temporaneo usato sul telefono. Ripeti su Windows e macOS | PARZIALE: prova sintetica su macOS; vedi esito sotto |
+| S4 | Si puo' esportare direttamente su PC Windows e macOS senza salvare i volumi sul telefono? | Verifica un ricevitore desktop cross-platform collegato via USB/ADB. Prova `adb reverse`, trasferimento di volumi da 500 MB e 2 GB, spazio libero sul PC, disconnessione, ripresa e spazio temporaneo usato sul telefono. Ripeti su Windows e macOS | PARZIALE: prova sintetica su macOS; test Windows PENDING per decisione del proprietario |
 
-**Esito parziale S1 (2026-12-05, Redmi Note 9 Pro Android 12):** benchmark locale su 5.000 file non vuoti sotto 20 MiB, per 716,071,559 byte totali. Il file piu' grande misura 15,465,978 byte. Nomi e contenuti sono rimasti sul dispositivo.
+**Esito parziale S1 storico (2026-12-05, Redmi Note 9 Pro Android 12):** benchmark locale su 5.000 file non vuoti sotto 20 MiB, per 716,071,559 byte totali. Il file piu' grande misura 15,465,978 byte. Nomi e contenuti sono rimasti sul dispositivo.
 
 La prova ha eseguito tre metodi sullo stesso campione. I tempi includono una sola sessione ADB e misurano il lavoro sul telefono.
 
@@ -144,15 +144,28 @@ La prova ha eseguito tre metodi sullo stesso campione. I tempi includono una sol
 - `cat` per file verso `/dev/null`: 3m 4.497s. Questo e' un proxy di stream diretto, non `RootService`.
 - `tar -c -T` in una sola invocazione verso `/dev/null`: 1.198s con i dati gia' letti in precedenza.
 
-La misura `tar` usa page cache calda e non e' confrontabile come throughput a freddo. Il test non misura `RootFileFetcher`, il dispatch di `Shell.cmd` dall'app o `libsu:nio`; il progetto non include `libsu:nio`. S1 resta parziale.
+La misura `tar` usa page cache calda e non e' confrontabile come throughput a freddo. Il test non misura `RootFileFetcher`, il dispatch di `Shell.cmd` dall'app o `libsu:nio`; all'epoca il progetto non includeva `libsu:nio`. S1 restava parziale.
 
-`DeviceRootReadBenchmarkTest` (T5 di `docs/archive_export_device_tests.md`) e' stato eseguito sul Redmi in due giri da 5000 file, 1515,0 MB per giro. `cp` ha impiegato 173,0-176,1 s; `tar` 27,4-33,3 s. Entrambi hanno letto 5000 file in ogni prova. La prova `RootService` resta aperta.
+`DeviceRootReadBenchmarkTest` (T5 di `docs/archive_export_device_tests.md`) era stato eseguito sul Redmi in due giri da 5000 file, 1515,0 MB per giro. `cp` aveva impiegato 173,0-176,1 s; `tar` 27,4-33,3 s. Entrambi avevano letto 5000 file in ogni prova. La prova `RootService` era ancora aperta.
+
+**Esito S1 completato (2026-12-06, Redmi Note 9 Pro Android 12):** T5 ha confrontato `cp` per file, `RootService` + `libsu:nio` e `tar` sullo stesso campione di 5000 file non vuoti sotto 20 MiB. Entrambi i giri hanno letto 1561,4 MB; `available=40575`. Tutte le sei misure per giro hanno letto 5000 file e prodotto gli stessi byte. Esiti: `OK (1 test)`, `Time: 605,772 s` e `Time: 577,303 s`. Il bind RootService ha impiegato 2,3 s in entrambi i giri. Nomi e contenuti non sono stati stampati o salvati nel report.
+
+| Metodo | Cache | Secondi, giro 1 | Secondi, giro 2 | File/s, giro 1 / 2 | MB/s, giro 1 / 2 | Minuti/100000, giro 1 / 2 |
+|---|---|---:|---:|---:|---:|---:|
+| `cp` per file | fredda | 223,5 | 217,0 | 22,4 / 23,0 | 7,0 / 7,2 | 74,5 / 72,3 |
+| `cp` per file | calda | 226,4 | 212,9 | 22,1 / 23,5 | 6,9 / 7,3 | 75,5 / 71,0 |
+| `RootService NIO` | fredda | 38,4 | 36,0 | 130,3 / 138,8 | 40,7 / 43,3 | 12,8 / 12,0 |
+| `RootService NIO` | calda | 39,2 | 35,3 | 127,6 / 141,5 | 39,9 / 44,2 | 13,1 / 11,8 |
+| `tar` unico | fredda | 34,2 | 32,8 | 146,0 / 152,6 | 45,6 / 47,6 | 11,4 / 10,9 |
+| `tar` unico | calda | 33,1 | 31,7 | 151,1 / 157,9 | 47,2 / 49,3 | 11,0 / 10,6 |
+
+`tar` e' risultato piu' veloce di `RootService NIO` di 3,2-6,1 s per 5000 file. `RootService NIO` e' circa 5,8-6,0 volte piu' veloce di `cp` per file. I valori per 100000 file sono proiezioni lineari dai file/s, non misure dirette. Le dipendenze `libsu:service` e `libsu:nio` e il servizio di benchmark restano nella build Debug; Release non li include.
 
 **Esito parziale S2 (2026-12-04/05, Redmi Note 9 Pro Android 12):** il picker `CREATE_DOCUMENT` mostra Download, memoria interna e Scheda SD, ma non MEGA. Anche `OPEN_DOCUMENT_TREE` non ha mostrato MEGA. MEGA 16.16 e' installato e l'utente ha confermato il login. `dumpsys package` mostra `CloudDriveDocumentProvider` registrato con authority `mega.privacy.android.app.cloud.documents` e azione `android.content.action.DOCUMENTS_PROVIDER`, ma questo non lo rende selezionabile nei picker. OneDrive e Google Drive non sono installati. La misura piu' recente indica 5,172,140 KiB disponibili su `/data`. I picker sono stati annullati prima di creare file: nessun upload e' avvenuto. `OPEN_DOCUMENT`, lettura e volumi da 500 MiB/2 GiB non sono stati provati. S2 resta incompleto.
 
 **Esito parziale S4 (2026-12-05, Redmi Note 9 Pro Android 12 e macOS):** un ricevitore HTTP temporaneo ha ascoltato su loopback. `adb reverse` ha creato il tunnel USB. Il telefono ha inviato payload sintetici da 500 MiB (`524288000` byte) e 2 GiB (`2147483648` byte), generati da `/dev/zero`. Il Mac ha scritto entrambi i file temporanei. Dimensioni e hash SHA-256 ricevuti corrispondono ai valori attesi. L'invio e' avvenuto in streaming, senza creare file sul telefono. Dopo il test, `df -k /data /storage/emulated/0` riportava 5,078,592 KiB disponibili. Ricevitore, file temporanei e regola `adb reverse` sono stati rimossi.
 
-Il test copre solo un prototipo di trasporto. Non verifica l'integrazione nell'app, Windows, disconnessione, ripresa o gestione del disco PC quasi pieno. S4 resta parziale.
+Il test copre solo un prototipo di trasporto. Non verifica l'integrazione nell'app, disconnessione, ripresa o gestione del disco PC quasi pieno. Le prove Windows restano PENDING per decisione del proprietario. S4 resta parziale.
 
 **Vincolo S4:** MTP permette al PC di accedere ai file condivisi del telefono, ma non fornisce all'app Android uno stream verso una cartella del PC. MTP richiede quindi staging sul telefono.
 
@@ -429,7 +442,7 @@ Il reset Lite elimina anche `filesDir/lite_media`. Eliminare una chat non ultima
 
 ### F4 - Export PC diretto
 
-**Prerequisito:** S1 e S4 restano parziali, ma non bloccano lo sviluppo del primo flusso PC. Prima del rilascio, verificare l'integrazione su Android e completare le prove su macOS e Windows. S2 resta escluso; S3 serve solo per F5.
+**Prerequisito:** S1 e S4 restano parziali, ma non bloccano lo sviluppo del primo flusso PC. Prima del rilascio, verificare l'integrazione su Android e completare le prove su macOS. Le prove Windows restano PENDING per decisione del proprietario; non dichiarare Windows verificato. S2 resta escluso; S3 serve solo per F5.
 
 **Obiettivo:** esportare database, contatti, avatar e media in volumi `.chatstat`, inviandoli direttamente al PC via USB/ADB. Non salvare i volumi completi sul telefono.
 

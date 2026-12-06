@@ -188,11 +188,12 @@ adb reverse --list
 
 Atteso: la porta non compare piu'. Senza `pkill` (Git Bash): chiudi il processo `java` del ricevitore ed esegui `adb reverse --remove tcp:<porta>`.
 
-## T5 - Lettura media con root: `cp` contro `tar` (F0/S1)
+## T5 - Lettura media con root: `cp`, RootService NIO e `tar` (F0/S1)
 
-Legge 5000 file veri di WhatsApp, in sola lettura, con due metodi: un `cp` per file (come `RootFileFetcher`) e un solo `tar` in streaming. Ogni metodo gira a cache vuota ("fredda") e piena ("calda"). Durata indicativa: 10 minuti per giro.
+Legge 5000 file veri di WhatsApp, in sola lettura, con tre metodi: un `cp` per file (come `RootFileFetcher`), stream diretto `libsu:nio` via `RootService` e un solo `tar` in streaming. Ogni metodo gira a cache vuota ("fredda") e piena ("calda"); il tempo di connessione RootService viene riportato a parte.
 
 Esegui DUE giri. Per il secondo cambia `t5a` in `t5b`.
+Se `adb devices` mostra piu' telefoni, imposta `ANDROID_SERIAL` sul seriale del Redmi.
 
 ```
 W="$HOME/chatstat-test"
@@ -202,7 +203,7 @@ nohup adb shell am instrument -w -e chatstatBenchmark true -e chatstatFiles 5000
 
 Controlla ogni minuto con `cat "$HOME/chatstat-test/t5a.log"` finche' compare `OK (1 test)` o `FAILURES!!!`.
 
-Atteso: `file nel campione: 5000`, quattro righe di tabella, `OK (1 test)`.
+Atteso: `file nel campione: 5000`, tempo bind RootService, sei righe di tabella, `OK (1 test)`.
 
 - Se la colonna cache dice `NON svuotata`, scrivilo: quel numero non e' a freddo.
 - Se il test dice che non trova file, `[PROPRIETARIO]` indica la cartella `Media` di WhatsApp e aggiungi `-e chatstatMediaDir '<percorso>'`.
