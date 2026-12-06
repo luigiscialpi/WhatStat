@@ -146,6 +146,8 @@ La prova ha eseguito tre metodi sullo stesso campione. I tempi includono una sol
 
 La misura `tar` usa page cache calda e non e' confrontabile come throughput a freddo. Il test non misura `RootFileFetcher`, il dispatch di `Shell.cmd` dall'app o `libsu:nio`; il progetto non include `libsu:nio`. S1 resta parziale.
 
+Per misurare dall'app `cp` per file contro un solo `tar`, a cache fredda e calda, esiste `DeviceRootReadBenchmarkTest` (passo T5 di `docs/archive_export_device_tests.md`). Non ancora eseguito.
+
 **Esito parziale S2 (2026-12-04/05, Redmi Note 9 Pro Android 12):** il picker `CREATE_DOCUMENT` mostra Download, memoria interna e Scheda SD, ma non MEGA. Anche `OPEN_DOCUMENT_TREE` non ha mostrato MEGA. MEGA 16.16 e' installato e l'utente ha confermato il login. `dumpsys package` mostra `CloudDriveDocumentProvider` registrato con authority `mega.privacy.android.app.cloud.documents` e azione `android.content.action.DOCUMENTS_PROVIDER`, ma questo non lo rende selezionabile nei picker. OneDrive e Google Drive non sono installati. La misura piu' recente indica 5,172,140 KiB disponibili su `/data`. I picker sono stati annullati prima di creare file: nessun upload e' avvenuto. `OPEN_DOCUMENT`, lettura e volumi da 500 MiB/2 GiB non sono stati provati. S2 resta incompleto.
 
 **Esito parziale S4 (2026-12-05, Redmi Note 9 Pro Android 12 e macOS):** un ricevitore HTTP temporaneo ha ascoltato su loopback. `adb reverse` ha creato il tunnel USB. Il telefono ha inviato payload sintetici da 500 MiB (`524288000` byte) e 2 GiB (`2147483648` byte), generati da `/dev/zero`. Il Mac ha scritto entrambi i file temporanei. Dimensioni e hash SHA-256 ricevuti corrispondono ai valori attesi. L'invio e' avvenuto in streaming, senza creare file sul telefono. Dopo il test, `df -k /data /storage/emulated/0` riportava 5,078,592 KiB disponibili. Ricevitore, file temporanei e regola `adb reverse` sono stati rimossi.
@@ -381,6 +383,8 @@ Mette in uno ZIP (DEFLATED normale, e' piccolo) `manifest.json`, i due DB, `avat
 1. Su device rootato in Root Mode, annota dalla Dashboard (periodo "sempre"): messaggi totali, messaggi inviati/ricevuti, chat, parole top 5, emoji top 5, conteggio chiamate.
 2. Esporta il `core`. Importalo (dopo F3) su emulatore/telefono senza root.
 3. Confronta i numeri. Differenze ammesse e da annotare: conteggio media (sticker inclusi in Lite, T19), sezioni nascoste in Lite (chiamate, milestone). Tutto il resto deve coincidere. Se un numero base (messaggi, chat, parole) differisce: BUG di conversione, non ammesso.
+
+`DeviceCoreExportTest` confronta sul device le statistiche Root con quelle del core importato in una cartella isolata (passo T2 di `docs/archive_export_device_tests.md`). Non ancora eseguito; non sostituisce il confronto a occhio della Dashboard.
 
 **Test automatici implementati:** `RootToLiteConverterTest` copre JID duplicati, rimappatura chat e JID, tabelle correlate, sticker/media, contatti e warning; `LiteCoreExporterTest` verifica checkpoint e copia dei DB Lite; `ArchiveCoreBuilderTest` verifica ZIP, manifest, DB, avatar e preferenze su emulatore.
 
