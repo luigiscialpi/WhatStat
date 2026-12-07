@@ -167,7 +167,7 @@ La misura `tar` usa page cache calda e non e' confrontabile come throughput a fr
 - Planning nuovo (`find | xargs stat`, una sola passata): 16.260 ms totali. Elenco chat: 1.711 ms; query DB: 8.890 ms; inventario: 4.324 ms; resolve: 445 ms; build: 882 ms. Piano: 34.823 voci, 14 volumi, 14.158.555.927 byte, 5.504 media mancanti.
 - C1: righe media 45.028 = vuote 952 + non sicure 6 + assenti 4.546 + presenti 39.524. File distinti: 34.823. Righe condivise: 5.991.
 - C2: volume 1 59,192 s, 17,957 MB/s, 3.797 file. Volume 14 9,915 s, 26,998 MB/s, 266 file.
-- D1: volume 14 283.117.193 byte, 267 voci, ZIP valido senza errori, sha256 uguale su telefono, ricevitore e Mac, reinvio duplicate `true`.
+- D1: volume 14 283.117.193 byte, 267 voci, ZIP valido senza errori, sha256 uguale su telefono, ricevitore e Mac, reinvio duplicate `true`. Il volume 14 e' passato da 266 voci (C2) a 267 (D1) e da 267.686.367 a 283.117.193 byte: il piano si ricalcola a ogni test e sul telefono sono arrivati nuovi media (probabile, non verificato).
 - D2: una sola altra base, 40.725 file nell'inventario, nessuna delle 4.546 righe sicure assenti ritrovata.
 - D3: buffer 256 KiB, volume 1 57,701 s / 18,421 MB/s, volume 14 9,679 s / 29,251 MB/s. Miglioramento volume 1 inferiore al 10%, quindi il buffer e' stato ripristinato.
 - Packing, hash e reinvio sono stati misurati. Export completo dalla UI, import Samsung, disconnessione completa e Windows restano da eseguire.

@@ -211,6 +211,12 @@ Atteso: `file nel campione: 5000`, tempo bind RootService, sei righe di tabella,
 
 ## Test F4: planning e media
 
+Selezionare il seriale mostrato da `adb devices` e riutilizzarlo nei comandi seguenti.
+
+```shell
+SERIAL="<seriale mostrato da adb devices>"
+```
+
 ### DevicePlanningProbeTest
 
 Misura esistenza e costo dei path, confronto `printf`/`echo`, `stat` per 500 file e inventario completo `find | xargs stat`.
@@ -219,8 +225,8 @@ Gate: `-e chatstatPlanning true`.
 
 ```shell
 R=it.luigiscialpi.chatstat.debug.test/androidx.test.runner.AndroidJUnitRunner
-adb -s d511899c shell am force-stop it.luigiscialpi.chatstat.debug
-adb -s d511899c shell am instrument -w -e chatstatPlanning true -e timeout_msec 900000 -e class it.luigiscialpi.chatstat.device.DevicePlanningProbeTest $R
+adb -s "$SERIAL" shell am force-stop it.luigiscialpi.chatstat.debug
+adb -s "$SERIAL" shell am instrument -w -e chatstatPlanning true -e timeout_msec 900000 -e class it.luigiscialpi.chatstat.device.DevicePlanningProbeTest $R
 ```
 
 Durata attesa: circa 10-30 secondi. Richiede app Debug Root chiusa durante il test e un solo Redmi in `adb devices`. Non scrive il piano e non stampa nomi o path.
@@ -233,9 +239,9 @@ Gate: `-e chatstatPlanning true`.
 
 ```shell
 R=it.luigiscialpi.chatstat.debug.test/androidx.test.runner.AndroidJUnitRunner
-adb -s d511899c shell am instrument -w -e chatstatPlanning true -e timeout_msec 900000 -e class it.luigiscialpi.chatstat.device.DevicePlanningTest#plansAllRootMediaWithoutPersistingPlan $R
-adb -s d511899c shell am instrument -w -e chatstatPlanning true -e timeout_msec 900000 -e class it.luigiscialpi.chatstat.device.DevicePlanningTest#diagnosesMissingRootMedia $R
-adb -s d511899c shell am instrument -w -e chatstatPlanning true -e timeout_msec 900000 -e class it.luigiscialpi.chatstat.device.DevicePlanningTest#diagnosesOtherWhatsAppBases $R
+adb -s "$SERIAL" shell am instrument -w -e chatstatPlanning true -e timeout_msec 900000 -e class it.luigiscialpi.chatstat.device.DevicePlanningTest#plansAllRootMediaWithoutPersistingPlan $R
+adb -s "$SERIAL" shell am instrument -w -e chatstatPlanning true -e timeout_msec 900000 -e class it.luigiscialpi.chatstat.device.DevicePlanningTest#diagnosesMissingRootMedia $R
+adb -s "$SERIAL" shell am instrument -w -e chatstatPlanning true -e timeout_msec 900000 -e class it.luigiscialpi.chatstat.device.DevicePlanningTest#diagnosesOtherWhatsAppBases $R
 ```
 
 Misura: totale righe, vuote, non sicure, assenti, presenti, file distinti e righe condivise. Poi controlla le altre basi candidate. Durata attesa: 15-180 secondi. Richiede sessione Root pronta e `msgstore.db` in `filesDir`. Non scrive il piano e non stampa nomi, path, testo o contatti.
@@ -248,8 +254,8 @@ Gate: `-e chatstatPack true`.
 
 ```shell
 R=it.luigiscialpi.chatstat.debug.test/androidx.test.runner.AndroidJUnitRunner
-adb -s d511899c shell am force-stop it.luigiscialpi.chatstat.debug
-adb -s d511899c shell am instrument -w -e chatstatPack true -e timeout_msec 900000 -e class it.luigiscialpi.chatstat.device.DevicePackProbeTest $R
+adb -s "$SERIAL" shell am force-stop it.luigiscialpi.chatstat.debug
+adb -s "$SERIAL" shell am instrument -w -e chatstatPack true -e timeout_msec 900000 -e class it.luigiscialpi.chatstat.device.DevicePackProbeTest $R
 ```
 
 Durata attesa: circa 1-2 minuti. Richiede sessione Root pronta. Non invia dati al PC.
@@ -264,9 +270,9 @@ Gate: `-e chatstatPackSend true`, argomenti `-e chatstatPort <porta>`, `-e chats
 R=it.luigiscialpi.chatstat.debug.test/androidx.test.runner.AndroidJUnitRunner
 ./gradlew :pc-receiver:installDist
 pc-receiver/build/install/pc-receiver/bin/pc-receiver --headless <cartella-da-almeno-3-GiB>
-adb -s d511899c reverse --list
-adb -s d511899c shell am force-stop it.luigiscialpi.chatstat.debug
-adb -s d511899c shell am instrument -w -e chatstatPackSend true -e chatstatPort <porta> -e chatstatCode <codice> -e chatstatVolume 14 -e timeout_msec 900000 -e class it.luigiscialpi.chatstat.device.DevicePackSendTest $R
+adb -s "$SERIAL" reverse --list
+adb -s "$SERIAL" shell am force-stop it.luigiscialpi.chatstat.debug
+adb -s "$SERIAL" shell am instrument -w -e chatstatPackSend true -e chatstatPort <porta> -e chatstatCode <codice> -e chatstatVolume 14 -e timeout_msec 900000 -e class it.luigiscialpi.chatstat.device.DevicePackSendTest $R
 ```
 
 Durata attesa: circa 1-3 minuti per volume. Richiede ricevitore headless sul Mac, `adb reverse`, sessione Root pronta e almeno 3 GiB liberi sul Mac. Non stampa nomi, path o contenuti.
