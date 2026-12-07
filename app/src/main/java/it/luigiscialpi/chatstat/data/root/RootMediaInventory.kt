@@ -23,7 +23,7 @@ internal data class RootInventoryParseResult(
 internal fun isAcceptableInventoryExit(
     exitCode: Int,
     outputHasData: Boolean,
-): Boolean = exitCode == 0 || (exitCode == XARGS_PARTIAL_EXIT_CODE && outputHasData)
+): Boolean = exitCode == 0 || (exitCode in PARTIAL_EXIT_CODES && outputHasData)
 
 internal fun parseInventoryLines(lines: Sequence<String>): RootInventoryParseResult {
     val files = linkedMapOf<String, RootFileInfo>()
@@ -66,7 +66,7 @@ class RootMediaInventory
                         "xargs -0 stat -c '%s %Y %n' > $quotedOutput; " +
                         "status=\$?; " +
                         "chmod 644 $quotedOutput; " +
-                        "exit \$status"
+                        "(exit \$status)"
                 val result = Shell.cmd(command).exec()
                 val hasData = output.isFile && output.length() > 0L
                 if (!isAcceptableInventoryExit(result.code, hasData)) {
@@ -74,7 +74,7 @@ class RootMediaInventory
                 }
                 if (!hasData) throw IOException("Root media inventory is empty")
                 val parsed = output.bufferedReader().useLines(::parseInventoryLines)
-                if (result.code == XARGS_PARTIAL_EXIT_CODE || parsed.skippedLines > 0) {
+                if (result.code in PARTIAL_EXIT_CODES || parsed.skippedLines > 0) {
                     Log.w(TAG, "root_media_inventory_partial exit=${result.code} skipped_lines=${parsed.skippedLines}")
                 }
                 parsed.files
@@ -86,5 +86,5 @@ class RootMediaInventory
 
 private val INVENTORY_LINE = Regex("^(\\d+) (\\d+) (/.+)$")
 private const val MILLIS_PER_SECOND = 1000L
-private const val XARGS_PARTIAL_EXIT_CODE = 123
+private val PARTIAL_EXIT_CODES = setOf(1, 123)
 private const val TAG = "RootMediaInventory"

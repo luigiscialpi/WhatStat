@@ -44,11 +44,13 @@ class RootMediaInventoryTest {
     }
 
     @Test
-    fun acceptsXargsExit123OnlyWhenOutputHasData() {
+    fun acceptsXargsPartialExitOnlyWhenOutputHasData() {
         assertTrue(isAcceptableInventoryExit(exitCode = 0, outputHasData = true))
+        assertTrue(isAcceptableInventoryExit(exitCode = 1, outputHasData = true))
         assertTrue(isAcceptableInventoryExit(exitCode = 123, outputHasData = true))
+        assertFalse(isAcceptableInventoryExit(exitCode = 1, outputHasData = false))
         assertFalse(isAcceptableInventoryExit(exitCode = 123, outputHasData = false))
-        assertFalse(isAcceptableInventoryExit(exitCode = 1, outputHasData = true))
+        assertFalse(isAcceptableInventoryExit(exitCode = 2, outputHasData = true))
     }
 
     @Test

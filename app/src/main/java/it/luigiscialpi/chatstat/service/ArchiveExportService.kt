@@ -222,6 +222,14 @@ class ArchiveExportService : Service() {
                                 ArchiveExportStatus.publish(ArchiveExportJobState.Idle)
                                 return@launch
                             }
+                            publishProgress(
+                                ArchiveExportProgress(
+                                    stage = ArchiveExportStage.MEDIA,
+                                    percent = null,
+                                    volumeIndex = 1,
+                                    totalVolumes = plan.volumeCount,
+                                ),
+                            )
                         }
                         val result =
                             archiveExporter.exportFullArchive(
