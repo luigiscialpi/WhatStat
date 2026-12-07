@@ -204,6 +204,30 @@ class ArchiveExportViewModel
             startService(job, portNumber, pairingCode)
         }
 
+        fun confirmExport() {
+            sendServiceAction(ArchiveExportService.ACTION_CONFIRM)
+        }
+
+        fun cancelPendingExport() {
+            val pending = (mutableState.value.jobState as? ArchiveExportJobState.AwaitingConfirmation)?.archiveId
+            try {
+                sendServiceAction(ArchiveExportService.ACTION_CANCEL)
+            } catch (_: Exception) {
+                if (pending != null) {
+                    viewModelScope.launch {
+                        runCatching { archiveJobStore.delete(pending.toString()) }
+                        ArchiveExportStatus.reset()
+                        refreshResumableJobs()
+                    }
+                }
+            }
+        }
+
+        private fun sendServiceAction(action: String) {
+            val intent = Intent(context, ArchiveExportService::class.java).setAction(action)
+            context.startService(intent)
+        }
+
         fun deleteJob(job: ArchiveExportJob) {
             viewModelScope.launch {
                 try {

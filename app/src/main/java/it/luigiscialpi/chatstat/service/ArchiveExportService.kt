@@ -21,7 +21,9 @@ import it.luigiscialpi.chatstat.data.archive.ArchiveJobStore
 import it.luigiscialpi.chatstat.data.archive.ArchiveMediaPlanner
 import it.luigiscialpi.chatstat.data.archive.MediaPacker
 import it.luigiscialpi.chatstat.data.archive.PcArchiveTransferClient
+import it.luigiscialpi.chatstat.data.archive.buildArchiveExportSummary
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -56,9 +58,12 @@ class ArchiveExportService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var exportJob: Job? = null
     private var currentArchiveId: String? = null
+    private var confirmationDeferred: CompletableDeferred<Boolean>? = null
 
     companion object {
         const val ACTION_START = "it.luigiscialpi.chatstat.action.ARCHIVE_EXPORT_START"
+        const val ACTION_CONFIRM = "it.luigiscialpi.chatstat.action.ARCHIVE_EXPORT_CONFIRM"
+        const val ACTION_CANCEL = "it.luigiscialpi.chatstat.action.ARCHIVE_EXPORT_CANCEL"
         const val EXTRA_ARCHIVE_ID = "archive_export_id"
         const val EXTRA_PORT = "archive_export_port"
         const val EXTRA_PAIRING_CODE = "archive_export_pairing_code"
@@ -87,9 +92,20 @@ class ArchiveExportService : Service() {
         flags: Int,
         startId: Int,
     ): Int {
-        if (intent?.action != ACTION_START) {
-            stopSelfResult(startId)
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_CONFIRM -> {
+                confirmationDeferred?.complete(true)
+                return START_NOT_STICKY
+            }
+            ACTION_CANCEL -> {
+                confirmationDeferred?.complete(false)
+                return START_NOT_STICKY
+            }
+            ACTION_START -> Unit
+            else -> {
+                stopSelfResult(startId)
+                return START_NOT_STICKY
+            }
         }
         if (exportJob?.isActive == true) return START_NOT_STICKY
 
@@ -146,7 +162,7 @@ class ArchiveExportService : Service() {
                 try {
                     val job = archiveJobStore.load(archiveId.toString())
                     pcArchiveTransferClient.openSession(port, pairingCode).use { session ->
-                        session.checkReady()
+                        val receiverFreeBytes = session.checkReady()
                         val plan =
                             if (job.planReady) {
                                 archiveJobStore.readPlan(job.archiveId)
@@ -171,6 +187,42 @@ class ArchiveExportService : Service() {
                                 archiveJobStore.writePlan(job.archiveId, newPlan)
                                 newPlan
                             }
+                        if (job.completedVolumes.isEmpty()) {
+                            val summary =
+                                buildArchiveExportSummary(
+                                    plan = plan,
+                                    receiverFreeBytes = receiverFreeBytes,
+                                )
+                            val deferred = CompletableDeferred<Boolean>()
+                            confirmationDeferred = deferred
+                            notificationManager.notify(
+                                NOTIFICATION_ID,
+                                buildNotification(
+                                    ArchiveExportProgress(
+                                        stage = ArchiveExportStage.AWAITING_CONFIRMATION,
+                                        percent = null,
+                                        totalVolumes = plan.volumeCount,
+                                    ),
+                                ),
+                            )
+                            ArchiveExportStatus.publish(
+                                ArchiveExportJobState.AwaitingConfirmation(
+                                    archiveId = archiveId,
+                                    summary = summary,
+                                ),
+                            )
+                            val confirmed =
+                                try {
+                                    deferred.await()
+                                } finally {
+                                    confirmationDeferred = null
+                                }
+                            if (!confirmed) {
+                                archiveJobStore.delete(archiveId.toString())
+                                ArchiveExportStatus.publish(ArchiveExportJobState.Idle)
+                                return@launch
+                            }
+                        }
                         val result =
                             archiveExporter.exportFullArchive(
                                 session = session,
@@ -243,6 +295,8 @@ class ArchiveExportService : Service() {
             when (progress.stage) {
                 ArchiveExportStage.PLANNING ->
                     getString(R.string.archive_export_notification_planning)
+                ArchiveExportStage.AWAITING_CONFIRMATION ->
+                    getString(R.string.archive_export_notification_awaiting_confirmation)
                 ArchiveExportStage.MEDIA ->
                     getString(
                         R.string.archive_export_notification_media,

@@ -598,4 +598,15 @@
     <string name="archive_import_error_no_files">File arsip tidak ditemukan. Pilih setidaknya satu file .chatstat.</string>
     <string name="archive_lite_reset_warning">Menghapus data Lite juga menghapus volume media dari arsip ChatStat. Ekspor terlebih dahulu jika ingin menyimpannya.</string>
     <string name="delete_chat_confirm_last_lite">Hapus &quot;%1$s&quot; dan semua pesannya? Ini chat Lite terakhir. Media arsip yang diimpor dan data Lite juga akan dihapus.</string>
+    <string name="archive_export_notification_awaiting_confirmation">Menunggu konfirmasi...</string>
+    <string name="archive_export_summary_title">Ringkasan ekspor</string>
+    <string name="archive_export_summary_files">File media: %1$d</string>
+    <string name="archive_export_summary_size">Ukuran total: %1$s</string>
+    <string name="archive_export_summary_volumes">Volume: %1$d (%2$d media + 1 core)</string>
+    <string name="archive_export_summary_eta">Perkiraan waktu (estimasi): %1$s</string>
+    <string name="archive_export_summary_eta_under_minute">&lt; 1 mnt</string>
+    <string name="archive_export_summary_eta_minutes">~%1$d mnt</string>
+    <string name="archive_export_summary_eta_hours_minutes">~%1$d j %2$d mnt</string>
+    <string name="archive_export_summary_pc_free">Ruang kosong di PC: %1$s</string>
+    <string name="archive_export_summary_continue">Lanjutkan</string>
 </resources>

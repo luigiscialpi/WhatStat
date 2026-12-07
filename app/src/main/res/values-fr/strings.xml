@@ -597,4 +597,15 @@
     <string name="archive_import_error_no_files">Aucun fichier d\'archive trouve. Selectionnez au moins un fichier .chatstat.</string>
     <string name="archive_lite_reset_warning">Effacer les donnees Lite supprime aussi les volumes media importes depuis une archive ChatStat. Exportez-les d\'abord pour les conserver.</string>
     <string name="delete_chat_confirm_last_lite">Supprimer &quot;%1$s&quot; et tous ses messages ? C\'est le dernier chat Lite. Les medias importes et les donnees Lite seront aussi supprimes.</string>
+    <string name="archive_export_notification_awaiting_confirmation">En attente de confirmation...</string>
+    <string name="archive_export_summary_title">Résumé de l\'exportation</string>
+    <string name="archive_export_summary_files">Fichiers média : %1$d</string>
+    <string name="archive_export_summary_size">Taille totale : %1$s</string>
+    <string name="archive_export_summary_volumes">Volumes : %1$d (%2$d média + 1 core)</string>
+    <string name="archive_export_summary_eta">Temps estimé (estimation) : %1$s</string>
+    <string name="archive_export_summary_eta_under_minute">&lt; 1 min</string>
+    <string name="archive_export_summary_eta_minutes">~%1$d min</string>
+    <string name="archive_export_summary_eta_hours_minutes">~%1$d h %2$d min</string>
+    <string name="archive_export_summary_pc_free">Espace libre sur le PC : %1$s</string>
+    <string name="archive_export_summary_continue">Continuer</string>
 </resources>

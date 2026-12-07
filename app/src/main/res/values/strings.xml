@@ -679,4 +679,15 @@
     <string name="archive_export_error_phone_storage">Not enough free space on the phone. Need %1$d MB; available %2$d MB.</string>
     <string name="archive_export_error_delete">Could not delete the interrupted export job.</string>
     <string name="archive_export_error_generic">Export failed. Check the USB connection and PC receiver, then retry.</string>
+    <string name="archive_export_notification_awaiting_confirmation">Waiting for confirmation...</string>
+    <string name="archive_export_summary_title">Export summary</string>
+    <string name="archive_export_summary_files">Media files: %1$d</string>
+    <string name="archive_export_summary_size">Total media size: %1$s</string>
+    <string name="archive_export_summary_volumes">Volumes: %1$d (%2$d media + 1 core)</string>
+    <string name="archive_export_summary_eta">Estimated time (estimate): %1$s</string>
+    <string name="archive_export_summary_eta_under_minute">&lt; 1 min</string>
+    <string name="archive_export_summary_eta_minutes">~%1$d min</string>
+    <string name="archive_export_summary_eta_hours_minutes">~%1$d h %2$d min</string>
+    <string name="archive_export_summary_pc_free">Free space on PC: %1$s</string>
+    <string name="archive_export_summary_continue">Continue</string>
 </resources>

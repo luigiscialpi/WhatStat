@@ -681,4 +681,15 @@
     <string name="archive_export_error_phone_storage">Spazio insufficiente sul telefono. Servono %1$d MB; disponibili %2$d MB.</string>
     <string name="archive_export_error_delete">Impossibile eliminare il job di esportazione interrotto.</string>
     <string name="archive_export_error_generic">Esportazione non riuscita. Controlla la connessione USB e il ricevitore PC, poi riprova.</string>
+    <string name="archive_export_notification_awaiting_confirmation">In attesa di conferma...</string>
+    <string name="archive_export_summary_title">Riepilogo esportazione</string>
+    <string name="archive_export_summary_files">File media: %1$d</string>
+    <string name="archive_export_summary_size">Dimensione totale: %1$s</string>
+    <string name="archive_export_summary_volumes">Volumi: %1$d (%2$d media + 1 core)</string>
+    <string name="archive_export_summary_eta">Tempo stimato (stima): %1$s</string>
+    <string name="archive_export_summary_eta_under_minute">&lt; 1 min</string>
+    <string name="archive_export_summary_eta_minutes">~%1$d min</string>
+    <string name="archive_export_summary_eta_hours_minutes">~%1$d h %2$d min</string>
+    <string name="archive_export_summary_pc_free">Spazio libero sul PC: %1$s</string>
+    <string name="archive_export_summary_continue">Continua</string>
 </resources>

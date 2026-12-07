@@ -598,4 +598,15 @@
     <string name="archive_import_error_no_files">Keine Archivdateien gefunden. Wahlen Sie mindestens eine .chatstat-Datei aus.</string>
     <string name="archive_lite_reset_warning">Beim Loschen der Lite-Daten werden auch importierte Medienvolumes eines ChatStat-Archivs geloscht. Exportieren Sie sie vorher, wenn Sie sie behalten mochten.</string>
     <string name="delete_chat_confirm_last_lite">&quot;%1$s&quot; und alle Nachrichten loschen? Dies ist der letzte Lite-Chat. Dabei werden auch importierte Archivmedien und Lite-Daten entfernt.</string>
+    <string name="archive_export_notification_awaiting_confirmation">Warten auf Bestätigung...</string>
+    <string name="archive_export_summary_title">Export-Zusammenfassung</string>
+    <string name="archive_export_summary_files">Mediendateien: %1$d</string>
+    <string name="archive_export_summary_size">Gesamtgröße der Medien: %1$s</string>
+    <string name="archive_export_summary_volumes">Volumes: %1$d (%2$d Medien + 1 Core)</string>
+    <string name="archive_export_summary_eta">Geschätzte Dauer (Schätzung): %1$s</string>
+    <string name="archive_export_summary_eta_under_minute">&lt; 1 Min.</string>
+    <string name="archive_export_summary_eta_minutes">~%1$d Min.</string>
+    <string name="archive_export_summary_eta_hours_minutes">~%1$d Std. %2$d Min.</string>
+    <string name="archive_export_summary_pc_free">Freier Speicher auf dem PC: %1$s</string>
+    <string name="archive_export_summary_continue">Fortfahren</string>
 </resources>

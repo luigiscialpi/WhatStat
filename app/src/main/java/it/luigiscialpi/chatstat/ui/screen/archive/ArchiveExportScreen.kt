@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Upload
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -51,10 +52,12 @@ import it.luigiscialpi.chatstat.data.archive.ArchiveExportJob
 import it.luigiscialpi.chatstat.data.archive.ArchiveExportJobState
 import it.luigiscialpi.chatstat.data.archive.ArchiveExportProgress
 import it.luigiscialpi.chatstat.data.archive.ArchiveExportStage
+import it.luigiscialpi.chatstat.data.archive.ArchiveExportSummary
 import it.luigiscialpi.chatstat.data.archive.ArchiveMediaType
 import it.luigiscialpi.chatstat.data.archive.ArchiveSource
 import it.luigiscialpi.chatstat.data.archive.ArchiveVolumeRole
 import it.luigiscialpi.chatstat.ui.component.SimpleScreenHeader
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
@@ -69,6 +72,9 @@ fun ArchiveExportScreen(
     var pairingCode by remember { mutableStateOf("") }
     var showChatPicker by rememberSaveable { mutableStateOf(false) }
     var showAdvanced by rememberSaveable { mutableStateOf(false) }
+    val running = state.jobState as? ArchiveExportJobState.Running
+    val awaitingConfirmation = state.jobState as? ArchiveExportJobState.AwaitingConfirmation
+    val isBusy = running != null || awaitingConfirmation != null
 
     LaunchedEffect(state.jobState) {
         val completed = (state.jobState as? ArchiveExportJobState.Completed)?.result
@@ -80,6 +86,14 @@ fun ArchiveExportScreen(
             ).show()
             viewModel.consumeCompletion()
         }
+    }
+
+    if (awaitingConfirmation != null) {
+        ExportSummaryDialog(
+            summary = awaitingConfirmation.summary,
+            onConfirm = viewModel::confirmExport,
+            onCancel = viewModel::cancelPendingExport,
+        )
     }
 
     if (showChatPicker) {
@@ -192,7 +206,6 @@ fun ArchiveExportScreen(
                 }
             }
 
-            val running = state.jobState as? ArchiveExportJobState.Running
             if (running != null) {
                 ExportProgressCard(progress = running.progress)
             }
@@ -208,7 +221,7 @@ fun ArchiveExportScreen(
                         job = job,
                         port = port,
                         pairingCode = pairingCode,
-                        enabled = running == null,
+                        enabled = !isBusy,
                         onResume = { viewModel.resumeExport(job, port, pairingCode) },
                         onDelete = { viewModel.deleteJob(job) },
                     )
@@ -228,7 +241,7 @@ fun ArchiveExportScreen(
                     RadioButton(
                         selected = state.selectedSource == source,
                         onClick = { viewModel.selectSource(source) },
-                        enabled = running == null,
+                        enabled = !isBusy,
                     )
                     Text(
                         text =
@@ -271,7 +284,7 @@ fun ArchiveExportScreen(
                     )
                     OutlinedButton(
                         onClick = { showChatPicker = true },
-                        enabled = running == null && state.chats.isNotEmpty(),
+                        enabled = !isBusy && state.chats.isNotEmpty(),
                     ) {
                         Text(stringResource(R.string.archive_export_chats_choose))
                     }
@@ -299,13 +312,13 @@ fun ArchiveExportScreen(
                     FilterChip(
                         selected = !state.isLastThirtyDays,
                         onClick = { viewModel.setLastThirtyDays(false) },
-                        enabled = running == null,
+                        enabled = !isBusy,
                         label = { Text(stringResource(R.string.archive_export_period_all)) },
                     )
                     FilterChip(
                         selected = state.isLastThirtyDays,
                         onClick = { viewModel.setLastThirtyDays(true) },
-                        enabled = running == null,
+                        enabled = !isBusy,
                         label = { Text(stringResource(R.string.archive_export_period_30_days)) },
                     )
                 }
@@ -323,7 +336,7 @@ fun ArchiveExportScreen(
                         Checkbox(
                             checked = mediaType in state.mediaTypes,
                             onCheckedChange = { viewModel.toggleMediaType(mediaType) },
-                            enabled = running == null,
+                            enabled = !isBusy,
                         )
                         Text(text = mediaTypeLabel(mediaType))
                     }
@@ -344,7 +357,7 @@ fun ArchiveExportScreen(
                         FilterChip(
                             selected = state.maxVolumeBytes == volumeBytes,
                             onClick = { viewModel.setMaxVolumeBytes(volumeBytes) },
-                            enabled = running == null,
+                            enabled = !isBusy,
                             label = {
                                 if (volumeBytes == 500L * 1024L * 1024L) {
                                     Text(
@@ -395,7 +408,7 @@ fun ArchiveExportScreen(
             Button(
                 onClick = { viewModel.startExport(port, pairingCode) },
                 enabled =
-                    running == null &&
+                    !isBusy &&
                         state.selectedSource != null &&
                         state.selectedChatIds.isNotEmpty() &&
                         state.mediaTypes.isNotEmpty(),
@@ -422,6 +435,8 @@ private fun ExportProgressCard(progress: ArchiveExportProgress) {
         when (progress.stage) {
             ArchiveExportStage.PLANNING ->
                 stringResource(R.string.archive_export_notification_planning)
+            ArchiveExportStage.AWAITING_CONFIRMATION ->
+                stringResource(R.string.archive_export_notification_awaiting_confirmation)
             ArchiveExportStage.MEDIA ->
                 stringResource(R.string.archive_export_notification_media, progress.volumeIndex ?: 1)
             ArchiveExportStage.CORE_PREPARATION ->
@@ -534,4 +549,90 @@ private fun mediaTypeLabel(mediaType: ArchiveMediaType): String =
 private fun toMegabytes(bytes: Long): Long {
     val megabyte = 1024L * 1024L
     return bytes / megabyte + if (bytes % megabyte == 0L) 0L else 1L
+}
+
+@Composable
+private fun ExportSummaryDialog(
+    summary: ArchiveExportSummary,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val etaLabel = formatEstimatedDuration(summary.estimatedDurationMs)
+    AlertDialog(
+        onDismissRequest = {},
+        title = {
+            Text(stringResource(R.string.archive_export_summary_title))
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.archive_export_summary_files, summary.fileCount),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text =
+                        stringResource(
+                            R.string.archive_export_summary_size,
+                            formatSummarySize(summary.totalBytes),
+                        ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text =
+                        stringResource(
+                            R.string.archive_export_summary_volumes,
+                            summary.totalVolumeCount,
+                            summary.mediaVolumeCount,
+                        ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text = stringResource(R.string.archive_export_summary_eta, etaLabel),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text =
+                        stringResource(
+                            R.string.archive_export_summary_pc_free,
+                            formatSummarySize(summary.receiverFreeBytes),
+                        ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = onConfirm) {
+                Text(stringResource(R.string.archive_export_summary_continue))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun formatEstimatedDuration(durationMs: Long): String {
+    val totalMinutes = (durationMs / 60_000L).toInt()
+    if (totalMinutes < 1) {
+        return stringResource(R.string.archive_export_summary_eta_under_minute)
+    }
+    val hours = totalMinutes / 60
+    val minutes = totalMinutes % 60
+    return if (hours > 0) {
+        stringResource(R.string.archive_export_summary_eta_hours_minutes, hours, minutes)
+    } else {
+        stringResource(R.string.archive_export_summary_eta_minutes, totalMinutes)
+    }
+}
+
+private fun formatSummarySize(bytes: Long): String {
+    val gigabyte = 1024.0 * 1024.0 * 1024.0
+    if (bytes >= gigabyte) {
+        return String.format(Locale.getDefault(), "%.2f GB", bytes / gigabyte)
+    }
+    val megabyte = 1024.0 * 1024.0
+    return String.format(Locale.getDefault(), "%.1f MB", bytes / megabyte)
 }

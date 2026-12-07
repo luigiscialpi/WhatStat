@@ -598,4 +598,15 @@
     <string name="archive_import_error_no_files">Архив файлдары табылмады. Кемінде бір .chatstat файлын таңдаңыз.</string>
     <string name="archive_lite_reset_warning">Lite деректерін тазалау ChatStat архивінен импортталған медиа томдарын да өшіреді. Сақтау үшін алдымен экспорттаңыз.</string>
     <string name="delete_chat_confirm_last_lite">&quot;%1$s&quot; және оның барлық хабарламаларын өшіру керек пе? Бұл соңғы Lite чаты. Импортталған архив медиасы мен Lite деректері де өшіріледі.</string>
+    <string name="archive_export_notification_awaiting_confirmation">Растау күтілуде...</string>
+    <string name="archive_export_summary_title">Экспорт қорытындысы</string>
+    <string name="archive_export_summary_files">Медиа файлдар: %1$d</string>
+    <string name="archive_export_summary_size">Жалпы өлшемі: %1$s</string>
+    <string name="archive_export_summary_volumes">Томдар: %1$d (%2$d медиа + 1 core)</string>
+    <string name="archive_export_summary_eta">Болжалды уақыт (бағалау): %1$s</string>
+    <string name="archive_export_summary_eta_under_minute">&lt; 1 мин</string>
+    <string name="archive_export_summary_eta_minutes">~%1$d мин</string>
+    <string name="archive_export_summary_eta_hours_minutes">~%1$d сағ %2$d мин</string>
+    <string name="archive_export_summary_pc_free">ДК-дегі бос орын: %1$s</string>
+    <string name="archive_export_summary_continue">Жалғастыру</string>
 </resources>

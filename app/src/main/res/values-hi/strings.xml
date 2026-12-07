@@ -596,4 +596,15 @@
     <string name="archive_import_error_no_files">कोई संग्रह फ़ाइल नहीं मिली। कम से कम एक .chatstat फ़ाइल चुनें।</string>
     <string name="archive_lite_reset_warning">Lite डेटा मिटाने पर ChatStat संग्रह से आयात किए गए मीडिया वॉल्यूम भी मिटेंगे। उन्हें रखने के लिए पहले निर्यात करें।</string>
     <string name="delete_chat_confirm_last_lite">&quot;%1$s&quot; और उसके सभी संदेश हटाएँ? यह आखिरी Lite चैट है। आयात किया गया संग्रह मीडिया और Lite डेटा भी हट जाएगा।</string>
+    <string name="archive_export_notification_awaiting_confirmation">पुष्टि की प्रतीक्षा है...</string>
+    <string name="archive_export_summary_title">निर्यात सारांश</string>
+    <string name="archive_export_summary_files">मीडिया फ़ाइलें: %1$d</string>
+    <string name="archive_export_summary_size">कुल आकार: %1$s</string>
+    <string name="archive_export_summary_volumes">वॉल्यूम: %1$d (%2$d मीडिया + 1 कोर)</string>
+    <string name="archive_export_summary_eta">अनुमानित समय (अनुमान): %1$s</string>
+    <string name="archive_export_summary_eta_under_minute">&lt; 1 मि</string>
+    <string name="archive_export_summary_eta_minutes">~%1$d मि</string>
+    <string name="archive_export_summary_eta_hours_minutes">~%1$d घं %2$d मि</string>
+    <string name="archive_export_summary_pc_free">PC पर खाली स्थान: %1$s</string>
+    <string name="archive_export_summary_continue">जारी रखें</string>
 </resources>

@@ -598,4 +598,15 @@
     <string name="archive_import_error_no_files">Файлы архива не найдены. Выберите хотя бы один файл .chatstat.</string>
     <string name="archive_lite_reset_warning">Очистка данных Lite также удалит медиатомы, импортированные из архива ChatStat. Сначала экспортируйте их, если хотите сохранить.</string>
     <string name="delete_chat_confirm_last_lite">Удалить &quot;%1$s&quot; и все сообщения? Это последний чат Lite. Импортированные медиа и данные Lite также будут удалены.</string>
+    <string name="archive_export_notification_awaiting_confirmation">Ожидание подтверждения...</string>
+    <string name="archive_export_summary_title">Сводка экспорта</string>
+    <string name="archive_export_summary_files">Медиафайлы: %1$d</string>
+    <string name="archive_export_summary_size">Общий размер: %1$s</string>
+    <string name="archive_export_summary_volumes">Тома: %1$d (%2$d медиа + 1 core)</string>
+    <string name="archive_export_summary_eta">Расчётное время (оценка): %1$s</string>
+    <string name="archive_export_summary_eta_under_minute">&lt; 1 мин</string>
+    <string name="archive_export_summary_eta_minutes">~%1$d мин</string>
+    <string name="archive_export_summary_eta_hours_minutes">~%1$d ч %2$d мин</string>
+    <string name="archive_export_summary_pc_free">Свободно на ПК: %1$s</string>
+    <string name="archive_export_summary_continue">Продолжить</string>
 </resources>

@@ -598,4 +598,15 @@
     <string name="archive_import_error_no_files">Nu au fost gasite fisiere de arhiva. Selecteaza cel putin un fisier .chatstat.</string>
     <string name="archive_lite_reset_warning">Stergerea datelor Lite elimina si volumele media importate dintr-o arhiva ChatStat. Exporta-le mai intai daca vrei sa le pastrezi.</string>
     <string name="delete_chat_confirm_last_lite">Stergi &quot;%1$s&quot; si toate mesajele sale? Aceasta este ultima conversatie Lite. Media importata din arhiva si datele Lite vor fi sterse.</string>
+    <string name="archive_export_notification_awaiting_confirmation">Se așteaptă confirmarea...</string>
+    <string name="archive_export_summary_title">Rezumat export</string>
+    <string name="archive_export_summary_files">Fișiere media: %1$d</string>
+    <string name="archive_export_summary_size">Dimensiune totală: %1$s</string>
+    <string name="archive_export_summary_volumes">Volume: %1$d (%2$d media + 1 core)</string>
+    <string name="archive_export_summary_eta">Timp estimat (estimare): %1$s</string>
+    <string name="archive_export_summary_eta_under_minute">&lt; 1 min</string>
+    <string name="archive_export_summary_eta_minutes">~%1$d min</string>
+    <string name="archive_export_summary_eta_hours_minutes">~%1$d h %2$d min</string>
+    <string name="archive_export_summary_pc_free">Spațiu liber pe PC: %1$s</string>
+    <string name="archive_export_summary_continue">Continuă</string>
 </resources>

@@ -596,4 +596,15 @@
     <string name="archive_import_error_no_files">Arsiv dosyasi bulunamadi. En az bir .chatstat dosyasi secin.</string>
     <string name="archive_lite_reset_warning">Lite verilerini temizlemek, ChatStat arsivinden aktarilan medya birimlerini de siler. Saklamak icin once disa aktar.</string>
     <string name="delete_chat_confirm_last_lite">&quot;%1$s&quot; ve tum mesajlari silinsin mi? Bu son Lite sohbeti. Aktarilan arsiv medyalari ve Lite verileri de silinir.</string>
+    <string name="archive_export_notification_awaiting_confirmation">Onay bekleniyor...</string>
+    <string name="archive_export_summary_title">Dışa aktarma özeti</string>
+    <string name="archive_export_summary_files">Medya dosyaları: %1$d</string>
+    <string name="archive_export_summary_size">Toplam boyut: %1$s</string>
+    <string name="archive_export_summary_volumes">Birimler: %1$d (%2$d medya + 1 çekirdek)</string>
+    <string name="archive_export_summary_eta">Tahmini süre (tahmin): %1$s</string>
+    <string name="archive_export_summary_eta_under_minute">&lt; 1 dk</string>
+    <string name="archive_export_summary_eta_minutes">~%1$d dk</string>
+    <string name="archive_export_summary_eta_hours_minutes">~%1$d sa %2$d dk</string>
+    <string name="archive_export_summary_pc_free">PC\'de boş alan: %1$s</string>
+    <string name="archive_export_summary_continue">Devam et</string>
 </resources>
