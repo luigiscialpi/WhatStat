@@ -587,6 +587,24 @@ class ArchiveExporter
                             }
                         }
                     }
+                    // Media fuori selezione o non impacchettati: path originali non esistono sul
+                    // dispositivo di destinazione e genererebbero placeholder. Li azzeriamo.
+                    val (physicalPrefix, zipPrefix) = ArchivePaths.localPathPrefixes(archiveId)
+                    listOfNotNull(
+                        "message_media".takeIf { messageMediaExists },
+                        "addon_message_media".takeIf { addonMediaExists },
+                    ).forEach { table ->
+                        database.compileStatement(
+                            "UPDATE $table SET file_path = '' " +
+                                "WHERE file_path IS NOT NULL AND file_path != '' " +
+                                "AND substr(file_path, 1, length(?1)) != ?1 " +
+                                "AND substr(file_path, 1, length(?2)) != ?2",
+                        ).use { statement ->
+                            statement.bindString(1, physicalPrefix)
+                            statement.bindString(2, zipPrefix)
+                            statement.executeUpdateDelete()
+                        }
+                    }
                     database.setTransactionSuccessful()
                 } finally {
                     database.endTransaction()

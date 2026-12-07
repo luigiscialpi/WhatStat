@@ -13,6 +13,7 @@ import it.luigiscialpi.chatstat.data.archive.ArchiveVolumeRole
 import it.luigiscialpi.chatstat.data.archive.MediaPacker
 import it.luigiscialpi.chatstat.data.archive.PcArchiveTransferClient
 import it.luigiscialpi.chatstat.data.archive.PcReceiverRejectedException
+import it.luigiscialpi.chatstat.data.archive.PlainArchiveStreamFactory
 import it.luigiscialpi.chatstat.data.root.RootMediaNioProvider
 import it.luigiscialpi.chatstat.perf.PlanningEntryPoint
 import kotlinx.coroutines.runBlocking
@@ -56,7 +57,7 @@ class DevicePackSendTest {
                     )
                 val entries = plan.entries.filter { it.volumeIndex == volumeIndex }
                 assertTrue("Selected volume contains no media", entries.isNotEmpty())
-                val packer = MediaPacker(ArchiveMediaSourceOpener(context, RootMediaNioProvider(context)))
+                val packer = MediaPacker(ArchiveMediaSourceOpener(context, RootMediaNioProvider(context)), PlainArchiveStreamFactory)
                 val header = ArchiveHeader(ArchiveVolumeRole.MEDIA, volumeIndex, UUID.randomUUID())
                 var packed = 0
                 var skipped = 0

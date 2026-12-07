@@ -217,6 +217,7 @@ class DeviceCoreExportTest {
             RootToLiteConverter(),
             LiteCoreExporter(LiteDatabase(context, telemetry)),
             ArchiveCoreBuilder(context, BadgeUnlockStore(context), SenderColorOverrideStore(context)),
+            PlainArchiveStreamFactory,
         )
 
     private fun freeBytes(): Long = StatFs(context.cacheDir.absolutePath).availableBytes

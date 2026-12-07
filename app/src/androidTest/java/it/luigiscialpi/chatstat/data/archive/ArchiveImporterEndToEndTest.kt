@@ -43,6 +43,94 @@ import java.util.zip.ZipOutputStream
 @RunWith(AndroidJUnit4::class)
 class ArchiveImporterEndToEndTest {
     @Test
+    fun filtersUnavailableLiteMediaAndSelectsAvailableStickerPaths() =
+        runBlocking {
+            val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
+            val workDirectory = File(baseContext.cacheDir, "archive_media_filter_${UUID.randomUUID()}")
+            assertTrue(workDirectory.mkdirs())
+            val preferencesPrefix = "archive_media_filter_${UUID.randomUUID()}"
+            val context =
+                contextWithDirectories(
+                    baseContext,
+                    File(workDirectory, "files"),
+                    File(workDirectory, "cache"),
+                    preferencesPrefix,
+                )
+            val telemetry = telemetryRepository(context)
+            val liteDatabase = LiteDatabase(context, telemetry)
+            val activeDatabase = ActiveDatabaseProvider(WhatsAppDatabase(context, telemetry), liteDatabase, context)
+            activeDatabase.isLiteMode = true
+            val messageDao = MessageDao(activeDatabase)
+            val repository =
+                AnalyticsRepository(
+                    messageDao,
+                    ChatDao(activeDatabase),
+                    ContactDao(activeDatabase),
+                    CacheManager(context, activeDatabase),
+                    liteDatabase,
+                    activeDatabase,
+                    LiteModeManager(
+                        context,
+                        FileExtractor(context, RootManager()),
+                        TextChatParser(),
+                        LiteMediaManager(),
+                        LiteDbWriter(liteDatabase),
+                        liteDatabase,
+                        telemetry,
+                    ),
+                    FilterStateHolder(),
+                    context,
+                    telemetry,
+                )
+
+            try {
+                val zipPath = ArchivePaths.localPathFor(UUID.randomUUID(), 1, "stickers/sticker.webp")
+                val zipFile = File(context.filesDir, "lite_media/${zipPath.removePrefix("zip://").substringBefore("|")}")
+                assertTrue(zipFile.parentFile!!.mkdirs())
+                ZipOutputStream(zipFile.outputStream()).use { zip ->
+                    zip.putNextEntry(ZipEntry("stickers/sticker.webp"))
+                    zip.write(byteArrayOf(1, 2, 3))
+                    zip.closeEntry()
+                }
+                liteDatabase.getOrCreate().apply {
+                    execSQL("INSERT INTO jid (_id, raw_string) VALUES (1, 'test@s.whatsapp.net')")
+                    execSQL("INSERT INTO chat (_id, jid_row_id) VALUES (1, 1)")
+                    execSQL("INSERT INTO message (_id, chat_row_id, timestamp, message_type) VALUES (1, 1, 1, 1)")
+                    execSQL("INSERT INTO message_media (message_row_id, file_path, mime_type) VALUES (1, '', 'image/jpeg')")
+
+                    val paths = listOf("", "", "", "Media/missing.webp", zipPath, "missing.webp")
+                    paths.forEachIndexed { index, path ->
+                        val id = 10 + index
+                        val hash =
+                            when {
+                                index < 3 -> "missing"
+                                index < 5 -> "available"
+                                else -> "other"
+                            }
+                        execSQL(
+                            "INSERT INTO message (_id, chat_row_id, timestamp, message_type) VALUES (?, 1, 1, 20)",
+                            arrayOf(id),
+                        )
+                        execSQL(
+                            "INSERT INTO message_media (message_row_id, file_path, file_hash) VALUES (?, ?, ?)",
+                            arrayOf(id, path, hash),
+                        )
+                    }
+                }
+
+                assertEquals(listOf(zipPath), repository.getMediaFiles().map { it.filePath })
+                val stickers = repository.getTopStickers(chatId = 1, limit = 1)
+                assertEquals(1, stickers.size)
+                assertEquals(zipPath, stickers.single().filePath)
+                assertEquals(2, stickers.single().count)
+            } finally {
+                liteDatabase.close()
+                baseContext.deleteSharedPreferences("${preferencesPrefix}_${ActiveDatabaseProvider.PREFS_NAME}")
+                workDirectory.deleteRecursively()
+            }
+        }
+
+    @Test
     fun importsCoreAndMediaIntoGalleryAndPreservesArchiveMediaAfterChatDeletion() =
         runBlocking {
             val baseContext = InstrumentationRegistry.getInstrumentation().targetContext

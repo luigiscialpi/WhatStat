@@ -569,20 +569,26 @@ internal fun MediaGallerySheet(
                                             )
                                         }
                                     } else if (media.mimeType.startsWith("video/")) {
-                                        // Anteprima video dalla thumbnail nel DB (message_thumbnail):
-                                        // nessuna copia del file video per la griglia. Se la thumbnail
-                                        // manca, resta lo sfondo scuro con il pulsante play.
+                                        // Root: thumbnail nel DB (message_thumbnail), niente copia del
+                                        // video. Lite: tabella assente, frame dal file locale fisico.
+                                        // Se l'anteprima manca, resta lo sfondo scuro con il play.
                                         Box(
                                             modifier =
                                                 Modifier
                                                     .matchParentSize()
                                                     .background(MaterialTheme.colorScheme.surfaceVariant),
                                         )
-                                        if (media.messageRowId > 0L) {
+                                        val videoPreview: Any? =
+                                            when {
+                                                isLiteMode && media.filePath.startsWith("/") -> File(media.filePath)
+                                                !isLiteMode && media.messageRowId > 0L -> DbVideoThumbnail(media.messageRowId)
+                                                else -> null
+                                            }
+                                        if (videoPreview != null) {
                                             AsyncImage(
                                                 model =
                                                     ImageRequest.Builder(LocalContext.current)
-                                                        .data(DbVideoThumbnail(media.messageRowId))
+                                                        .data(videoPreview)
                                                         .crossfade(true)
                                                         .build(),
                                                 imageLoader = imageLoader,

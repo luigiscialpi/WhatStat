@@ -66,7 +66,7 @@ class ArchiveMediaInstallerTest {
 
             try {
                 val progress = mutableListOf<Float?>()
-                installer.importVolume(volumeDocument(firstVolume), progress::add)
+                installer.importVolume(volumeDocument(firstVolume), onProgress = progress::add)
                 installer.importVolume(volumeDocument(secondVolume))
                 assertTrue(progress.any { it != null && it > 0f })
                 assertEquals(null, progress.last())

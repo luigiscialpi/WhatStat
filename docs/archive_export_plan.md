@@ -1,7 +1,7 @@
 # WhatStat - Piano di sviluppo: Archivio ChatStat (export/import completo)
 
 Data: 2026-12-07
-Stato: F1-F3 e F5 implementate e accettate. F4 completo per export PC diretto (R1, R2, R3, R4a-R4e, R6a-R6d implementati): verificati su Redmi (R3, R1 `core_preparation_ms=50799`, ripresa dopo scollegamento USB, `verify_archive.py` OK) e su Samsung (import completo T7 15 file + E2E cifrato F5). Restano: scollegamento durante core / interruzione manuale, prova ricevitore macOS su Mac senza Java, prove Windows (PENDING), R5 (da valutare), R6e (facoltativo), F6, F7 (opzionale). SAF e cloud restano sospesi.
+Stato: F1-F3 e F5 implementate e accettate. F4 completo per export PC diretto (R1, R2, R3, R4a-R4e, R6a-R6d implementati): verificati su Redmi (R3, R1 `core_preparation_ms=50799`, ripresa dopo scollegamento USB, `verify_archive.py` OK) e su Samsung (import completo T7 15 file + E2E cifrato F5). Restano: scollegamento durante core / interruzione manuale, prova ricevitore macOS su Mac senza Java, prove Windows (PENDING), R5 (da valutare), R6e (facoltativo), F8 (export parziale + import con unione, decisa 2026-12-07), F6, F7 (opzionale). SAF e cloud restano sospesi.
 
 Scopo: esportare tutto cio' che ChatStat usa per le statistiche (DB messaggi, contatti, avatar, media, preferenze), in modo che sia importabile su un telefono SENZA root e poi ampliabile con nuovi import ZIP in Lite Mode.
 
@@ -16,7 +16,7 @@ Questo documento e' scritto per un esecutore che NON conosce il codice. Ogni fas
 2. Fatti verificati / trappole
 3. F0 - Spike su device (verifiche per il rilascio F4)
 4. Specifica del formato archivio
-5. Fasi di sviluppo (F1-F7)
+5. Fasi di sviluppo (F1-F8; ordine di esecuzione: F8 prima di F6 e F7)
 6. Fuori scope
 7. Checklist di chiusura
 
@@ -54,11 +54,13 @@ Il proprietario puo' cambiarle; chi esegue NON deve cambiarle di sua iniziativa.
 | Nome e formato | "Archivio ChatStat", estensione `.chatstat`, insieme di VOLUMI indipendenti (non uno ZIP spezzato) |
 | Modello dati | Archivio sempre in schema Lite (un solo DB), anche se la sorgente e' Root. Si conservano JID reali, chiamate e tabelle di sistema dei gruppi |
 | Volumi | 1 volume `core` (DB, contatti, avatar, preferenze, manifest) + N volumi `media`. Ogni volume e' importabile da solo |
+| Ambito del `core` | (2026-12-07, F8) Il `core` contiene SOLO le chat selezionate, con i loro messaggi, tabelle correlate, contatti e avatar dei partecipanti. "Tutte le chat" produce un `core` completo ma con la stessa semantica (nessun caso speciale) |
 | Media | Scelta dell'utente: per chat, per tipo, per periodo. "Tutto" e' ammesso |
 | Dimensione volume media | Scelta tra 500 MB, 1 GB, 2 GB (default), 3,5 GB. Mai oltre 50000 entry per volume (vedi trappola T14) |
 | Destinazione | Flusso base F4: SAF verso locale/SD o provider cloud solo se testato. Fallback: staging e trasferimento manuale di un volume alla volta. Nessun upload cloud nativo in v1. Export PC diretto via USB/ADB: proposta da validare con S4 |
 | Cifratura | Passphrase opzionale. PBKDF2-HMAC-SHA256 + AES-256-GCM a streaming. La passphrase non viene MAI salvata su disco |
-| Import | Sempre in Lite Mode. Se esistono gia' dati Lite: conferma esplicita prima di sovrascrivere |
+| Import | Sempre in Lite Mode. (2026-12-07, F8) L'import AGGIUNGE chat al Lite esistente: non sostituisce mai l'intero DB, nemmeno con un `core` completo. Per ogni chat gia' presente l'utente sceglie Unisci (default), Sostituisci questa chat o Salta. Nessun dato Lite si perde senza conferma. Comportamento attuale (F3, sostituzione totale) valido fino a F8 |
+| Account sorgente | (2026-12-07, F8) Una stessa persona in due account WhatsApp diversi = due conversazioni distinte. L'identita' di una chat e' `(account, JID)`, non solo il JID. Archivi di account diversi non si uniscono mai in automatico |
 | Ampliamento | Merge guidato di un ZIP WhatsApp dentro una chat gia' presente (F6). Sempre confermato dall'utente |
 | Feature solo-Root | Restano nascoste in Lite anche dopo il restore (v1). Riattivarle per capability e' fuori scope |
 | Cache | Non esportate (CacheManager, indici parole, indice media): si rigenerano |
@@ -271,6 +273,7 @@ Valori di `message_media.file_path` nel DB dell'archivio:
 - fisico: `lite_archive_<archiveId>/files/<entry>`
 
 Una sola funzione pura `ArchivePaths.localPathFor(archiveId, volumeIndex, entry)` produce questi valori ed e' usata sia dall'export (per riscrivere il DB) sia dall'import: i due lati non possono divergere.
+Ogni altro `file_path` non vuoto (media fuori selezione, mancanti o non impacchettati) viene azzerato a `''` da `rewriteMediaPaths`: un path WhatsApp originale non esiste sul telefono di destinazione e produrrebbe placeholder. Il controllo usa `ArchivePaths.localPathPrefixes(archiveId)`. Le statistiche restano invariate (la riga `message_media` resta).
 Per i path `zip://`, `ArchivePaths` codifica `%` e `+` nell'entry: `ZipFileFetcher` applica `URLDecoder` all'intero URI. Rifiuta entry assolute, segmenti `.`/`..`, backslash e `|` (delimitatore tra ZIP ed entry).
 
 ---
@@ -586,6 +589,18 @@ Voci:
 - [ ] Ricevitore macOS su Mac senza Java (R4).
 - [ ] Windows resta PENDING.
 
+**R8 - Placeholder media dopo l'import (IMPLEMENTATO 2026-12-07, verifica su device da fare).**
+Visto sul T7 importato con 1 chat selezionata: placeholder in Media Gallery e sticker.
+- `ArchiveExporter.rewriteMediaPaths`: azzera ogni `file_path` non prodotto da `ArchivePaths.localPathFor` per questo `archiveId` (vedi 4.6). Prima i media fuori selezione restavano con il path WhatsApp originale. Archivi gia' esportati non cambiano: serve un nuovo export.
+- `AnalyticsRepository.resolveMediaFiles` (Lite): `file_path` vuoto saltato; `File(base, "")` era la cartella `lite_media` ed `exists()` rendeva `true`. Ora `isFile`.
+- `MessageDao.getTopStickers`: per ogni `file_hash` raccoglie tutti i path distinti non vuoti. Root: sceglie il minore (come il vecchio `MIN`, senza `''`). Lite: il repository passa `isPathAvailable` (stesso controllo di `resolveMediaFiles`); vince il primo path con file presente, gli sticker senza file vengono scartati e il `LIMIT` si applica dopo il filtro. Copre anche i DB gia' importati, dove restano path `Media/...` fuori selezione (prima `MIN` sceglieva proprio quelli: `M` < `l` < `z`). Il DAO non conosce Lite: riceve solo il predicato. Statistiche sticker gia' in cache restano finche' non vengono ricalcolate.
+- `StickerImage` (Lite): prima `File(litePath)` con path relativo o `zip://`, quindi mai caricato. Ora `zip://` passa a `ZipFileFetcher` (aggiunto a `StickerImageLoader`), i relativi si risolvono su `filesDir/lite_media`.
+- `MediaStatsGallerySheet` (Lite): anteprima video dal file fisico con `VideoFrameDecoder`; `message_thumbnail` non esiste in Lite. Root invariato (`DbVideoThumbnail`).
+- Test JVM: `ArchivePathsTest.localPathPrefixesMatchOnlyPathsOfSameArchive`.
+- Test Android isolati: path vuoti e selezione sticker disponibili, piu' import dei volumi media (3 test). Passati su Redmi Note 9 Pro e Samsung SM-A366B il 2026-12-07.
+- Export Root di 1 chat su Redmi, 2026-12-07: `verify_archive.py` OK, 35 controlli; 214 voci media, 44819 path vuoti e 0 path originali. Avvisi: 197 messaggi senza chat ignorati e 54 media mancanti o illeggibili.
+- Da verificare su device: import, Media Gallery senza placeholder, sticker visibili, anteprime video.
+
 **Ordine di lavoro:** R1, R2, R4a-R4d (macOS), R4e, R3, R6 (a, d, c, b), R5, Windows. R7 si esegue appena R1 e R4 sono pronti.
 
 ### F5 - Cifratura con passphrase
@@ -607,9 +622,50 @@ Voci:
 
 **Accettazione:** gate verdi; i test sopra passano; export/import cifrato end-to-end del `core` e di un volume media.
 
+### F8 - Export parziale e import con unione per chat
+
+**Prerequisito:** F3, F4. Da eseguire PRIMA di F6: F6 riusa la rimappatura id e l'append qui definiti. E' una fase delicata: review del diff prima di chiuderla.
+
+**Problema (T7 importato, 2026-12-07):** selezionando 1 chat su 675, il `core` conteneva comunque tutto il DB (la selezione filtrava solo i media) e l'import sostituiva tutto il Lite. Conseguenze: data di import uguale per tutte le chat; impossibile portare chat da piu' archivi; i media del vecchio archivio (14,2 GB) restavano orfani.
+
+**Decisioni (proprietario, 2026-12-07):** vedi sezione 1, righe "Ambito del `core`", "Import", "Account sorgente". In sintesi: `core` solo con le chat selezionate; import sempre additivo; per chat gia' presenti scelta Unisci (default) / Sostituisci questa chat / Salta, con "Applica a tutte"; contatti e preferenze solo uniti, mai cancellati; archivi di account diversi mai uniti in automatico.
+
+**F8.1 - Identita' account.**
+- Root: serve il JID del proprio account. Fonte NON verificata nel codice (candidati: shared_prefs di WhatsApp, chiavi tipo `registration_jid` o `ph`). FERMATI e verifica sul Redmi prima di implementare.
+- Nel manifest: `accountKey` = SHA-256 esadecimale del JID normalizzato (niente numero in chiaro). Sorgente Lite: `accountKey` della chat se noto, altrimenti `null`.
+- Nel Lite: nuova tabella `lite_archive (archive_id TEXT PRIMARY KEY, account_key TEXT, created_at_ms INTEGER, core_imported_at INTEGER)` e colonna `account_key` in `lite_chat_metadata` (migrazione in `LiteSchema`). Chat da ZIP WhatsApp e archivi v1: `account_key = NULL`.
+
+**F8.2 - Export filtrato.**
+- `RootToLiteConverter.convert` e `LiteCoreExporter` ricevono `selectedChatIds: Set<Long>?` (`null` = tutte). Filtrare `chat`, poi `message` per `chat_row_id`, poi le tabelle per `message_row_id` (`message_media`, `addon_message_media`, `message_system*`). `call_log`: solo righe con `jid_row_id` o `group_jid_row_id` tra i JID delle chat selezionate. `jid` e `jid_map`: solo JID referenziati dalle righe copiate.
+- Contatti (`wa_contacts`) e avatar: solo JID presenti nel `jid` di output. Nessuna perdita: servono solo a dare nomi alle chat esportate.
+- Preferenze: esportate intere (`badge_unlocks`, `override_map_v1`).
+- Manifest `formatVersion: 2`: aggiunge `accountKey` e `scope` (`"all"` oppure `"chats"`, con elenco degli `import_key`). L'importer accetta ancora v1 (scope `all`, account `null`).
+- UI export: sotto il contatore, testo "Nell'archivio finiscono solo le chat selezionate" (tutte le locale).
+
+**F8.3 - Import con unione.**
+- Nessuna scrittura sul DB vivo: copia `lite_msgstore.db` e `lite_wa.db` nello staging, applica l'unione sulla copia in una transazione, poi sostituzione atomica come oggi (con ripristino in caso di errore).
+- Corrispondenza chat: stesso `import_key` E stesso `account_key`. Se uno dei due `account_key` e' `null`, la chat e' candidata ma il default diventa "Salta" e il dialogo lo segnala. `import_key` diversi (chat da ZIP WhatsApp) non sono candidati: li gestisce F6.
+- Chat nuova: copia con rimappatura di TUTTI gli id (`chat._id`, `message._id`, `jid._id`) e dei riferimenti (`message_media.message_row_id`, `addon_message_media`, `message_system*`, `chat.last_message_row_id`, `chat.display_message_row_id`, `jid_map`, `call_log*`). `jid` deduplicato per `raw_string`. Logica di rimappatura in una classe pura testabile.
+- Unisci: dedup esatto su `(key_id, from_me)` dentro la chat (origine Root: `key_id` reale). Si inseriscono solo i messaggi mancanti, con i loro media. Aggiorna `sort_timestamp`, `last_message_row_id`, `display_message_row_id`.
+- Sostituisci questa chat: cancella messaggi e righe correlate di quella sola chat, poi inserisci. Non toccare `lite_archive_*` (ci pensa F8.4).
+- `lite_chat_metadata.import_timestamp` = `max(valore esistente, manifest.createdAtMs)`: e' la data "dati aggiornati al" mostrata in ChatList. Chat non toccate dall'import mantengono la propria data.
+- Contatti: upsert, un valore esistente non viene mai sovrascritto da `NULL`. Avatar: aggiungi i mancanti. Preferenze: unione, in conflitto vince il valore locale.
+- Invalida la cache `stats_cache_lite`; poi `notifyLiteImportDone()`.
+
+**F8.4 - Pulizia media per riferimento (sostituisce la voce "Garbage collection" della sezione 6).**
+- Dopo import core, Sostituisci, cancellazione chat: per ogni `lite_archive_<id>` con `core_imported_at` valorizzato in `lite_archive`, se nessun `file_path` (in `message_media` e `addon_message_media`) inizia con `ArchivePaths.localPathPrefixes(id)`, elimina la cartella e la riga.
+- Volumi media importati prima del loro `core` (nessuna riga o `core_imported_at` nullo): mai cancellati.
+- Mostrare lo spazio liberato. Lo stesso controllo copre i 14,2 GB orfani del caso T7.
+
+**Test.** JVM: pianificatore delle corrispondenze (stesso account, account diverso, account `null`, Applica a tutte), rimappatura id, dedup `(key_id, from_me)` con sovrapposizione parziale/totale/nulla. Android: converter filtrato (solo righe e JID della chat scelta; contatti filtrati); import di 2 archivi stesso account = 1 chat senza duplicati; account diversi = 2 chat; Sostituisci e Salta; errore a meta' = Lite invariato; pulizia: archivio non referenziato eliminato, volume media senza core conservato.
+
+**Accettazione F8:** gate verdi; test sopra verdi; su device: export di 1 chat, import su Lite con altre chat: le altre restano intatte con la loro data, la chat esportata ha la data dell'export, la Media Gallery non mostra placeholder; secondo export della stessa chat con messaggi nuovi e import: Unisci aggiunge solo i nuovi; spazio dei media del vecchio archivio liberato quando non piu' referenziato.
+
+**Effetto su F7:** export parziale + Unisci copre gran parte dell'incrementale. F7 si rivaluta dopo F8 (resta utile solo per evitare di reinviare media gia' esportati).
+
 ### F6 - Merge di un ZIP WhatsApp in una chat gia' presente
 
-**Prerequisito:** F3. E' la fase piu' delicata: dopo averla scritta, richiedi una review del diff prima di chiuderla.
+**Prerequisito:** F3 e F8 (riusa rimappatura id e append di F8.3). E' la fase piu' delicata: dopo averla scritta, richiedi una review del diff prima di chiuderla.
 
 **Problema:** oggi un re-import con lo stesso `import_key` cancella e riscrive i messaggi (T7). Sul telefono nuovo l'export parte da una data piu' recente: il fingerprint cambia e nasce un duplicato "Nome (2)". Serve un'operazione di append.
 
@@ -656,7 +712,7 @@ Voci:
 - Ricevitore PC via USB/ADB se S4 non passa o non viene approvato. In quel caso, il PC resta una destinazione manuale per i volumi salvati su memoria condivisa.
 - Ripristino di cache statistiche, indici parole, indice media.
 - Riattivazione delle feature solo-Root (chiamate, milestone, trofeo "Risposta lampo") per capability dell'archivio.
-- Garbage collection dei volumi `lite_archive_*` non piu' referenziati.
+- Garbage collection dei volumi `lite_archive_*` non piu' referenziati: spostata in F8.4 (2026-12-07).
 - Esportazione delle impostazioni generali (AppPreferencesStore, ads, consensi).
 - Chat cancellate o messaggi non presenti nel DB sorgente.
 - Compatibilita' con formati di altre app.
@@ -675,5 +731,6 @@ Voci:
 - [x] Servizi `ArchiveExportService` / `ArchiveImportService` dichiarati nel manifest (`dataSync`).
 - [x] La cancellazione di una chat non ultima conserva `lite_archive_*`; l'eliminazione dell'ultima chat richiama il reset Lite e rimuove `lite_media` (test strumentato isolato).
 - [ ] Avvisi di cancellazione (T12) presenti.
+- [ ] F8: export di una sola chat e import additivo verificati su device; nessuna chat Lite persa; media orfani liberati.
 - [ ] README aggiornato: nuova sezione "Archivio ChatStat", sezione 10 (privacy: l'archivio contiene le chat in chiaro se non cifrato), sezione 16 (roadmap), sezione 18 (limitazioni Lite).
 - [ ] Il report finale elenca cosa NON e' stato verificato su device reale.

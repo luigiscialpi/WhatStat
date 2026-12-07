@@ -11,6 +11,7 @@ import it.luigiscialpi.chatstat.data.archive.ArchiveMediaType
 import it.luigiscialpi.chatstat.data.archive.ArchiveSource
 import it.luigiscialpi.chatstat.data.archive.ArchiveVolumeRole
 import it.luigiscialpi.chatstat.data.archive.MediaPacker
+import it.luigiscialpi.chatstat.data.archive.PlainArchiveStreamFactory
 import it.luigiscialpi.chatstat.data.root.RootMediaNioProvider
 import it.luigiscialpi.chatstat.perf.PlanningEntryPoint
 import kotlinx.coroutines.runBlocking
@@ -49,7 +50,7 @@ class DevicePackProbeTest {
                 )
             report.line("volume_count=${plan.volumeCount}")
             assertTrue("Volume 14 missing from plan", plan.volumeCount == 14)
-            val packer = MediaPacker(ArchiveMediaSourceOpener(context, RootMediaNioProvider(context)))
+            val packer = MediaPacker(ArchiveMediaSourceOpener(context, RootMediaNioProvider(context)), PlainArchiveStreamFactory)
             for (index in listOf(1, 14)) {
                 val entries = plan.entries.filter { it.volumeIndex == index }
                 assertTrue("Volume contains no media", entries.isNotEmpty())

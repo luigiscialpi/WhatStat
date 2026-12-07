@@ -34,11 +34,26 @@ internal object StickerImageLoader {
     fun get(context: Context): ImageLoader =
         instance ?: synchronized(this) {
             instance ?: ImageLoader.Builder(context.applicationContext)
-                .components { add(RootFileFetcher.Factory()) }
+                .components {
+                    add(RootFileFetcher.Factory())
+                    add(ZipFileFetcher.Factory())
+                }
                 .build()
                 .also { instance = it }
         }
 }
+
+/** Path Lite: `zip://...` (letto da [ZipFileFetcher]), assoluto o relativo a `lite_media`. */
+private fun liteStickerModel(
+    context: Context,
+    litePath: String?,
+): Any? =
+    when {
+        litePath.isNullOrBlank() -> null
+        litePath.startsWith("zip://") -> litePath
+        litePath.startsWith("/") -> File(litePath)
+        else -> File(File(context.filesDir, "lite_media"), litePath)
+    }
 
 /**
  * Carica l'immagine di uno sticker supportando sia Lite (path privato locale) sia Root
@@ -53,10 +68,10 @@ fun StickerImage(
     litePath: String? = null,
 ) {
     val context = LocalContext.current
-    val candidates =
+    val candidates: List<Any> =
         remember(fileName, isLiteMode, litePath) {
             if (isLiteMode) {
-                listOfNotNull(litePath?.let(::File))
+                listOfNotNull(liteStickerModel(context, litePath))
             } else {
                 ROOT_STICKER_DIRS.map { File(it, fileName) }
             }

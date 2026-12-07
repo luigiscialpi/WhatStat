@@ -24,12 +24,20 @@ object ArchivePaths {
         require(volumeIndex > 0) { "Media volume index must be positive" }
         validateEntryName(entryName)
 
-        val archiveFolder = "lite_archive_$archiveId"
+        val archiveFolder = archiveFolderName(archiveId)
         return if (isPhysicalMedia(entryName)) {
             "$archiveFolder/files/$entryName"
         } else {
             "$ZIP_SCHEME$archiveFolder/media/$volumeIndex.zip|${encodeZipEntryName(entryName)}"
         }
+    }
+
+    fun archiveFolderName(archiveId: UUID): String = "lite_archive_$archiveId"
+
+    /** Prefissi di ogni path prodotto da [localPathFor] per questo archivio. */
+    fun localPathPrefixes(archiveId: UUID): List<String> {
+        val archiveFolder = archiveFolderName(archiveId)
+        return listOf("$archiveFolder/", "$ZIP_SCHEME$archiveFolder/")
     }
 
     fun isPhysicalMedia(entryName: String): Boolean {

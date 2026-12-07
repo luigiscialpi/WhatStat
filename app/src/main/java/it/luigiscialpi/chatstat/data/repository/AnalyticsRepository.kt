@@ -478,6 +478,7 @@ class AnalyticsRepository
                                 endTime = null,
                                 limit = limit,
                                 globalQuery = true,
+                                isPathAvailable = stickerPathFilter(),
                             )
                         } catch (e: Exception) {
                             android.util.Log.w("ChatStat", "getGlobalTopStickers failed: ${e.message}")
@@ -537,6 +538,7 @@ class AnalyticsRepository
                                 endTime = endTime,
                                 limit = stickLimit,
                                 globalQuery = true,
+                                isPathAvailable = stickerPathFilter(),
                             )
                         } catch (e: Exception) {
                             android.util.Log.w("ChatStat", "getGlobalTopStickers failed: ${e.message}")
@@ -806,7 +808,10 @@ class AnalyticsRepository
                             }
                     }
 
-                    val dStickers = async { messageDao.getTopStickers(chatId, null, startTime, endTime, 50) }
+                    val dStickers =
+                        async {
+                            messageDao.getTopStickers(chatId, null, startTime, endTime, 50, isPathAvailable = stickerPathFilter())
+                        }
                     val dAvgResp = async { messageDao.getAverageResponseTime(chatId, startTime, endTime) }
                     val dSenders = async { messageDao.getMessageCountBySender(chatId, startTime, endTime) }
                     val dStartersBySender = async { messageDao.getConversationStartersBySender(chatId, startTime, endTime) }
@@ -1333,7 +1338,7 @@ class AnalyticsRepository
             limit: Int = 10,
         ): List<StickerStat> =
             withContext(Dispatchers.IO) {
-                messageDao.getTopStickers(chatId, null, startTime, endTime, limit)
+                messageDao.getTopStickers(chatId, null, startTime, endTime, limit, isPathAvailable = stickerPathFilter())
             }
 
         /**
@@ -1347,7 +1352,7 @@ class AnalyticsRepository
             limit: Int = 10,
         ): List<StickerStat> =
             withContext(Dispatchers.IO) {
-                messageDao.getTopStickers(chatId, jid, startTime, endTime, limit)
+                messageDao.getTopStickers(chatId, jid, startTime, endTime, limit, isPathAvailable = stickerPathFilter())
             }
 
         /**
@@ -1435,19 +1440,12 @@ class AnalyticsRepository
             val result = mutableListOf<MediaStat>()
             for (stat in rawList) {
                 if (isLite) {
+                    if (!isLiteMediaAvailable(stat.filePath, base)) continue
                     if (stat.filePath.startsWith("zip://")) {
-                        val parts = stat.filePath.removePrefix("zip://").split("|")
-                        if (parts.size >= 2) {
-                            val zipMaster = File(base, parts[0])
-                            if (zipMaster.exists()) {
-                                result.add(stat)
-                            }
-                        }
+                        result.add(stat)
                     } else {
                         val file = if (stat.filePath.startsWith("/")) File(stat.filePath) else File(base, stat.filePath)
-                        if (file.exists()) {
-                            result.add(stat.copy(filePath = file.absolutePath))
-                        }
+                        result.add(stat.copy(filePath = file.absolutePath))
                     }
                 } else {
                     val (direct, sent) = buildMediaCandidatePaths(stat.filePath, base)
@@ -1461,6 +1459,27 @@ class AnalyticsRepository
                 }
             }
             return result
+        }
+
+        /** Path Lite (`zip://`, assoluto o relativo a `lite_media`) che punta a un file presente. */
+        private fun isLiteMediaAvailable(
+            filePath: String,
+            base: String,
+        ): Boolean {
+            if (filePath.isBlank()) return false
+            if (filePath.startsWith("zip://")) {
+                val parts = filePath.removePrefix("zip://").split("|")
+                return parts.size >= 2 && File(base, parts[0]).isFile
+            }
+            val file = if (filePath.startsWith("/")) File(filePath) else File(base, filePath)
+            return file.isFile
+        }
+
+        /** In Lite scarta gli sticker senza file locale (es. media fuori dall'archivio importato). */
+        private fun stickerPathFilter(): ((String) -> Boolean)? {
+            if (!activeDatabaseProvider.isLiteMode) return null
+            val base = File(liteDatabase.filesDir, "lite_media").absolutePath
+            return { path -> isLiteMediaAvailable(path, base) }
         }
 
         /**

@@ -49,6 +49,19 @@ class ArchivePathsTest {
     }
 
     @Test
+    fun localPathPrefixesMatchOnlyPathsOfSameArchive() {
+        val archiveId = UUID.fromString(ARCHIVE_ID)
+        val prefixes = ArchivePaths.localPathPrefixes(archiveId)
+        val otherPrefixes = ArchivePaths.localPathPrefixes(UUID.fromString(OTHER_ARCHIVE_ID))
+        listOf("Media/WhatsApp Images/photo.jpg", "Media/WhatsApp Video/clip.mp4").forEach { entry ->
+            val path = ArchivePaths.localPathFor(archiveId, 2, entry)
+            assertTrue(prefixes.any { path.startsWith(it) })
+            assertFalse(otherPrefixes.any { path.startsWith(it) })
+        }
+        assertFalse(prefixes.any { "Media/WhatsApp Images/photo.jpg".startsWith(it) })
+    }
+
+    @Test
     fun rejectsTraversalAndDelimiterInEntryNames() {
         assertThrows(IllegalArgumentException::class.java) {
             ArchivePaths.localPathFor(
@@ -68,5 +81,6 @@ class ArchivePathsTest {
 
     companion object {
         private const val ARCHIVE_ID = "123e4567-e89b-12d3-a456-426614174000"
+        private const val OTHER_ARCHIVE_ID = "123e4567-e89b-12d3-a456-426614174001"
     }
 }

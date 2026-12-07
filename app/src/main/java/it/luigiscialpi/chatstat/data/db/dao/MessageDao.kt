@@ -55,6 +55,7 @@ class MessageDao
             private const val LEXICAL_PARALLEL_THRESHOLD = 50_000
             private const val MAX_LEXICAL_WORKERS = 3
             private const val MAX_PROGRESS_ROWS = 2_000
+            private const val STICKER_PATH_SEPARATOR = '\u001F'
 
             val STOP_WORDS: Set<String> = LexicalTokenizer.STOP_WORDS
         }
@@ -2234,6 +2235,7 @@ class MessageDao
          * Ritorna gli sticker più usati in una chat.
          * Filtro: message_type = 20 (sticker).
          * Supporta filtro per mittente e range temporale.
+         * Con [isPathAvailable] scarta i path non disponibili e gli sticker senza alcun path valido.
          */
         fun getTopStickers(
             chatId: Long,
@@ -2242,6 +2244,7 @@ class MessageDao
             endTime: Long? = null,
             limit: Int = 10,
             globalQuery: Boolean = false,
+            isPathAvailable: ((String) -> Boolean)? = null,
         ): List<StickerStat> {
             val conditions = mutableListOf("m.message_type = 20")
             val args = mutableListOf<String>()
@@ -2277,32 +2280,51 @@ class MessageDao
                 args.add(endTime.toString())
             }
 
+            // Con isPathAvailable il LIMIT si applica dopo il filtro, quindi niente LIMIT SQL.
+            val limitClause = if (isPathAvailable == null) "LIMIT ?" else ""
             val query =
                 """
                 SELECT
-                    MIN(mm.file_path) AS file_path,
-                    COUNT(*) AS cnt
-                FROM message m
-                JOIN message_media mm ON m._id = mm.message_row_id
-                WHERE ${conditions.joinToString(" AND ")}
-                  AND mm.file_hash IS NOT NULL AND mm.file_hash != ''
-                GROUP BY mm.file_hash
+                    GROUP_CONCAT(file_path, char(31)) AS file_paths,
+                    SUM(cnt) AS cnt
+                FROM (
+                    SELECT
+                        mm.file_hash AS file_hash,
+                        NULLIF(mm.file_path, '') AS file_path,
+                        COUNT(*) AS cnt
+                    FROM message m
+                    JOIN message_media mm ON m._id = mm.message_row_id
+                    WHERE ${conditions.joinToString(" AND ")}
+                      AND mm.file_hash IS NOT NULL AND mm.file_hash != ''
+                    GROUP BY mm.file_hash, mm.file_path
+                )
+                GROUP BY file_hash
                 ORDER BY cnt DESC
-                LIMIT ?
+                $limitClause
                 """.trimIndent()
 
-            args.add(limit.toString())
+            if (isPathAvailable == null) args.add(limit.toString())
 
             val cursor = database.getMsgDb().rawQuery(query, args.toTypedArray())
             return cursor.use { cursor ->
                 buildList {
-                    while (cursor.moveToNext()) {
-                        val filePath = cursor.getString(0) ?: ""
-                        val fileName = filePath.substringAfterLast("/")
+                    while (size < limit && cursor.moveToNext()) {
+                        val candidates =
+                            cursor.getString(0)
+                                ?.split(STICKER_PATH_SEPARATOR)
+                                ?.filter { it.isNotEmpty() }
+                                ?.sorted()
+                                .orEmpty()
+                        val filePath =
+                            if (isPathAvailable == null) {
+                                candidates.firstOrNull() ?: ""
+                            } else {
+                                candidates.firstOrNull(isPathAvailable) ?: continue
+                            }
                         add(
                             StickerStat(
                                 filePath = filePath,
-                                fileName = fileName,
+                                fileName = filePath.substringAfterLast("/"),
                                 count = cursor.getInt(1),
                             ),
                         )
