@@ -1,7 +1,7 @@
 # WhatStat - Piano di sviluppo: Archivio ChatStat (export/import completo)
 
 Data: 2026-12-05
-Stato: F1-F3 implementate. F2 e' chiusa. F3 e' accettata su Samsung: import UI/SAF, Media Gallery e riavvio verificati con fixture sintetica; la logica del timeout e' coperta da test. Il timeout Android reale (6 ore) non e' stato attivato. F4-PC e' avviata: ricevitore desktop ed export del solo core sono implementati; media, ripresa e UI restano da implementare. SAF e cloud sono sospesi.
+Stato: F1-F3 implementate. F2 e' chiusa. F3 e' accettata su Samsung: import UI/SAF, Media Gallery e riavvio verificati con fixture sintetica; la logica del timeout e' coperta da test. Il timeout Android reale (6 ore) non e' stato attivato. F4-PC implementa planning, packing, ripresa e UI. Restano da completare le prove end-to-end complete sul device. SAF e cloud sono sospesi.
 
 Scopo: esportare tutto cio' che ChatStat usa per le statistiche (DB messaggi, contatti, avatar, media, preferenze), in modo che sia importabile su un telefono SENZA root e poi ampliabile con nuovi import ZIP in Lite Mode.
 
@@ -160,6 +160,17 @@ La misura `tar` usa page cache calda e non e' confrontabile come throughput a fr
 | `tar` unico | calda | 33,1 | 31,7 | 151,1 / 157,9 | 47,2 / 49,3 | 11,0 / 10,6 |
 
 `tar` e' risultato piu' veloce di `RootService NIO` di 3,2-6,1 s per 5000 file. `RootService NIO` e' circa 5,8-6,0 volte piu' veloce di `cp` per file. I valori per 100000 file sono proiezioni lineari dai file/s, non misure dirette. Le dipendenze `libsu:service` e `libsu:nio` e il servizio di benchmark restano nella build Debug; Release non li include.
+
+**Esito misure F4 (2026-12-06, Redmi Note 9 Pro, Android 12):**
+
+- Planning vecchio: un processo per file costa 36,6 ms per `stat` e 37,7 ms per `printf`, misurati su 55 processi nel campione di 500 file con 445 file assenti. Stima ~43 minuti su 34.823 file: stima, non misurata per intero.
+- Planning nuovo (`find | xargs stat`, una sola passata): 16.260 ms totali. Elenco chat: 1.711 ms; query DB: 8.890 ms; inventario: 4.324 ms; resolve: 445 ms; build: 882 ms. Piano: 34.823 voci, 14 volumi, 14.158.555.927 byte, 5.504 media mancanti.
+- C1: righe media 45.028 = vuote 952 + non sicure 6 + assenti 4.546 + presenti 39.524. File distinti: 34.823. Righe condivise: 5.991.
+- C2: volume 1 59,192 s, 17,957 MB/s, 3.797 file. Volume 14 9,915 s, 26,998 MB/s, 266 file.
+- D1: volume 14 283.117.193 byte, 267 voci, ZIP valido senza errori, sha256 uguale su telefono, ricevitore e Mac, reinvio duplicate `true`.
+- D2: una sola altra base, 40.725 file nell'inventario, nessuna delle 4.546 righe sicure assenti ritrovata.
+- D3: buffer 256 KiB, volume 1 57,701 s / 18,421 MB/s, volume 14 9,679 s / 29,251 MB/s. Miglioramento volume 1 inferiore al 10%, quindi il buffer e' stato ripristinato.
+- Packing, hash e reinvio sono stati misurati. Export completo dalla UI, import Samsung, disconnessione completa e Windows restano da eseguire.
 
 **Esito parziale S2 (2026-12-04/05, Redmi Note 9 Pro Android 12):** il picker `CREATE_DOCUMENT` mostra Download, memoria interna e Scheda SD, ma non MEGA. Anche `OPEN_DOCUMENT_TREE` non ha mostrato MEGA. MEGA 16.16 e' installato e l'utente ha confermato il login. `dumpsys package` mostra `CloudDriveDocumentProvider` registrato con authority `mega.privacy.android.app.cloud.documents` e azione `android.content.action.DOCUMENTS_PROVIDER`, ma questo non lo rende selezionabile nei picker. OneDrive e Google Drive non sono installati. La misura piu' recente indica 5,172,140 KiB disponibili su `/data`. I picker sono stati annullati prima di creare file: nessun upload e' avvenuto. `OPEN_DOCUMENT`, lettura e volumi da 500 MiB/2 GiB non sono stati provati. S2 resta incompleto.
 
@@ -442,13 +453,13 @@ Il reset Lite elimina anche `filesDir/lite_media`. Eliminare una chat non ultima
 
 ### F4 - Export PC diretto
 
-**Prerequisito:** S1 e S4 restano parziali, ma non bloccano lo sviluppo del primo flusso PC. Prima del rilascio, verificare l'integrazione su Android e completare le prove su macOS. Le prove Windows restano PENDING per decisione del proprietario; non dichiarare Windows verificato. S2 resta escluso; S3 serve solo per F5.
+**Prerequisito:** S1 e' completato. S4 resta parziale finche' non viene completato l'export completo dalla UI. Le prove Windows restano PENDING per decisione del proprietario; non dichiarare Windows verificato. S2 resta escluso; S3 serve solo per F5.
 
 **Obiettivo:** esportare database, contatti, avatar e media in volumi `.chatstat`, inviandoli direttamente al PC via USB/ADB. Non salvare i volumi completi sul telefono.
 
 **Perimetro:** il ricevitore desktop usa una finestra. SAF, cloud, staging locale/SD e condivisione Android restano sospesi. F4 esporta archivi non cifrati; la passphrase appartiene a F5.
 
-**Stato attuale:** il modulo `pc-receiver` offre una finestra Swing, scelta cartella, porta temporanea, codice di sessione e configurazione automatica di `adb reverse`. Il ricevitore ascolta solo su `127.0.0.1`, controlla i metadati e l'header archivio, verifica SHA-256 e rinomina il file solo dopo la verifica. `PcArchiveTransferClient` invia lo stream Android in un solo passaggio: calcola SHA-256 durante la generazione e aggiunge il digest in coda, senza staging del volume sul telefono. Il client confronta il digest restituito dal PC. Un reinvio identico e' idempotente; un volume diverso nello stesso slot viene rifiutato. Test JVM e ktlint passano su macOS. `ArchiveExporter` collega il solo core (DB, avatar e preferenze) al client, senza media e senza UI; il test T3 su Redmi e macOS ha inviato un core verificato con SHA-256 e `verify_core.py`. La finestra non e' stata provata manualmente; disconnessione, Windows e pacchetti installabili restano da verificare.
+**Stato attuale:** il modulo `pc-receiver` offre una finestra Swing, scelta cartella, porta temporanea, codice di sessione e configurazione automatica di `adb reverse`. Il ricevitore ascolta solo su `127.0.0.1`, controlla i metadati e l'header archivio, verifica SHA-256 e rinomina il file solo dopo la verifica. `PcArchiveTransferClient` invia lo stream Android in un solo passaggio: calcola SHA-256 durante la generazione e aggiunge il digest in coda, senza staging del volume sul telefono. Il client confronta il digest restituito dal PC. Un reinvio identico e' idempotente; un volume diverso nello stesso slot viene rifiutato. Test JVM e ktlint passano su macOS. `ArchiveMediaPlanner`, `MediaPacker`, `ArchiveJobStore`, `ArchiveExporter`, il servizio foreground e `ArchiveExportScreen` sono implementati. Misure reali hanno verificato planning, volume media 14 e reinvio idempotente su Redmi e macOS. Export completo dalla UI, import Samsung del volume reale e prove Windows restano da verificare.
 
 Per avviare il prototipo servono Java 17 o superiore e `adb` nel `PATH`:
 
@@ -489,7 +500,7 @@ Il server usa HTTP solo su loopback. L'app Android consente cleartext solo verso
 La dimensione volume resta configurabile secondo T14. Il passaggio della passphrase e' rinviato a F5.
 
 **Piano media (`ArchiveMediaPlanner`):**
-- Per ogni riga di `message_media` e `addon_message_media` nell'ambito, risolvi il file sorgente con `buildMediaCandidatePaths` (T2) e l'indice dei file esistenti. L'indice e le funzioni (`getOrBuildMediaIndex`, `checkExistingMediaPaths`, `detectWhatsAppBase`) sono oggi PRIVATE in `AnalyticsRepository`: estraile in `data/root/RootMediaLocator.kt` senza cambiare comportamento (`MediaPathResolutionTest` deve continuare a passare) oppure esponi un'API minima. Non toccare il costruttore di `AnalyticsRepository`.
+- Per ogni riga di `message_media` e `addon_message_media` nell'ambito, risolvi il file sorgente con `buildMediaCandidatePaths` (T2) e l'inventario unico `RootMediaInventory.scan(base)`. Costruisci una mappa path -> `RootFileInfo`, risolvi direttamente `/Sent/` e non eseguire `stat` per ogni file.
 - Ordina in modo deterministico per `(chat_row_id, message_row_id)`. Scrivi il piano completo in `plan.jsonl` (una riga per file: `messageRowId`, `entryName`, `srcPath`, `size`, `volumeIndex`) usando `VolumePlanner` (F1). Il resume riparte da questo file: il piano non si ricalcola.
 
 **Packing (`MediaPacker`):**

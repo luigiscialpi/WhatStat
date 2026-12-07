@@ -209,6 +209,68 @@ Atteso: `file nel campione: 5000`, tempo bind RootService, sei righe di tabella,
 - Se il test dice che non trova file, `[PROPRIETARIO]` indica la cartella `Media` di WhatsApp e aggiungi `-e chatstatMediaDir '<percorso>'`.
 - Se `tar` riporta errori o conta meno file, riporta la riga `tar: uscita ...`.
 
+## Test F4: planning e media
+
+### DevicePlanningProbeTest
+
+Misura esistenza e costo dei path, confronto `printf`/`echo`, `stat` per 500 file e inventario completo `find | xargs stat`.
+
+Gate: `-e chatstatPlanning true`.
+
+```shell
+R=it.luigiscialpi.chatstat.debug.test/androidx.test.runner.AndroidJUnitRunner
+adb -s d511899c shell am force-stop it.luigiscialpi.chatstat.debug
+adb -s d511899c shell am instrument -w -e chatstatPlanning true -e timeout_msec 900000 -e class it.luigiscialpi.chatstat.device.DevicePlanningProbeTest $R
+```
+
+Durata attesa: circa 10-30 secondi. Richiede app Debug Root chiusa durante il test e un solo Redmi in `adb devices`. Non scrive il piano e non stampa nomi o path.
+
+### DevicePlanningTest
+
+Misura il piano reale e la classificazione dei media mancanti.
+
+Gate: `-e chatstatPlanning true`.
+
+```shell
+R=it.luigiscialpi.chatstat.debug.test/androidx.test.runner.AndroidJUnitRunner
+adb -s d511899c shell am instrument -w -e chatstatPlanning true -e timeout_msec 900000 -e class it.luigiscialpi.chatstat.device.DevicePlanningTest#plansAllRootMediaWithoutPersistingPlan $R
+adb -s d511899c shell am instrument -w -e chatstatPlanning true -e timeout_msec 900000 -e class it.luigiscialpi.chatstat.device.DevicePlanningTest#diagnosesMissingRootMedia $R
+adb -s d511899c shell am instrument -w -e chatstatPlanning true -e timeout_msec 900000 -e class it.luigiscialpi.chatstat.device.DevicePlanningTest#diagnosesOtherWhatsAppBases $R
+```
+
+Misura: totale righe, vuote, non sicure, assenti, presenti, file distinti e righe condivise. Poi controlla le altre basi candidate. Durata attesa: 15-180 secondi. Richiede sessione Root pronta e `msgstore.db` in `filesDir`. Non scrive il piano e non stampa nomi, path, testo o contatti.
+
+### DevicePackProbeTest
+
+Imballa i volumi 1 e 14 verso uno sink che scarta i byte. Misura secondi, byte, MB/s, file impacchettati, saltati e file/s. Non usa rete.
+
+Gate: `-e chatstatPack true`.
+
+```shell
+R=it.luigiscialpi.chatstat.debug.test/androidx.test.runner.AndroidJUnitRunner
+adb -s d511899c shell am force-stop it.luigiscialpi.chatstat.debug
+adb -s d511899c shell am instrument -w -e chatstatPack true -e timeout_msec 900000 -e class it.luigiscialpi.chatstat.device.DevicePackProbeTest $R
+```
+
+Durata attesa: circa 1-2 minuti. Richiede sessione Root pronta. Non invia dati al PC.
+
+### DevicePackSendTest
+
+Invia una volta il volume scelto al ricevitore Mac e lo reinvia identico. Misura tempo, byte, hash, byte ricevuti, reinvio duplicato e numero di file impacchettati.
+
+Gate: `-e chatstatPackSend true`, argomenti `-e chatstatPort <porta>`, `-e chatstatCode <codice>` e `-e chatstatVolume <N>`.
+
+```shell
+R=it.luigiscialpi.chatstat.debug.test/androidx.test.runner.AndroidJUnitRunner
+./gradlew :pc-receiver:installDist
+pc-receiver/build/install/pc-receiver/bin/pc-receiver --headless <cartella-da-almeno-3-GiB>
+adb -s d511899c reverse --list
+adb -s d511899c shell am force-stop it.luigiscialpi.chatstat.debug
+adb -s d511899c shell am instrument -w -e chatstatPackSend true -e chatstatPort <porta> -e chatstatCode <codice> -e chatstatVolume 14 -e timeout_msec 900000 -e class it.luigiscialpi.chatstat.device.DevicePackSendTest $R
+```
+
+Durata attesa: circa 1-3 minuti per volume. Richiede ricevitore headless sul Mac, `adb reverse`, sessione Root pronta e almeno 3 GiB liberi sul Mac. Non stampa nomi, path o contenuti.
+
 ## T6 - Prove manuali
 
 `[PROPRIETARIO]` Aiuta solo se richiesto.
@@ -219,6 +281,32 @@ Atteso: `file nel campione: 5000`, tempo bind RootService, sei righe di tabella,
 4. Windows: ripeti T3 e il punto 2 (`pc-receiver\build\install\pc-receiver\bin\pc-receiver.bat`).
 
 Se il DB e' piccolo, l'invio dura pochi secondi e il punto 3 puo' non essere riproducibile: scrivilo.
+
+## T7 - Export completo dalla UI (lo fa il proprietario)
+
+Prerequisiti: app Debug, telefono in carica, debug USB autorizzato, ricevitore sul Mac con almeno 20 GiB liberi e nessuna disinstallazione. Non usare app release o dati WhatsApp.
+
+Passi:
+
+1. Aprire ChatStat Debug. Confermare che la Dashboard Root o Lite contiene i dati attesi.
+2. Aprire il menu app e scegliere "Esporta verso PC".
+3. Avviare il ricevitore sul Mac, scegliere una cartella vuota e annotare porta e codice mostrati.
+4. Nella schermata "Export ChatStat archive", verificare i requisiti USB/ricevitore/tempo.
+5. Selezionare sorgente, periodo, tipi media, chat e dimensione volume. `Start export` / "Avvia esportazione" resta disabilitato finche' sorgente, almeno una chat e almeno un tipo media non sono selezionati.
+6. Inserire porta e codice PC, poi premere `Start export`.
+7. Osservare "Preparing media plan..." / "Preparazione piano media...", poi "Sending media volume N..." / "Invio volume media N..." e infine "Sending core data..." / "Invio dati core...".
+
+Tempi attesi: planning inferiore a 1 minuto; packing e invio media 9-13 minuti per archivi simili; core non misurato. Errori mostrati nella schermata sono DA VERIFICARE nei casi di disconnessione o cancellazione manuale. Nessun pulsante di pausa o annullamento e' presente nella UI trovata: l'interruzione manuale e la ripresa DA VERIFICARE.
+
+Ripresa: nella schermata, la sezione "Interrupted exports" / "Esportazioni interrotte" elenca i job con core e media completati. Inserire nuova porta e codice, premere "Resume" / "Riprendi". `Delete job` / "Elimina job" cancella il job.
+
+A fine export eseguire sul Mac:
+
+```shell
+python3 tools/archive/verify_archive.py CARTELLA
+```
+
+Non usare `--quick`. La verifica CRC di 14 GB richiede alcuni minuti. Risultato atteso: `RISULTATO: OK`.
 
 ## 6. Chiusura
 
@@ -250,6 +338,7 @@ Salvalo in `$HOME/chatstat-test/report.md` (fuori dal repository).
 - T4: <riga finale, porta rimossa si/no>
 - T5: <tabella giro 1, tabella giro 2>
 - T6: <cosa e' stato provato dal proprietario>
+- T7: <tempi planning/media/core, pause/resume, verifica archivio, risultato>
 - Non eseguito e perche': <...>
 - Anomalie: <...>
 ```
