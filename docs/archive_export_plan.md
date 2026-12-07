@@ -1,7 +1,7 @@
 # WhatStat - Piano di sviluppo: Archivio ChatStat (export/import completo)
 
-Data: 2026-12-05
-Stato: F1-F3 implementate. F2 e' chiusa. F3 e' accettata su Samsung: import UI/SAF, Media Gallery e riavvio verificati con fixture sintetica; la logica del timeout e' coperta da test. Il timeout Android reale (6 ore) non e' stato attivato. F4-PC implementa planning, packing, ripresa e UI. Restano da completare le prove end-to-end complete sul device. SAF e cloud sono sospesi.
+Data: 2026-12-07
+Stato: F1-F3 implementate e accettate. F4 completo per export PC diretto (R1, R2, R3, R4a-R4e, R6a-R6d implementati): verificati su Redmi (R3, R1 `core_preparation_ms=50799`, ripresa dopo scollegamento USB, `verify_archive.py` OK) e su Samsung (import completo T7 15 file, Dashboard, Media Gallery e ricerche). Restano: scollegamento durante core / interruzione manuale, prova ricevitore macOS su Mac senza Java, prove Windows (PENDING), R5 (da valutare), R6e (facoltativo), F5, F6, F7 (opzionale). SAF e cloud restano sospesi.
 
 Scopo: esportare tutto cio' che ChatStat usa per le statistiche (DB messaggi, contatti, avatar, media, preferenze), in modo che sia importabile su un telefono SENZA root e poi ampliabile con nuovi import ZIP in Lite Mode.
 
@@ -171,7 +171,10 @@ La misura `tar` usa page cache calda e non e' confrontabile come throughput a fr
 - D2: una sola altra base, 40.725 file nell'inventario, nessuna delle 4.546 righe sicure assenti ritrovata.
 - D3: buffer 256 KiB, volume 1 57,701 s / 18,421 MB/s, volume 14 9,679 s / 29,251 MB/s. Miglioramento volume 1 inferiore al 10%, quindi il buffer e' stato ripristinato.
 - T7: export dalla UI completato e archivio verificato con `RISULTATO: OK`; 191 controlli superati. Cartella: 15 file, 1 volume core, 14 volumi media, 0 file `.part`; dimensione file 14.295.916.851 byte, occupazione `du -sk` 13.966.184 KiB. Il verificatore riporta sorgente `root`, app 2.0.0 (42), 197 messaggi senza chat saltati, 5.504 media mancanti o non leggibili, 34.827 voci media, 14.174.720.708 byte non compressi, righe media: 952 vuote, 4.552 originali non impacchettate, 33.084 in ZIP e 6.445 file fisici. Tempi: preparazione piano media circa 20 s; export/media circa 10:58:30-11:13:30 (~15 min); invio core iniziato circa 11:14:20 e durato pochi secondi. Ripresa: DA COMPILARE dal proprietario.
-- Packing, hash, reinvio ed export completo dalla UI sono stati misurati. Import Samsung, disconnessione completa e Windows restano da eseguire.
+- Packing, hash, reinvio ed export completo dalla UI sono stati misurati. Windows resta PENDING.
+- R7 (2026-12-07):
+  - Samsung (`SM_A366B`): import completo archivio T7 (15 file, 14.295.916.851 byte) via SAF riuscito; Dashboard, Media Gallery e ricerche verificati OK.
+  - Redmi (`Redmi_Note_9_Pro`): verificato dialogo riepilogo R3; interruzione per scollegamento USB durante invio media (ricevitore ha eliminato il `.part` con `ERROR connection closed before all data received`); ripresa dopo ricollegamento USB completata con 2 volumi media (`524.631.060` e `59.200.996` byte) e core (`112.424.962` byte), tutti `duplicate=false`; preparazione core R1 misurata `core_preparation_ms=50799` (~50,8 s); `verify_archive.py` su 3 volumi: 47 controlli superati, `RISULTATO: OK`.
 
 **Esito parziale S2 (2026-12-04/05, Redmi Note 9 Pro Android 12):** il picker `CREATE_DOCUMENT` mostra Download, memoria interna e Scheda SD, ma non MEGA. Anche `OPEN_DOCUMENT_TREE` non ha mostrato MEGA. MEGA 16.16 e' installato e l'utente ha confermato il login. `dumpsys package` mostra `CloudDriveDocumentProvider` registrato con authority `mega.privacy.android.app.cloud.documents` e azione `android.content.action.DOCUMENTS_PROVIDER`, ma questo non lo rende selezionabile nei picker. OneDrive e Google Drive non sono installati. La misura piu' recente indica 5,172,140 KiB disponibili su `/data`. I picker sono stati annullati prima di creare file: nessun upload e' avvenuto. `OPEN_DOCUMENT`, lettura e volumi da 500 MiB/2 GiB non sono stati provati. S2 resta incompleto.
 
@@ -522,14 +525,14 @@ La dimensione volume resta configurabile secondo T14. Il passaggio della passphr
 
 ### F4 - Lavori residui (dopo T7, 2026-12-07)
 
-**Stato:** T7 (export completo dalla UI su Redmi) e' passato: 1 core + 14 volumi media, `verify_archive.py` con `RISULTATO: OK`. Restano le rifiniture qui sotto. Ogni voce e' un patch separato, da consegnare e verificare in sequenza (mai cumulativo). Valgono le regole della sezione 0: gate Gradle, stringhe in tutte le locale `res/values-*`, solo ASCII.
+**Stato (aggiornato 2026-12-07):** R1, R2, R3, R4a-R4e e R6 (a, d, c, b) sono implementati. R7 parzialmente eseguito su Samsung (import T7 completo OK) e Redmi (R3, R1 `core_preparation_ms=50799`, ripresa dopo scollegamento USB in fase media OK). Restano: scollegamento durante core / interruzione manuale, verifica ricevitore su Mac senza Java, Windows (PENDING), R5 (da valutare), R6e (facoltativo).
 
-**R1 - Fase "Preparazione dati core" (priorita' alta, piccolo).**
+**R1 - Fase "Preparazione dati core" (IMPLEMENTATO).**
 - Problema visto in T7: dopo l'ultimo volume media passano circa 50-60 secondi prima di "Invio dati core...". La stima viene dagli orari annotati dal proprietario, non da una misura. In quel tempo `ArchiveExporter` converte il DB Root in Lite (`createSnapshot`), riscrive i percorsi media (`rewriteMediaPaths`) e rilegge i conteggi. Schermata e notifica restano su "Invio volume media N" al 100% e l'export sembra bloccato (il proprietario stava per scollegare il cavo).
 - Fare: aggiungere `ArchiveExportStage.CORE_PREPARATION` (o un flag equivalente) ed emetterlo da `ArchiveExporter` prima di `createSnapshot`. Non emetterlo se il job riprende con `corePrepared == true`. Aggiornare ogni `when` su `ArchiveExportStage` (`ArchiveExportService`, `ArchiveExportScreen`) e aggiungere la stringa "Preparazione dati core..." in tutte le locale. Registrare in un log, con soli numeri, la durata della preparazione in millisecondi.
 - Accettazione: durante la conversione notifica e schermata mostrano la nuova fase, poi passano a "Invio dati core...". I test unitari esistenti passano. La durata misurata va nell'esito misure di F4.
 
-**R2 - Selezione chat con ricerca (priorita' alta).**
+**R2 - Selezione chat con ricerca (IMPLEMENTATO).**
 - Problema: `ArchiveExportScreen` usa `state.chats.forEach` dentro una colonna con `verticalScroll`, quindi con 675 chat compone tutte le righe insieme (nessuna lista pigra). Il pulsante "Seleziona tutto" e' un interruttore: se tutte le chat sono gia' selezionate, le deseleziona.
 - Fare:
   - Di default la schermata mostra "Tutte le chat (N)" e un pulsante "Seleziona chat..." che apre una schermata dedicata (nuova route in `AppNavigation`) con `LazyColumn`.
@@ -540,12 +543,12 @@ La dimensione volume resta configurabile secondo T14. Il passaggio della passphr
   - Tipi media e dimensione volume vanno in una sezione "Opzioni avanzate" chiusa, con valori sensati (tutti i tipi media; 1 GB, la dimensione misurata).
 - Accettazione: 675 chat scorrono senza comporre tutte le righe; il filtro funziona; seleziona/deseleziona i filtrati non cambia la selezione fuori filtro; il contatore e' corretto. Test unitario della logica di filtro e selezione con nomi sintetici (mai nomi reali).
 
-**R3 - Riepilogo prima dell'invio (priorita' media).**
+**R3 - Riepilogo prima dell'invio (IMPLEMENTATO).**
 - Dopo il planning (16-20 s misurati) e prima del primo volume, mostrare: numero di file, GB totali, numero di volumi, tempo stimato e spazio libero sul PC, con "Continua" e "Annulla".
 - La sessione col ricevitore si apre gia' prima del planning (per fallire presto se il PC non e' pronto): il riepilogo sta in mezzo e "Annulla" elimina il job. Non separare "Analizza" e "Invia" in due sessioni senza decisione del proprietario.
 - Stima tempo: usare i valori misurati (circa 7 ms per file piu' 30-35 MB/s per il packing, piu' circa 14% per l'invio USB) e dichiararla come stima.
 
-**R4 - Ricevitore PC come eseguibile (prima macOS, poi Windows).**
+**R4 - Ricevitore PC come eseguibile (IMPLEMENTATO R4a-R4e; accettazione macOS senza Java e Windows da verificare).**
 Decisioni del proprietario, da prendere prima di R4d:
 - Dove ospitare i file: GitHub Releases. Se il repository principale e' privato serve un repository pubblico dedicato (per esempio `chatstat-receiver`). Nell'app usare un link controllato dal proprietario (una pagina che rimanda alla release), per poter cambiare hosting senza aggiornare l'app.
 - Firma: senza firma macOS blocca l'app (apertura con clic destro) e Windows mostra SmartScreen. Firmare e notarizzare costa (Apple Developer Program, circa 99 USD l'anno; per Windows serve un certificato di firma). Se non si firma, l'app deve spiegare come aprirli.
@@ -567,7 +570,7 @@ Voci:
 - Il ricevitore trova il telefono con `adb` e apre la schermata di export con porta e codice gia' inseriti, oppure usa una porta in un intervallo noto e l'app lo cerca da sola.
 - Rischio da risolvere prima: un punto d'ingresso raggiungibile da `adb` lo e' anche da altre app del telefono. L'invio deve partire solo dal tocco dell'utente su "Avvia", e nessun dato parte senza conferma.
 
-**R6 - Rilievi aperti dalla revisione (non bloccanti per T7).**
+**R6 - Rilievi aperti dalla revisione (IMPLEMENTATI a, d, c, b; e facoltativo).**
 - a) `RootMediaInventory.scan` fallisce se `xargs` esce con codice diverso da zero (per esempio 123 se un file sparisce durante la scansione). Accettare quel codice quando l'output non e' vuoto e contare le righe saltate.
 - b) Senza RootService NIO il ripiego su `cp` per file costa circa 43 ms a file (S1: 213-226 s per 5.000 file, quindi circa 25 minuti per 35.000 file). Preferire un errore chiaro prima di iniziare, oppure un avviso con la stima.
 - c) In `ArchiveExporter` un HTTP 409 sul core e' registrato come completato con `sha256` vuoto. Decidere la politica: almeno registrare che l'hash non e' verificato e avvisare; meglio far restituire al ricevitore l'hash del file esistente, cosi' l'app confronta.
@@ -575,11 +578,13 @@ Voci:
 - e) Facoltativo: creare lo snapshot del core prima dei media (la riscrittura dei percorsi resta dopo), per fallire presto se la conversione non riesce.
 
 **R7 - Prove ancora da fare sul device.**
-- Importare su Samsung l'archivio completo di T7 (core + 14 volumi media) e confrontare conteggi e Media Gallery.
-- Ripresa dopo scollegamento USB durante i media e durante il core.
-- Interruzione manuale (chiusura del ricevitore, app in background).
-- Tempo reale della preparazione core (R1) e dell'invio core.
-- Windows resta PENDING.
+- [x] Importare su Samsung l'archivio completo di T7 (core + 14 volumi media) e confrontare conteggi e Media Gallery (verificato 2026-12-07).
+- [x] Ripresa dopo scollegamento USB durante i media (verificato 2026-12-07 su Redmi).
+- [ ] Ripresa dopo scollegamento USB durante il core.
+- [ ] Interruzione manuale (chiusura del ricevitore, app in background durante ricezione).
+- [x] Tempo reale della preparazione core (R1): misurato `core_preparation_ms=50799` (~50,8 s) su Redmi.
+- [ ] Ricevitore macOS su Mac senza Java (R4).
+- [ ] Windows resta PENDING.
 
 **Ordine di lavoro:** R1, R2, R4a-R4d (macOS), R4e, R3, R6 (a, d, c, b), R5, Windows. R7 si esegue appena R1 e R4 sono pronti.
 
@@ -661,11 +666,11 @@ Voci:
 - [ ] F0 compilata (S1-S4) con i risultati reali e i limiti ancora aperti.
 - [ ] Per ogni OS PC dichiarato supportato, testare export USB/ADB diretto o dichiarare la limitazione.
 - [ ] Ricevitore PC distribuito come eseguibile per macOS (e per Windows solo se provato) con istruzioni chiare nell'app e nel ricevitore.
-- [ ] Schermata di export con fase "Preparazione dati core" e selezione chat con ricerca (lavori residui F4, R1 e R2).
+- [x] Schermata di export con fase "Preparazione dati core" e selezione chat con ricerca (lavori residui F4, R1 e R2).
 - [ ] Tutte le fasi completate hanno i gate di sezione 0 verdi: `ktlintCheck`, `compileDebugKotlin`, `compileReleaseKotlin`, `testDebugUnitTest`.
 - [ ] Test di parita' F2 eseguito e documentato (numeri Root vs archivio).
 - [ ] Nessuna stringa hardcoded; tutte le locale `res/values-*` aggiornate.
-- [ ] Servizi `ArchiveExportService` / `ArchiveImportService` dichiarati nel manifest (`dataSync`).
+- [x] Servizi `ArchiveExportService` / `ArchiveImportService` dichiarati nel manifest (`dataSync`).
 - [x] La cancellazione di una chat non ultima conserva `lite_archive_*`; l'eliminazione dell'ultima chat richiama il reset Lite e rimuove `lite_media` (test strumentato isolato).
 - [ ] Avvisi di cancellazione (T12) presenti.
 - [ ] README aggiornato: nuova sezione "Archivio ChatStat", sezione 10 (privacy: l'archivio contiene le chat in chiaro se non cifrato), sezione 16 (roadmap), sezione 18 (limitazioni Lite).

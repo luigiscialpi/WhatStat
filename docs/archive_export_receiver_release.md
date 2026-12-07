@@ -19,7 +19,7 @@ Il tag deve avere la forma `receiver-vX.Y.Z`. Il workflow esegue i test, costrui
 
 ## Cose da sapere
 
-- Gli eseguibili non sono firmati. macOS blocca la prima apertura: da macOS 15 si apre Impostazioni di Sistema, Privacy e sicurezza, e si preme "Apri comunque" (il clic destro con Apri non basta piu'). In alternativa: `xattr -dr com.apple.quarantine ChatStatReceiver.app`. Le app macOS hanno solo una firma ad-hoc, senza notarizzazione. Windows mostra SmartScreen: "Ulteriori informazioni", poi "Esegui comunque". L'app deve spiegare questi passaggi (lavori residui F4, R4e).
+- Gli eseguibili non sono firmati. macOS blocca la prima apertura: da macOS 15 si apre Impostazioni di Sistema, Privacy e sicurezza, e si preme "Apri comunque" (il clic destro con Apri non basta piu'). In alternativa: `xattr -dr com.apple.quarantine ChatStatReceiver.app`. Le app macOS hanno solo una firma ad-hoc, senza notarizzazione. Windows mostra SmartScreen: "Ulteriori informazioni", poi "Esegui comunque". L'app spiega questi passaggi in `ArchiveReceiverGuide.kt` (R4e implementato).
 - Windows non e' verificato su un PC reale: va presentato come beta.
 - Le etichette dei runner macOS (`macos-14`, `macos-15-intel`) cambiano nel tempo. Se un lavoro fallisce subito per etichetta sconosciuta, aggiorna la matrice.
 - Se cambia il protocollo, alza `PROTOCOL_VERSION` nel ricevitore e nell'app: vecchio ricevitore e app nuova si rifiutano con un messaggio chiaro.
