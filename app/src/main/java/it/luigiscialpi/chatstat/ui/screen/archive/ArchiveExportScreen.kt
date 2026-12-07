@@ -374,6 +374,7 @@ fun ArchiveExportScreen(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
+            ReceiverGuideCard()
             OutlinedTextField(
                 value = port,
                 onValueChange = { port = it.filter { char -> char.isDigit() }.take(5) },

@@ -648,6 +648,17 @@
     <string name="archive_export_volume_gb">%1$d GB</string>
     <string name="archive_export_volume_gb_35">3.5 GB</string>
     <string name="archive_export_pc_title">PC receiver</string>
+    <string name="archive_export_guide_title">How to receive the archive on your computer</string>
+    <string name="archive_export_guide_step1">1. On your computer, download and open the ChatStat receiver from this page:</string>
+    <string name="archive_export_guide_step2">2. Connect this phone to the computer with a USB cable, turn on USB debugging and approve the computer. In the receiver choose an empty folder and press Start receiver.</string>
+    <string name="archive_export_guide_step3">3. Type the port and the code shown by the receiver in the fields below, then start the export.</string>
+    <string name="archive_export_guide_unsigned">The receiver is not signed, so your computer may show a security warning the first time. The download page explains how to open it.</string>
+    <string name="archive_export_guide_plaintext">The exported archive is not encrypted: it contains your chats in clear text. Keep it private and delete it when you no longer need it.</string>
+    <string name="archive_export_guide_open">Open download page</string>
+    <string name="archive_export_guide_copy">Copy link</string>
+    <string name="archive_export_guide_share">Share link</string>
+    <string name="archive_export_guide_copied">Link copied</string>
+    <string name="archive_export_guide_no_browser">No app can open the link. Copy it and open it on your computer.</string>
     <string name="archive_export_port">Port</string>
     <string name="archive_export_code">8-digit pairing code</string>
     <string name="archive_export_start">Start export</string>
