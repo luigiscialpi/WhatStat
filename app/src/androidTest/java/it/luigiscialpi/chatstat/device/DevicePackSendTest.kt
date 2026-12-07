@@ -30,16 +30,19 @@ class DevicePackSendTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
-    fun sendsAndResendsFirstMediaVolume() =
+    fun sendsAndResendsMediaVolume() =
         runBlocking {
             assumeTrue(arguments.getString("chatstatPackSend") == "true")
             assertTrue("Root access not granted to the debug app", Shell.getShell().isRoot)
             val port = requireNotNull(arguments.getString("chatstatPort")?.toIntOrNull())
             val code = requireNotNull(arguments.getString("chatstatCode"))
+            val volumeIndex = arguments.getString("chatstatVolume")?.toIntOrNull() ?: 1
+            require(volumeIndex > 0)
             val report = DeviceReport("pack-send.txt")
             PcArchiveTransferClient().openSession(port, code).use { session ->
                 session.checkReady()
                 report.line("planning=1")
+                report.line("volume=$volumeIndex")
                 val planner = EntryPointAccessors.fromApplication(context, PlanningEntryPoint::class.java).archiveMediaPlanner()
                 val chats = planner.getChats(ArchiveSource.ROOT)
                 val plan =
@@ -51,10 +54,10 @@ class DevicePackSendTest {
                         endTimeMs = null,
                         maxVolumeBytes = MAX_VOLUME_BYTES,
                     )
-                val entries = plan.entries.filter { it.volumeIndex == 1 }
-                assertTrue("First volume contains no media", entries.isNotEmpty())
+                val entries = plan.entries.filter { it.volumeIndex == volumeIndex }
+                assertTrue("Selected volume contains no media", entries.isNotEmpty())
                 val packer = MediaPacker(ArchiveMediaSourceOpener(context, RootMediaNioProvider(context)))
-                val header = ArchiveHeader(ArchiveVolumeRole.MEDIA, 1, UUID.randomUUID())
+                val header = ArchiveHeader(ArchiveVolumeRole.MEDIA, volumeIndex, UUID.randomUUID())
                 var packed = 0
                 var skipped = 0
                 var lastProgress = 0L

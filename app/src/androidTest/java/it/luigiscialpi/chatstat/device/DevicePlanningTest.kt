@@ -8,6 +8,7 @@ import dagger.hilt.android.EntryPointAccessors
 import it.luigiscialpi.chatstat.data.archive.ArchiveMediaType
 import it.luigiscialpi.chatstat.data.archive.ArchiveSource
 import it.luigiscialpi.chatstat.perf.PlanningEntryPoint
+import it.luigiscialpi.chatstat.perf.diagnoseOtherBases
 import it.luigiscialpi.chatstat.perf.diagnosePlanning
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
@@ -48,6 +49,43 @@ class DevicePlanningTest {
             report.line("single_rows=${counts.present - counts.sharedRows}")
             report.line("class_sum=${counts.empty + counts.unsafe + counts.missing + counts.present}")
             assertTrue(counts.empty + counts.unsafe + counts.missing + counts.present == counts.total)
+        }
+
+    @Test
+    fun diagnosesOtherWhatsAppBases() =
+        runBlocking {
+            assumeTrue(arguments.getString("chatstatPlanning") == "true")
+            assertTrue("Root access not granted to the debug app", Shell.getShell().isRoot)
+            val databaseFile = File(context.filesDir, "msgstore.db")
+            assertTrue("Root message database missing", databaseFile.isFile)
+            val entryPoint = EntryPointAccessors.fromApplication(context, PlanningEntryPoint::class.java)
+            val planner = entryPoint.archiveMediaPlanner()
+            val chats = planner.getChats(ArchiveSource.ROOT)
+            val chatIds = chats.mapTo(mutableSetOf()) { it.chatId }
+            val counts =
+                diagnosePlanning(
+                    databaseFile = databaseFile,
+                    chatIds = chatIds,
+                    repository = entryPoint.analyticsRepository(),
+                    rootMediaInventory = entryPoint.rootMediaInventory(),
+                )
+            val bases =
+                diagnoseOtherBases(
+                    primaryBase = counts.primaryBase,
+                    missingPaths = counts.safeMissingPaths,
+                    rootMediaInventory = entryPoint.rootMediaInventory(),
+                )
+            val report = DeviceReport("planning-other-bases.txt")
+            if (bases.isEmpty()) {
+                report.line("no_other_base=1")
+            } else {
+                report.line("other_base_count=${bases.size}")
+                bases.forEach { base ->
+                    report.line("base_index=${base.index}")
+                    report.line("base_file_count=${base.fileCount}")
+                    report.line("base_found_rows=${base.foundRows}")
+                }
+            }
         }
 
     @Test

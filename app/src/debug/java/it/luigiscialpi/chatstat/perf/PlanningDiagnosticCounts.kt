@@ -1,6 +1,7 @@
 package it.luigiscialpi.chatstat.perf
 
 import android.database.sqlite.SQLiteDatabase
+import com.topjohnwu.superuser.Shell
 import it.luigiscialpi.chatstat.data.db.DatabaseProvider
 import it.luigiscialpi.chatstat.data.db.dao.MessageDao
 import it.luigiscialpi.chatstat.data.repository.AnalyticsRepository
@@ -17,6 +18,14 @@ data class PlanningDiagnosticCounts(
     val present: Int,
     val distinctFiles: Int,
     val sharedRows: Int,
+    val primaryBase: String,
+    val safeMissingPaths: List<String>,
+)
+
+data class PlanningBaseCount(
+    val index: Int,
+    val fileCount: Int,
+    val foundRows: Int,
 )
 
 fun diagnosePlanning(
@@ -53,6 +62,7 @@ fun diagnosePlanning(
     var unsafe = 0
     var missing = 0
     val references = mutableMapOf<String, Int>()
+    val safeMissingPaths = mutableListOf<String>()
     rows.forEach { row ->
         when {
             row.filePath.isEmpty() -> empty++
@@ -61,6 +71,7 @@ fun diagnosePlanning(
                 val resolved = resolveFromInventory(row.filePath, base, inventory)
                 if (resolved == null) {
                     missing++
+                    safeMissingPaths += row.filePath
                 } else {
                     references[resolved.first] = (references[resolved.first] ?: 0) + 1
                 }
@@ -75,5 +86,38 @@ fun diagnosePlanning(
         present = references.values.sum(),
         distinctFiles = references.size,
         sharedRows = references.values.filter { it > 1 }.sum(),
+        primaryBase = base,
+        safeMissingPaths = safeMissingPaths,
     )
 }
+
+fun diagnoseOtherBases(
+    primaryBase: String,
+    missingPaths: List<String>,
+    rootMediaInventory: RootMediaInventory,
+): List<PlanningBaseCount> =
+    WHATSAPP_BASE_CANDIDATES
+        .mapIndexed { index, base -> index + 1 to base }
+        .filter { (index, base) ->
+            base != primaryBase &&
+                index > 0 &&
+                Shell.cmd("[ -d ${quote(base + "/Media")} ]").exec().isSuccess
+        }
+        .map { (index, base) ->
+            val inventory = rootMediaInventory.scan(base)
+            PlanningBaseCount(
+                index = index,
+                fileCount = inventory.size,
+                foundRows = missingPaths.count { path -> resolveFromInventory(path, base, inventory) != null },
+            )
+        }
+
+private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+
+private val WHATSAPP_BASE_CANDIDATES =
+    listOf(
+        "/data/media/0/Android/media/com.whatsapp/WhatsApp",
+        "/sdcard/Android/media/com.whatsapp/WhatsApp",
+        "/data/media/0/WhatsApp",
+        "/sdcard/WhatsApp",
+    )
