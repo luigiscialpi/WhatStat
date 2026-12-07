@@ -20,6 +20,11 @@ class PcReceiverRejectedException(
     val statusCode: Int,
 ) : IOException("PC receiver returned HTTP $statusCode")
 
+/** The receiver is too old or too new for this app: the user must install the matching receiver. */
+class PcReceiverProtocolException(
+    val receiverProtocol: Int?,
+) : IOException("PC receiver protocol $receiverProtocol is not supported (expected ${PcArchiveTransferClient.PROTOCOL_VERSION})")
+
 class PcArchiveTransferClient
     @Inject
     constructor() {
@@ -62,6 +67,11 @@ class PcArchiveTransferClient
                         if (closed) throw IOException("Transfer session is closed")
                         val responseCode = connection.responseCode
                         if (responseCode != STATUS_OK) throw PcReceiverRejectedException(responseCode)
+
+                        val receiverProtocol = connection.getHeaderField(PcArchiveTransferClient.PROTOCOL_HEADER)?.toIntOrNull()
+                        if (receiverProtocol != PcArchiveTransferClient.PROTOCOL_VERSION) {
+                            throw PcReceiverProtocolException(receiverProtocol)
+                        }
 
                         connection.getHeaderField(PcArchiveTransferClient.FREE_BYTES_HEADER)?.toLongOrNull()?.takeIf { it >= 0L }
                             ?: throw IOException("PC receiver omitted its free space")
@@ -219,6 +229,8 @@ class PcArchiveTransferClient
             const val ENDPOINT = "/api/v1/volumes"
             const val SESSION_ENDPOINT = "/api/v1/session"
             const val FREE_BYTES_HEADER = "X-ChatStat-Free-Bytes"
+            const val PROTOCOL_HEADER = "X-ChatStat-Receiver-Protocol"
+            const val PROTOCOL_VERSION = 1
 
             private const val LOOPBACK_ADDRESS = "127.0.0.1"
             private const val AUTHORIZATION_HEADER = "Authorization"

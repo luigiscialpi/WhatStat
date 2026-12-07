@@ -661,6 +661,7 @@
     <string name="archive_export_error_selection">Select a source, at least one chat and one media type.</string>
     <string name="archive_export_error_port">Enter a valid PC receiver port.</string>
     <string name="archive_export_error_code">Enter the 8-digit pairing code shown on the PC.</string>
+    <string name="archive_export_error_receiver_version">The PC receiver version does not match this app. Download the latest receiver and try again.</string>
     <string name="archive_export_error_blocked">The receiver blocked this session after too many pairing attempts.</string>
     <string name="archive_export_error_conflict">A different volume already uses this archive slot.</string>
     <string name="archive_export_error_receiver_storage">Not enough free space on the PC. Need %1$d MB; available %2$d MB.</string>

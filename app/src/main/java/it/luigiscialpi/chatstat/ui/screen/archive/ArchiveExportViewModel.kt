@@ -17,6 +17,7 @@ import it.luigiscialpi.chatstat.data.archive.ArchiveJobStore
 import it.luigiscialpi.chatstat.data.archive.ArchiveMediaPlanner
 import it.luigiscialpi.chatstat.data.archive.ArchiveMediaType
 import it.luigiscialpi.chatstat.data.archive.ArchiveSource
+import it.luigiscialpi.chatstat.data.archive.PcReceiverProtocolException
 import it.luigiscialpi.chatstat.data.archive.PcReceiverRejectedException
 import it.luigiscialpi.chatstat.data.db.model.ChatListItem
 import it.luigiscialpi.chatstat.service.ArchiveExportService
@@ -307,6 +308,8 @@ class ArchiveExportViewModel
                         507 -> ArchiveExportUiError(R.string.archive_export_error_receiver_storage)
                         else -> ArchiveExportUiError(R.string.archive_export_error_generic)
                     }
+                is PcReceiverProtocolException ->
+                    ArchiveExportUiError(R.string.archive_export_error_receiver_version)
                 is IOException ->
                     ArchiveExportUiError(R.string.archive_export_error_generic)
                 else ->

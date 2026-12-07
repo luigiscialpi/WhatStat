@@ -194,6 +194,25 @@ class PcTransferReceiverTest {
     }
 
     @Test
+    fun `session check declares the protocol version`() {
+        withReceiver { receiver, _ ->
+            val connection =
+                URL("http://127.0.0.1:${receiver.port}${PcTransferReceiver.SESSION_ENDPOINT}")
+                    .openConnection() as HttpURLConnection
+            connection.setRequestProperty("Authorization", "Bearer $PAIRING_CODE")
+            try {
+                assertEquals(200, connection.responseCode)
+                assertEquals(
+                    PcTransferReceiver.PROTOCOL_VERSION.toString(),
+                    connection.getHeaderField(PcTransferReceiver.PROTOCOL_HEADER),
+                )
+            } finally {
+                connection.disconnect()
+            }
+        }
+    }
+
+    @Test
     fun `failed session checks count towards the pairing lock`() {
         withReceiver { receiver, _ ->
             repeat(9) {

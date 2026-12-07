@@ -118,6 +118,7 @@ class PcTransferReceiver(
             val usableSpace = Files.getFileStore(destinationDirectory).usableSpace
             val freeBytes = maxOf(0L, usableSpace - MINIMUM_FREE_SPACE_BYTES)
             exchange.responseHeaders.set(FREE_BYTES_HEADER, freeBytes.toString())
+            exchange.responseHeaders.set(PROTOCOL_HEADER, PROTOCOL_VERSION.toString())
             respond(exchange, STATUS_OK, "Receiver ready")
         } catch (e: IOException) {
             onFailure(e)
@@ -513,6 +514,10 @@ class PcTransferReceiver(
     companion object {
         const val ENDPOINT = "/api/v1/volumes"
         const val SESSION_ENDPOINT = "/api/v1/session"
+
+        /** Transfer protocol spoken by this receiver. The app refuses a receiver with a different value. */
+        const val PROTOCOL_VERSION = 1
+        const val PROTOCOL_HEADER = "X-ChatStat-Receiver-Protocol"
 
         private const val AUTHORIZATION_HEADER = "Authorization"
         private const val BEARER_PREFIX = "Bearer "

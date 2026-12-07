@@ -663,6 +663,7 @@
     <string name="archive_export_error_selection">Seleziona una sorgente, almeno una chat e un tipo media.</string>
     <string name="archive_export_error_port">Inserisci una porta valida del ricevitore PC.</string>
     <string name="archive_export_error_code">Inserisci il codice di accoppiamento a 8 cifre mostrato sul PC.</string>
+    <string name="archive_export_error_receiver_version">La versione del ricevitore PC non corrisponde a questa app. Scarica il ricevitore piu recente e riprova.</string>
     <string name="archive_export_error_blocked">Il ricevitore ha bloccato questa sessione dopo troppi tentativi.</string>
     <string name="archive_export_error_conflict">Uno volume diverso usa gia questo slot dell\'archivio.</string>
     <string name="archive_export_error_receiver_storage">Spazio insufficiente sul PC. Servono %1$d MB; disponibili %2$d MB.</string>

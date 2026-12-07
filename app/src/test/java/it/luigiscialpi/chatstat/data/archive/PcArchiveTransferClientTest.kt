@@ -111,9 +111,31 @@ class PcArchiveTransferClientTest {
 
     @Test
     fun `session check returns the receiver free space`() {
-        withReadinessServer("HTTP/1.1 200 OK\r\nX-ChatStat-Free-Bytes: 4096\r\n") { port ->
+        withReadinessServer("HTTP/1.1 200 OK\r\nX-ChatStat-Free-Bytes: 4096\r\nX-ChatStat-Receiver-Protocol: 1\r\n") { port ->
             PcArchiveTransferClient().openSession(port, PAIRING_CODE).use { session ->
                 assertEquals(4096L, runBlocking { session.checkReady() })
+            }
+        }
+    }
+
+    @Test
+    fun `session check rejects a receiver without the expected protocol`() {
+        withReadinessServer("HTTP/1.1 200 OK\r\nX-ChatStat-Free-Bytes: 4096\r\n") { port ->
+            PcArchiveTransferClient().openSession(port, PAIRING_CODE).use { session ->
+                val missing =
+                    assertThrows(PcReceiverProtocolException::class.java) {
+                        runBlocking { session.checkReady() }
+                    }
+                assertEquals(null, missing.receiverProtocol)
+            }
+        }
+        withReadinessServer("HTTP/1.1 200 OK\r\nX-ChatStat-Free-Bytes: 4096\r\nX-ChatStat-Receiver-Protocol: 2\r\n") { port ->
+            PcArchiveTransferClient().openSession(port, PAIRING_CODE).use { session ->
+                val newer =
+                    assertThrows(PcReceiverProtocolException::class.java) {
+                        runBlocking { session.checkReady() }
+                    }
+                assertEquals(2, newer.receiverProtocol)
             }
         }
     }
