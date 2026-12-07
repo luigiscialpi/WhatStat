@@ -13,12 +13,21 @@ import java.security.MessageDigest
 import java.security.NoSuchAlgorithmException
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 
 class PcReceiverRejectedException(
     val statusCode: Int,
+    val existingSha256: String? = null,
 ) : IOException("PC receiver returned HTTP $statusCode")
+
+class PcWriteStallException(
+    val timeoutMillis: Long,
+) : IOException("PC receiver stopped accepting data for ${timeoutMillis / 1000L}s")
 
 /** The receiver is too old or too new for this app: the user must install the matching receiver. */
 class PcReceiverProtocolException(
@@ -26,20 +35,25 @@ class PcReceiverProtocolException(
 ) : IOException("PC receiver protocol $receiverProtocol is not supported (expected ${PcArchiveTransferClient.PROTOCOL_VERSION})")
 
 class PcArchiveTransferClient
-    @Inject
-    constructor() {
+    internal constructor(
+        private val writeStallTimeoutMillis: Long,
+    ) {
+        @Inject
+        constructor() : this(WRITE_STALL_TIMEOUT_MILLIS)
+
         fun openSession(
             port: Int,
             pairingCode: String,
         ): Session {
             require(port in MIN_PORT..MAX_PORT) { "Port must be between $MIN_PORT and $MAX_PORT" }
             require(pairingCode.matches(PAIRING_CODE_PATTERN)) { "Pairing code must contain eight digits" }
-            return Session(port, pairingCode)
+            return Session(port, pairingCode, writeStallTimeoutMillis)
         }
 
         class Session internal constructor(
             private val port: Int,
             private val pairingCode: String,
+            private val writeStallTimeoutMillis: Long = WRITE_STALL_TIMEOUT_MILLIS,
         ) : AutoCloseable {
             private val activeConnection = AtomicReference<HttpURLConnection?>()
 
@@ -100,12 +114,31 @@ class PcArchiveTransferClient
                         throw IOException("Transfer session is closed")
                     }
 
+                    val stalled = AtomicBoolean(false)
+                    val watchdog =
+                        Executors.newSingleThreadScheduledExecutor { runnable ->
+                            Thread(runnable, "chatstat-write-watchdog").apply { isDaemon = true }
+                        }
                     try {
                         val digest = newSha256Digest()
                         lateinit var progressOutput: ProgressOutputStream
                         val checksum =
                             connection.outputStream.use { networkOutput ->
                                 progressOutput = ProgressOutputStream(networkOutput, onProgress)
+                                val stallTimeoutNanos = TimeUnit.MILLISECONDS.toNanos(writeStallTimeoutMillis)
+                                val checkPeriodMillis = (writeStallTimeoutMillis / 4L).coerceIn(25L, 5_000L)
+                                watchdog.scheduleAtFixedRate(
+                                    {
+                                        if (System.nanoTime() - progressOutput.lastWriteNanos.get() >= stallTimeoutNanos &&
+                                            stalled.compareAndSet(false, true)
+                                        ) {
+                                            connection.disconnect()
+                                        }
+                                    },
+                                    checkPeriodMillis,
+                                    checkPeriodMillis,
+                                    TimeUnit.MILLISECONDS,
+                                )
                                 val digestOutput = DigestOutputStream(progressOutput, digest)
                                 writeVolume(digestOutput)
                                 digestOutput.flush()
@@ -115,10 +148,16 @@ class PcArchiveTransferClient
                                 networkOutput.flush()
                                 hash
                             }
+                        watchdog.shutdownNow()
 
                         val responseCode = connection.responseCode
                         if (responseCode != STATUS_CREATED && responseCode != STATUS_OK) {
-                            throw PcReceiverRejectedException(responseCode)
+                            val existingSha256 =
+                                connection
+                                    .getHeaderField(SHA256_HEADER)
+                                    ?.lowercase(Locale.ROOT)
+                                    ?.takeIf { it.length == 64 }
+                            throw PcReceiverRejectedException(responseCode, existingSha256)
                         }
 
                         val expectedSha256 = checksum.toHexString()
@@ -139,7 +178,13 @@ class PcArchiveTransferClient
                             sha256 = expectedSha256,
                             duplicate = responseCode == STATUS_OK,
                         )
+                    } catch (e: IOException) {
+                        if (stalled.get()) {
+                            throw PcWriteStallException(writeStallTimeoutMillis)
+                        }
+                        throw e
                     } finally {
+                        watchdog.shutdownNow()
                         activeConnection.compareAndSet(connection, null)
                         connection.disconnect()
                     }
@@ -189,11 +234,13 @@ class PcArchiveTransferClient
                 private set
 
             private var lastProgressNanos = System.nanoTime()
+            val lastWriteNanos = AtomicLong(System.nanoTime())
 
             override fun write(value: Int) {
                 if (bytesWritten == Long.MAX_VALUE) throw IOException("Volume is too large")
                 out.write(value)
                 bytesWritten++
+                lastWriteNanos.set(System.nanoTime())
                 reportProgress()
             }
 
@@ -205,6 +252,7 @@ class PcArchiveTransferClient
                 if (length > 0 && bytesWritten > Long.MAX_VALUE - length) throw IOException("Volume is too large")
                 out.write(buffer, offset, length)
                 bytesWritten += length
+                if (length > 0) lastWriteNanos.set(System.nanoTime())
                 reportProgress()
             }
 
@@ -241,6 +289,7 @@ class PcArchiveTransferClient
             private const val SHA256_HEADER = "X-ChatStat-Sha256"
             private const val CONNECT_TIMEOUT_MILLIS = 15_000
             private const val READ_TIMEOUT_MILLIS = 300_000
+            private const val WRITE_STALL_TIMEOUT_MILLIS = 60_000L
             private const val TRANSFER_CHUNK_SIZE = 64 * 1024
             private const val PROGRESS_INTERVAL_NANOS = 250_000_000L
             private const val MIN_PORT = 1

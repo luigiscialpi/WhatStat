@@ -91,7 +91,7 @@ class PcTransferReceiver(
                 respond(exchange, STATUS_CREATED, "Volume received", received.sha256)
             }
         } catch (e: RejectedRequest) {
-            respond(exchange, e.statusCode, e.message ?: "Invalid transfer request")
+            respond(exchange, e.statusCode, e.message ?: "Invalid transfer request", e.existingSha256)
         } catch (e: IOException) {
             onFailure(e)
             if (exchange.responseCode == -1) {
@@ -365,7 +365,12 @@ class PcTransferReceiver(
                     existingMatches = false
                 }
                 if (!existingMatches) {
-                    throw RejectedRequest(STATUS_CONFLICT, "A different volume already uses this archive slot")
+                    existingInput?.close()
+                    throw RejectedRequest(
+                        STATUS_CONFLICT,
+                        "A different volume already uses this archive slot",
+                        existingSha256 = fileSha256OrNull(target),
+                    )
                 }
                 return ReceivedVolume(
                     fileName = request.fileName,
@@ -442,9 +447,28 @@ class PcTransferReceiver(
         try {
             Files.move(source, target)
         } catch (e: FileAlreadyExistsException) {
-            throw RejectedRequest(STATUS_CONFLICT, "A volume already uses this archive slot", e)
+            throw RejectedRequest(
+                STATUS_CONFLICT,
+                "A volume already uses this archive slot",
+                cause = e,
+                existingSha256 = fileSha256OrNull(target),
+            )
         }
     }
+
+    private fun fileSha256OrNull(path: Path): String? =
+        runCatching {
+            val digest = newSha256Digest()
+            val buffer = ByteArray(BUFFER_SIZE)
+            Files.newInputStream(path).use { input ->
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+            digest.digest().toHexString()
+        }.getOrNull()
 
     private fun newSha256Digest(): MessageDigest =
         try {
@@ -509,6 +533,7 @@ class PcTransferReceiver(
         val statusCode: Int,
         message: String,
         cause: Throwable? = null,
+        val existingSha256: String? = null,
     ) : IOException(message, cause)
 
     companion object {

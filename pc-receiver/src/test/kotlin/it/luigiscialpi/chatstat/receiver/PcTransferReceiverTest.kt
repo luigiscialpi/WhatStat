@@ -76,6 +76,7 @@ class PcTransferReceiverTest {
             assertEquals(201, first.statusCode)
             assertEquals(200, retry.statusCode)
             assertEquals(409, conflicting.statusCode)
+            assertEquals(first.sha256, conflicting.sha256)
             assertArrayEquals(
                 buildVolume(payload, archiveId, "core", 0),
                 Files.readAllBytes(destination.resolve("chatstat-$archiveId-core.chatstat")),

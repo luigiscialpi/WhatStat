@@ -607,4 +607,6 @@
     <string name="archive_export_summary_eta_hours_minutes">~%1$d h %2$d min</string>
     <string name="archive_export_summary_pc_free">Espaço livre no PC: %1$s</string>
     <string name="archive_export_summary_continue">Continuar</string>
+    <string name="archive_export_error_write_stall">A transferência para o PC travou. Verifique o cabo USB e retome a exportação.</string>
+    <string name="archive_export_error_root_nio">O serviço de leitura rápida Root está indisponível. Reinicie o app e verifique as permissões root.</string>
 </resources>

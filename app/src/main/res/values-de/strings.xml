@@ -609,4 +609,6 @@
     <string name="archive_export_summary_eta_hours_minutes">~%1$d Std. %2$d Min.</string>
     <string name="archive_export_summary_pc_free">Freier Speicher auf dem PC: %1$s</string>
     <string name="archive_export_summary_continue">Fortfahren</string>
+    <string name="archive_export_error_write_stall">Übertragung zum PC ist hängen geblieben. Prüfen Sie die USB-Verbindung und setzen Sie den Export fort.</string>
+    <string name="archive_export_error_root_nio">Schneller Root-Lesedienst nicht verfügbar. Starten Sie die App neu und prüfen Sie die Root-Rechte.</string>
 </resources>

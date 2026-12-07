@@ -22,6 +22,8 @@ class MediaPacker
     constructor(
         private val sourceOpener: ArchiveMediaSourceOpener,
     ) {
+        fun isFastReadAvailable(): Boolean = sourceOpener.isFastReadAvailable()
+
         suspend fun writeVolume(
             output: OutputStream,
             header: ArchiveHeader,

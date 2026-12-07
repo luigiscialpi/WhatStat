@@ -34,6 +34,8 @@ class RootMediaNioProvider
         @Volatile
         private var unavailable = false
 
+        fun isAvailable(): Boolean = !unavailable && ensureConnected() != null
+
         fun open(path: String): InputStream? {
             if (unavailable) return null
             try {

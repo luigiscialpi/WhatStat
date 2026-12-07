@@ -690,4 +690,6 @@
     <string name="archive_export_summary_eta_hours_minutes">~%1$d h %2$d min</string>
     <string name="archive_export_summary_pc_free">Free space on PC: %1$s</string>
     <string name="archive_export_summary_continue">Continue</string>
+    <string name="archive_export_error_write_stall">Transfer to PC stalled. Check the USB connection and resume the export.</string>
+    <string name="archive_export_error_root_nio">Root fast-read service is unavailable. Restart the app and check root permissions.</string>
 </resources>

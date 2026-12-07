@@ -19,6 +19,8 @@ import it.luigiscialpi.chatstat.data.archive.ArchiveMediaType
 import it.luigiscialpi.chatstat.data.archive.ArchiveSource
 import it.luigiscialpi.chatstat.data.archive.PcReceiverProtocolException
 import it.luigiscialpi.chatstat.data.archive.PcReceiverRejectedException
+import it.luigiscialpi.chatstat.data.archive.PcWriteStallException
+import it.luigiscialpi.chatstat.data.archive.RootFastReadUnavailableException
 import it.luigiscialpi.chatstat.data.db.model.ChatListItem
 import it.luigiscialpi.chatstat.service.ArchiveExportService
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -334,6 +336,10 @@ class ArchiveExportViewModel
                     }
                 is PcReceiverProtocolException ->
                     ArchiveExportUiError(R.string.archive_export_error_receiver_version)
+                is PcWriteStallException ->
+                    ArchiveExportUiError(R.string.archive_export_error_write_stall)
+                is RootFastReadUnavailableException ->
+                    ArchiveExportUiError(R.string.archive_export_error_root_nio)
                 is IOException ->
                     ArchiveExportUiError(R.string.archive_export_error_generic)
                 else ->

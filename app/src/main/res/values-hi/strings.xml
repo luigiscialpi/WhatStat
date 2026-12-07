@@ -607,4 +607,6 @@
     <string name="archive_export_summary_eta_hours_minutes">~%1$d घं %2$d मि</string>
     <string name="archive_export_summary_pc_free">PC पर खाली स्थान: %1$s</string>
     <string name="archive_export_summary_continue">जारी रखें</string>
+    <string name="archive_export_error_write_stall">PC पर ट्रांसफर रुक गया। USB कनेक्शन जांचें और निर्यात फिर से शुरू करें।</string>
+    <string name="archive_export_error_root_nio">Root फ़ास्ट-रीड सेवा उपलब्ध नहीं है। ऐप को पुनरारंभ करें और root अनुमतियां जांचें।</string>
 </resources>

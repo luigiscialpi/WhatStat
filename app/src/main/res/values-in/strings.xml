@@ -609,4 +609,6 @@
     <string name="archive_export_summary_eta_hours_minutes">~%1$d j %2$d mnt</string>
     <string name="archive_export_summary_pc_free">Ruang kosong di PC: %1$s</string>
     <string name="archive_export_summary_continue">Lanjutkan</string>
+    <string name="archive_export_error_write_stall">Transfer ke PC terhenti. Periksa koneksi USB dan lanjutkan ekspor.</string>
+    <string name="archive_export_error_root_nio">Layanan baca cepat Root tidak tersedia. Mulai ulang aplikasi dan periksa izin root.</string>
 </resources>

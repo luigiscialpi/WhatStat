@@ -609,4 +609,6 @@
     <string name="archive_export_summary_eta_hours_minutes">~%1$d ч %2$d мин</string>
     <string name="archive_export_summary_pc_free">Свободно на ПК: %1$s</string>
     <string name="archive_export_summary_continue">Продолжить</string>
+    <string name="archive_export_error_write_stall">Передача на ПК зависла. Проверьте USB-кабель и возобновите экспорт.</string>
+    <string name="archive_export_error_root_nio">Служба быстрого чтения Root недоступна. Перезапустите приложение и проверьте root-права.</string>
 </resources>

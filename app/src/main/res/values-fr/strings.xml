@@ -608,4 +608,6 @@
     <string name="archive_export_summary_eta_hours_minutes">~%1$d h %2$d min</string>
     <string name="archive_export_summary_pc_free">Espace libre sur le PC : %1$s</string>
     <string name="archive_export_summary_continue">Continuer</string>
+    <string name="archive_export_error_write_stall">Le transfert vers le PC s\'est bloqué. Vérifiez le câble USB et reprenez l\'exportation.</string>
+    <string name="archive_export_error_root_nio">Le service de lecture rapide Root est indisponible. Redémarrez l\'application et vérifiez les droits root.</string>
 </resources>

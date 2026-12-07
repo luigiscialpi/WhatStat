@@ -609,4 +609,6 @@
     <string name="archive_export_summary_eta_hours_minutes">~%1$d сағ %2$d мин</string>
     <string name="archive_export_summary_pc_free">ДК-дегі бос орын: %1$s</string>
     <string name="archive_export_summary_continue">Жалғастыру</string>
+    <string name="archive_export_error_write_stall">ДК-ге жіберу тоқтап қалды. USB қосылымын тексеріп, экспортты жалғастырыңыз.</string>
+    <string name="archive_export_error_root_nio">Root жылдам оқу қызметі қолжетімсіз. Қолданбаны қайта іске қосып, root рұқсаттарын тексеріңіз.</string>
 </resources>

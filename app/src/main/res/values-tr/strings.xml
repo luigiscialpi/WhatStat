@@ -607,4 +607,6 @@
     <string name="archive_export_summary_eta_hours_minutes">~%1$d sa %2$d dk</string>
     <string name="archive_export_summary_pc_free">PC\'de boş alan: %1$s</string>
     <string name="archive_export_summary_continue">Devam et</string>
+    <string name="archive_export_error_write_stall">PC\'ye aktarım durdu. USB bağlantısını kontrol edip dışa aktarmayı sürdürün.</string>
+    <string name="archive_export_error_root_nio">Root hızlı okuma hizmeti kullanılamıyor. Uygulamayı yeniden başlatıp root izinlerini kontrol edin.</string>
 </resources>

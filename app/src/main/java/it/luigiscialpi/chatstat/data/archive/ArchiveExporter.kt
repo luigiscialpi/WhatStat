@@ -44,6 +44,9 @@ class ArchiveExportSpaceException(
             "required $requiredBytes bytes, available $availableBytes",
     )
 
+class RootFastReadUnavailableException :
+    IOException("Root fast-read service is unavailable; copying one file at a time would be too slow")
+
 /**
  * Core-only export (databases, avatars, preferences) to the desktop receiver.
  * Media volumes are not generated yet.
@@ -82,6 +85,12 @@ class ArchiveExporter
                     throw ArchiveExportSpaceException(true, requiredBytes, receiverFreeBytes)
                 }
                 requirePhoneSpace(sourceBytes(job.source))
+                if (job.source == ArchiveSource.ROOT &&
+                    plan.entries.size >= FAST_READ_REQUIRED_MIN_FILES &&
+                    !mediaPacker.isFastReadAvailable()
+                ) {
+                    throw RootFastReadUnavailableException()
+                }
                 jobStore.updateStatus(job.archiveId, ArchiveExportJobStatus.RUNNING)
 
                 onProgress(
@@ -280,12 +289,18 @@ class ArchiveExporter
                             }
                         } catch (e: PcReceiverRejectedException) {
                             if (e.statusCode == 409) {
+                                val existingHash = e.existingSha256
+                                if (existingHash != null) {
+                                    Log.w(TAG, "core_conflict_existing_sha256=$existingHash")
+                                } else {
+                                    Log.w(TAG, "core_conflict_unverified_sha256")
+                                }
                                 PcArchiveTransferResult(
                                     archiveId = archiveId,
                                     role = ArchiveVolumeRole.CORE,
                                     volumeIndex = 0,
                                     bytesSent = 0L,
-                                    sha256 = "",
+                                    sha256 = existingHash ?: "",
                                     duplicate = true,
                                 )
                             } else {
@@ -620,6 +635,7 @@ class ArchiveExporter
             const val WORK_DIRECTORY_PREFIX = "archive-export-"
             const val LITE_SCHEMA_VERSION = 1
             const val PHONE_RESERVE_BYTES = 32L * 1024L * 1024L
+            const val FAST_READ_REQUIRED_MIN_FILES = 100
             const val WARNING_MEDIA_NOT_INCLUDED = "Media files are not included in this archive"
         }
     }

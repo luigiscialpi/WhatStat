@@ -26,6 +26,8 @@ class ArchiveMediaSourceOpener
         @ApplicationContext private val context: Context,
         private val rootMediaNioProvider: RootMediaNioProvider,
     ) {
+        fun isFastReadAvailable(): Boolean = rootMediaNioProvider.isAvailable()
+
         fun open(
             source: ArchiveSource,
             entry: ArchiveMediaPlanEntry,

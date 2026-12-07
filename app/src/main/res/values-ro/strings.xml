@@ -609,4 +609,6 @@
     <string name="archive_export_summary_eta_hours_minutes">~%1$d h %2$d min</string>
     <string name="archive_export_summary_pc_free">Spațiu liber pe PC: %1$s</string>
     <string name="archive_export_summary_continue">Continuă</string>
+    <string name="archive_export_error_write_stall">Transferul către PC s-a blocat. Verifică cablul USB și reia exportul.</string>
+    <string name="archive_export_error_root_nio">Serviciul de citire rapidă Root nu este disponibil. Repornește aplicația și verifică permisiunile root.</string>
 </resources>

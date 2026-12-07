@@ -20,6 +20,7 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlin.concurrent.thread
 
 class PcArchiveTransferClientTest {
     @Test
@@ -153,6 +154,64 @@ class PcArchiveTransferClientTest {
         }
     }
 
+    @Test
+    fun `write stall watchdog aborts a stalled volume upload`() {
+        val header = ArchiveHeader(ArchiveVolumeRole.MEDIA, 1, UUID.randomUUID())
+        ServerSocket(0, 0, InetAddress.getByName(LOOPBACK_ADDRESS)).use { server ->
+            val acceptThread =
+                thread(start = true) {
+                    runCatching {
+                        server.accept().use { socket ->
+                            Thread.sleep(1_500L)
+                            socket.close()
+                        }
+                    }
+                }
+            try {
+                val client = PcArchiveTransferClient(writeStallTimeoutMillis = 150L)
+                client.openSession(server.localPort, PAIRING_CODE).use { session ->
+                    val error =
+                        assertThrows(PcWriteStallException::class.java) {
+                            runBlocking {
+                                session.sendVolume(header) { output ->
+                                    header.writeTo(output)
+                                    Thread.sleep(450L)
+                                    output.write(ByteArray(128 * 1024))
+                                    output.flush()
+                                }
+                            }
+                        }
+                    assertEquals(150L, error.timeoutMillis)
+                }
+            } finally {
+                acceptThread.join(1_000L)
+            }
+        }
+    }
+
+    @Test
+    fun `conflict response preserves existing sha256 header when present`() {
+        val header = ArchiveHeader(ArchiveVolumeRole.CORE, 0, UUID.randomUUID())
+        val existingHash = "a".repeat(64)
+        withServer(
+            responseSha256 = { existingHash },
+            statusLine = "HTTP/1.1 409 Conflict",
+        ) { port, _ ->
+            PcArchiveTransferClient().openSession(port, PAIRING_CODE).use { session ->
+                val error =
+                    assertThrows(PcReceiverRejectedException::class.java) {
+                        runBlocking {
+                            session.sendVolume(header) { output ->
+                                header.writeTo(output)
+                            }
+                        }
+                    }
+                assertEquals(409, error.statusCode)
+                assertEquals(existingHash, error.existingSha256)
+            }
+        }
+    }
+
     private fun withReadinessServer(
         statusAndHeaders: String,
         block: (Int) -> Unit,
@@ -183,6 +242,7 @@ class PcArchiveTransferClientTest {
 
     private fun withServer(
         responseSha256: (String) -> String,
+        statusLine: String = "HTTP/1.1 201 Created",
         block: (Int, AtomicReference<ReceivedRequest>) -> Unit,
     ) {
         val server = ServerSocket(0, 0, InetAddress.getByName(LOOPBACK_ADDRESS))
@@ -194,7 +254,7 @@ class PcArchiveTransferClientTest {
                 try {
                     server.accept().use { socket ->
                         socket.soTimeout = SOCKET_TIMEOUT_MILLIS
-                        handleRequest(socket, responseSha256, request)
+                        handleRequest(socket, responseSha256, statusLine, request)
                     }
                 } catch (e: Throwable) {
                     serverFailure.set(e)
@@ -220,6 +280,7 @@ class PcArchiveTransferClientTest {
     private fun handleRequest(
         socket: Socket,
         responseSha256: (String) -> String,
+        statusLine: String,
         capturedRequest: AtomicReference<ReceivedRequest>,
     ) {
         val input = socket.getInputStream()
@@ -246,7 +307,7 @@ class PcArchiveTransferClientTest {
         )
 
         val response =
-            "HTTP/1.1 201 Created\r\n" +
+            "$statusLine\r\n" +
                 "$SHA256_HEADER: ${responseSha256(digest)}\r\n" +
                 "Content-Length: 0\r\n" +
                 "Connection: close\r\n\r\n"
