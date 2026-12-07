@@ -640,6 +640,7 @@
     <string name="archive_export_notification_title">Esportazione archivio ChatStat</string>
     <string name="archive_export_notification_planning">Preparazione piano media...</string>
     <string name="archive_export_notification_media">Invio volume media %1$d...</string>
+    <string name="archive_export_notification_core_preparation">Preparazione dati core...</string>
     <string name="archive_export_notification_core">Invio dati core...</string>
     <string name="archive_export_notification_complete">Esportazione completata</string>
     <string name="archive_export_success">Archivio esportato nel ricevitore PC.</string>

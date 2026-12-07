@@ -405,6 +405,8 @@ private fun ExportProgressCard(progress: ArchiveExportProgress) {
                 stringResource(R.string.archive_export_notification_planning)
             ArchiveExportStage.MEDIA ->
                 stringResource(R.string.archive_export_notification_media, progress.volumeIndex ?: 1)
+            ArchiveExportStage.CORE_PREPARATION ->
+                stringResource(R.string.archive_export_notification_core_preparation)
             ArchiveExportStage.CORE ->
                 stringResource(R.string.archive_export_notification_core)
             ArchiveExportStage.COMPLETE ->

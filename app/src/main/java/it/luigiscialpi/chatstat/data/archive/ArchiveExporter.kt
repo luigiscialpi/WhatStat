@@ -3,6 +3,8 @@ package it.luigiscialpi.chatstat.data.archive
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.os.StatFs
+import android.os.SystemClock
+import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import it.luigiscialpi.chatstat.BuildConfig
 import it.luigiscialpi.chatstat.data.db.model.MediaTable
@@ -171,6 +173,15 @@ class ArchiveExporter
                     ) {
                         loadCoreSnapshot(coreDirectory)
                     } else {
+                        onProgress(
+                            ArchiveExportProgress(
+                                stage = ArchiveExportStage.CORE_PREPARATION,
+                                percent = null,
+                                volumeIndex = 0,
+                                totalVolumes = plan.volumeCount,
+                            ),
+                        )
+                        val preparationStartedMs = SystemClock.elapsedRealtime()
                         if (coreDirectory.exists() && !coreDirectory.deleteRecursively()) {
                             throw IOException("Unable to reset archive core snapshot")
                         }
@@ -188,6 +199,7 @@ class ArchiveExporter
                                 snapshot.copy(counts = it)
                             }.also {
                                 jobStore.markCorePrepared(job.archiveId)
+                                Log.i(TAG, "core_preparation_ms=${SystemClock.elapsedRealtime() - preparationStartedMs}")
                             }
                     }
 
@@ -600,6 +612,7 @@ class ArchiveExporter
         }
 
         private companion object {
+            const val TAG = "ArchiveExporter"
             const val ROOT_MSGSTORE = "msgstore.db"
             const val ROOT_WA_DB = "wa.db"
             const val LITE_MSGSTORE = "lite_msgstore.db"

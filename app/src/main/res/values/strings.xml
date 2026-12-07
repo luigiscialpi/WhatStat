@@ -638,6 +638,7 @@
     <string name="archive_export_notification_title">Exporting ChatStat archive</string>
     <string name="archive_export_notification_planning">Preparing media plan...</string>
     <string name="archive_export_notification_media">Sending media volume %1$d...</string>
+    <string name="archive_export_notification_core_preparation">Preparing core data...</string>
     <string name="archive_export_notification_core">Sending core data...</string>
     <string name="archive_export_notification_complete">Export complete</string>
     <string name="archive_export_success">Archive exported to the PC receiver.</string>

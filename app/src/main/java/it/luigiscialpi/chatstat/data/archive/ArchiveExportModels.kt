@@ -8,6 +8,7 @@ import java.util.UUID
 enum class ArchiveExportStage {
     PLANNING,
     MEDIA,
+    CORE_PREPARATION,
     CORE,
     COMPLETE,
 }

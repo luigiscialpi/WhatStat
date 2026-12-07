@@ -248,6 +248,8 @@ class ArchiveExportService : Service() {
                         R.string.archive_export_notification_media,
                         progress.volumeIndex ?: 1,
                     )
+                ArchiveExportStage.CORE_PREPARATION ->
+                    getString(R.string.archive_export_notification_core_preparation)
                 ArchiveExportStage.CORE ->
                     getString(R.string.archive_export_notification_core)
                 ArchiveExportStage.COMPLETE ->
