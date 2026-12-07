@@ -520,6 +520,69 @@ La dimensione volume resta configurabile secondo T14. Il passaggio della passphr
 
 **Accettazione F4:** esportare una chat con 200 file in 3 volumi verso una cartella PC; importare i 3 volumi con F3 su un altro device; riprendere dopo l'interruzione USB senza staging dei volumi sul telefono; verificare hash, retry idempotente e spazio insufficiente sul PC. Eseguire le prove su macOS e Windows. Testare `ArchiveJobStore` e `VolumePlanner`. Dichiarare i limiti non verificati, inclusi Android 15 e volumi da GB.
 
+### F4 - Lavori residui (dopo T7, 2026-12-07)
+
+**Stato:** T7 (export completo dalla UI su Redmi) e' passato: 1 core + 14 volumi media, `verify_archive.py` con `RISULTATO: OK`. Restano le rifiniture qui sotto. Ogni voce e' un patch separato, da consegnare e verificare in sequenza (mai cumulativo). Valgono le regole della sezione 0: gate Gradle, stringhe in tutte le locale `res/values-*`, solo ASCII.
+
+**R1 - Fase "Preparazione dati core" (priorita' alta, piccolo).**
+- Problema visto in T7: dopo l'ultimo volume media passano circa 50-60 secondi prima di "Invio dati core...". La stima viene dagli orari annotati dal proprietario, non da una misura. In quel tempo `ArchiveExporter` converte il DB Root in Lite (`createSnapshot`), riscrive i percorsi media (`rewriteMediaPaths`) e rilegge i conteggi. Schermata e notifica restano su "Invio volume media N" al 100% e l'export sembra bloccato (il proprietario stava per scollegare il cavo).
+- Fare: aggiungere `ArchiveExportStage.CORE_PREPARATION` (o un flag equivalente) ed emetterlo da `ArchiveExporter` prima di `createSnapshot`. Non emetterlo se il job riprende con `corePrepared == true`. Aggiornare ogni `when` su `ArchiveExportStage` (`ArchiveExportService`, `ArchiveExportScreen`) e aggiungere la stringa "Preparazione dati core..." in tutte le locale. Registrare in un log, con soli numeri, la durata della preparazione in millisecondi.
+- Accettazione: durante la conversione notifica e schermata mostrano la nuova fase, poi passano a "Invio dati core...". I test unitari esistenti passano. La durata misurata va nell'esito misure di F4.
+
+**R2 - Selezione chat con ricerca (priorita' alta).**
+- Problema: `ArchiveExportScreen` usa `state.chats.forEach` dentro una colonna con `verticalScroll`, quindi con 675 chat compone tutte le righe insieme (nessuna lista pigra). Il pulsante "Seleziona tutto" e' un interruttore: se tutte le chat sono gia' selezionate, le deseleziona.
+- Fare:
+  - Di default la schermata mostra "Tutte le chat (N)" e un pulsante "Seleziona chat..." che apre una schermata dedicata (nuova route in `AppNavigation`) con `LazyColumn`.
+  - Barra di ricerca che filtra mentre si scrive (senza distinzione tra maiuscole/minuscole e accenti), filtri Gruppi / Individuali, ordinamento per ultima attivita', numero di messaggi o nome.
+  - Azioni separate "Seleziona i risultati filtrati" e "Deseleziona i risultati filtrati": non toccano le chat nascoste dal filtro.
+  - Contatore fisso "N di M selezionate". La selezione resta dopo rotazione e dopo il ritorno dalla schermata (stato nel ViewModel).
+  - Dati disponibili in `ChatListItem`: nome, gruppo si/no, numero messaggi, ultimo messaggio. La dimensione dei media non c'e': non promettere l'ordinamento per dimensione.
+  - Tipi media e dimensione volume vanno in una sezione "Opzioni avanzate" chiusa, con valori sensati (tutti i tipi media; 1 GB, la dimensione misurata).
+- Accettazione: 675 chat scorrono senza comporre tutte le righe; il filtro funziona; seleziona/deseleziona i filtrati non cambia la selezione fuori filtro; il contatore e' corretto. Test unitario della logica di filtro e selezione con nomi sintetici (mai nomi reali).
+
+**R3 - Riepilogo prima dell'invio (priorita' media).**
+- Dopo il planning (16-20 s misurati) e prima del primo volume, mostrare: numero di file, GB totali, numero di volumi, tempo stimato e spazio libero sul PC, con "Continua" e "Annulla".
+- La sessione col ricevitore si apre gia' prima del planning (per fallire presto se il PC non e' pronto): il riepilogo sta in mezzo e "Annulla" elimina il job. Non separare "Analizza" e "Invia" in due sessioni senza decisione del proprietario.
+- Stima tempo: usare i valori misurati (circa 7 ms per file piu' 30-35 MB/s per il packing, piu' circa 14% per l'invio USB) e dichiararla come stima.
+
+**R4 - Ricevitore PC come eseguibile (prima macOS, poi Windows).**
+Decisioni del proprietario, da prendere prima di R4d:
+- Dove ospitare i file: GitHub Releases. Se il repository principale e' privato serve un repository pubblico dedicato (per esempio `chatstat-receiver`). Nell'app usare un link controllato dal proprietario (una pagina che rimanda alla release), per poter cambiare hosting senza aggiornare l'app.
+- Firma: senza firma macOS blocca l'app (apertura con clic destro) e Windows mostra SmartScreen. Firmare e notarizzare costa (Apple Developer Program, circa 99 USD l'anno; per Windows serve un certificato di firma). Se non si firma, l'app deve spiegare come aprirli.
+- `adb`: non includere i platform-tools nel pacchetto finche' la licenza non e' verificata. Il ricevitore li cerca e, se mancano, li scarica da Google al primo avvio con il consenso dell'utente.
+
+Voci:
+- R4a - Ricerca di `adb` in `pc-receiver/.../AdbReverse.kt` (oggi usa solo `adb` nel `PATH`): prima `PATH`, poi percorsi comuni (macOS: `/opt/homebrew/bin`, `/usr/local/bin`, `~/Library/Android/sdk/platform-tools`; Windows: `%LOCALAPPDATA%\Android\Sdk\platform-tools`; variabili `ANDROID_HOME` e `ANDROID_SDK_ROOT`), poi download con consenso. Test JVM della sola logica di ricerca.
+- R4b - Versione di protocollo: il ricevitore la dichiara in un header della risposta di prontezza (per esempio `X-ChatStat-Receiver-Protocol: 1`). `PcArchiveTransferClient` la controlla in `checkReady` e, se non coincide, mostra "Aggiorna il ricevitore" (stringa in tutte le locale). Il ricevitore mostra la propria versione.
+- R4c - Finestra del ricevitore (`ReceiverWindow.kt`): stato del telefono (nessuno / non autorizzato / trovato), spazio libero, cartella, porta e codice, elenco dei volumi ricevuti, le istruzioni in 3 passi (stesso testo dell'app) e l'avviso che gli archivi contengono le chat in chiaro.
+- R4d - Workflow `.github/workflows/receiver-release.yml`, attivato da un tag `receiver-v*`:
+  - Prima `./gradlew :pc-receiver:test`, poi `:pc-receiver:installDist`.
+  - Pacchetto con `jlink` (solo i moduli necessari, da ricavare con `jdeps`) e `jpackage --type app-image` da riga di comando: nessun nuovo plugin Gradle e nessuna nuova dipendenza.
+  - Job per macOS Apple Silicon, macOS Intel e Windows. Verificare le etichette dei runner disponibili al momento. `jpackage` non compila per un altro sistema.
+  - Output: uno zip per piattaforma piu' i file SHA-256, pubblicati nella release. Le note della release indicano la versione di protocollo.
+- R4e - Schermata di export dell'app: guida in 3 passi (scarica sul PC, avvia, collega e inserisci il codice), pulsanti "Copia link" e "Condividi" (il download si fa sul PC, non sul telefono), come aprire un'app non firmata, avviso sugli archivi in chiaro. Stringhe in tutte le locale.
+- Accettazione macOS: su un Mac senza Java si scarica lo zip dalla release, si apre seguendo la guida, il telefono viene trovato e un export di prova (una chat con pochi file) completa con hash verificato. Windows resta "beta, non verificato" finche' non e' provato su un PC Windows reale con il Redmi (possibili driver USB Xiaomi).
+
+**R5 - Collegamento automatico (dopo R4, da valutare).**
+- Il ricevitore trova il telefono con `adb` e apre la schermata di export con porta e codice gia' inseriti, oppure usa una porta in un intervallo noto e l'app lo cerca da sola.
+- Rischio da risolvere prima: un punto d'ingresso raggiungibile da `adb` lo e' anche da altre app del telefono. L'invio deve partire solo dal tocco dell'utente su "Avvia", e nessun dato parte senza conferma.
+
+**R6 - Rilievi aperti dalla revisione (non bloccanti per T7).**
+- a) `RootMediaInventory.scan` fallisce se `xargs` esce con codice diverso da zero (per esempio 123 se un file sparisce durante la scansione). Accettare quel codice quando l'output non e' vuoto e contare le righe saltate.
+- b) Senza RootService NIO il ripiego su `cp` per file costa circa 43 ms a file (S1: 213-226 s per 5.000 file, quindi circa 25 minuti per 35.000 file). Preferire un errore chiaro prima di iniziare, oppure un avviso con la stima.
+- c) In `ArchiveExporter` un HTTP 409 sul core e' registrato come completato con `sha256` vuoto. Decidere la politica: almeno registrare che l'hash non e' verificato e avvisare; meglio far restituire al ricevitore l'hash del file esistente, cosi' l'app confronta.
+- d) `PcArchiveTransferClient` ha un timeout di lettura di 300 s ma nessun controllo di stallo in scrittura. Aggiungere un watchdog sui byte inviati: nessun avanzamento per N secondi interrompe con un errore chiaro e il volume resta ripetibile.
+- e) Facoltativo: creare lo snapshot del core prima dei media (la riscrittura dei percorsi resta dopo), per fallire presto se la conversione non riesce.
+
+**R7 - Prove ancora da fare sul device.**
+- Importare su Samsung l'archivio completo di T7 (core + 14 volumi media) e confrontare conteggi e Media Gallery.
+- Ripresa dopo scollegamento USB durante i media e durante il core.
+- Interruzione manuale (chiusura del ricevitore, app in background).
+- Tempo reale della preparazione core (R1) e dell'invio core.
+- Windows resta PENDING.
+
+**Ordine di lavoro:** R1, R2, R4a-R4d (macOS), R4e, R3, R6 (a, d, c, b), R5, Windows. R7 si esegue appena R1 e R4 sono pronti.
+
 ### F5 - Cifratura con passphrase
 
 **Prerequisito:** esito S3. Aggiungi la libreria scelta in `app/build.gradle.kts` (unica dipendenza nuova del piano) e le eventuali regole in `proguard-rules.pro`.
@@ -597,6 +660,8 @@ La dimensione volume resta configurabile secondo T14. Il passaggio della passphr
 
 - [ ] F0 compilata (S1-S4) con i risultati reali e i limiti ancora aperti.
 - [ ] Per ogni OS PC dichiarato supportato, testare export USB/ADB diretto o dichiarare la limitazione.
+- [ ] Ricevitore PC distribuito come eseguibile per macOS (e per Windows solo se provato) con istruzioni chiare nell'app e nel ricevitore.
+- [ ] Schermata di export con fase "Preparazione dati core" e selezione chat con ricerca (lavori residui F4, R1 e R2).
 - [ ] Tutte le fasi completate hanno i gate di sezione 0 verdi: `ktlintCheck`, `compileDebugKotlin`, `compileReleaseKotlin`, `testDebugUnitTest`.
 - [ ] Test di parita' F2 eseguito e documentato (numeri Root vs archivio).
 - [ ] Nessuna stringa hardcoded; tutte le locale `res/values-*` aggiornate.
