@@ -2,6 +2,7 @@ package it.luigiscialpi.chatstat.data.archive
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.database.sqlite.SQLiteDatabase
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import it.luigiscialpi.chatstat.data.preferences.BadgeUnlockStore
@@ -9,6 +10,7 @@ import it.luigiscialpi.chatstat.data.preferences.SenderColorOverrideStore
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.decodeFromString
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,6 +22,74 @@ import java.util.zip.ZipInputStream
 
 @RunWith(AndroidJUnit4::class)
 class ArchiveCoreBuilderTest {
+    @Test
+    fun includesOnlySnapshotAvatarsWhenFiltering() =
+        runBlocking {
+            val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
+            val workDirectory = File(baseContext.cacheDir, "archive_core_filtered_${UUID.randomUUID()}")
+            val appFilesDir = File(workDirectory, "app-files")
+            assertTrue(appFilesDir.mkdirs())
+            val context =
+                object : ContextWrapper(baseContext) {
+                    override fun getApplicationContext(): Context = this
+
+                    override fun getFilesDir(): File = appFilesDir
+
+                    override fun getFileStreamPath(name: String): File = File(filesDir, name)
+                }
+            try {
+                val avatars = File(appFilesDir, "avatars")
+                assertTrue(avatars.mkdirs())
+                listOf("alice@s.whatsapp.net.jpg", "bob@s.whatsapp.net.jpg", "me.jpg").forEach {
+                    File(avatars, it).writeText(it)
+                }
+                val msgstore = File(workDirectory, "msgstore.db")
+                SQLiteDatabase.openOrCreateDatabase(msgstore, null).use { database ->
+                    database.execSQL("CREATE TABLE jid (raw_string TEXT)")
+                    database.execSQL("INSERT INTO jid VALUES ('alice@s.whatsapp.net')")
+                }
+                val contacts = File(workDirectory, "contacts.db").apply { writeText("contacts") }
+                val archiveId = UUID.randomUUID()
+                val counts = ArchiveCounts(1, 1, 0)
+                val manifest =
+                    ArchiveManifest(
+                        formatVersion = 1,
+                        archiveId = archiveId.toString(),
+                        createdAtMs = 1,
+                        appVersionName = "test",
+                        appVersionCode = 1,
+                        source = ArchiveSource.ROOT,
+                        liteSchemaVersion = 1,
+                        counts = counts,
+                        volumes = listOf(ArchiveVolumeInfo(ArchiveVolumeRole.CORE, 0, "core.chatstat", 0)),
+                    )
+                val output = ByteArrayOutputStream()
+                ArchiveCoreBuilder(context, BadgeUnlockStore(context), SenderColorOverrideStore(context)).write(
+                    output = output,
+                    header = ArchiveHeader(ArchiveVolumeRole.CORE, 0, archiveId),
+                    manifest = manifest,
+                    snapshot = ArchiveCoreSnapshot(msgstore, contacts, counts),
+                    filterAvatars = true,
+                )
+                val input = ByteArrayInputStream(output.toByteArray())
+                ArchiveHeader.readFrom(input)
+                val entries =
+                    ZipInputStream(input).use { zip ->
+                        buildSet {
+                            while (true) {
+                                val entry = zip.nextEntry ?: break
+                                add(entry.name)
+                            }
+                        }
+                    }
+                assertTrue("avatars/alice@s.whatsapp.net.jpg" in entries)
+                assertTrue("avatars/me.jpg" in entries)
+                assertFalse("avatars/bob@s.whatsapp.net.jpg" in entries)
+            } finally {
+                workDirectory.deleteRecursively()
+            }
+        }
+
     @Test
     fun writesManifestDatabasesAvatarsAndPreferences() =
         runBlocking {

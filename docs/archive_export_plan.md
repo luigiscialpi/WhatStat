@@ -627,7 +627,11 @@ Visto sul T7 importato con 1 chat selezionata: placeholder in Media Gallery e st
 
 **Prerequisito:** F3, F4. Da eseguire PRIMA di F6: F6 riusa la rimappatura id e l'append qui definiti. E' una fase delicata: review del diff prima di chiuderla.
 
-**Stato:** IN CORSO. `ArchiveChatMatcher` confronta fino a cinque messaggi Root distinti per ID, direzione e timestamp. Il confronto non e' ancora collegato all'import. `RootToLiteConverter` e `LiteCoreExporter` producono snapshot filtrati quando ricevono gli ID selezionati; il flusso di export non usa ancora questa opzione. I test sintetici passano su Redmi e Samsung. Avatar filtrati, unione, dialogo e pulizia media restano da implementare. L'import attuale sostituisce ancora il Lite: non usare ancora il test A seguito da A+B.
+**Stato:** IN CORSO. `RootToLiteConverter` e `LiteCoreExporter` producono snapshot filtrati quando ricevono gli ID selezionati. `ArchiveCoreBuilder` puo' limitare gli avatar ai JID dello snapshot. Il flusso di export non usa ancora queste opzioni.
+
+La migrazione `ArchiveMergeSchema`, il pianificatore `ArchiveChatMergePlanner` e i componenti `ArchiveDatabaseMerger`, `ArchiveMessageMerger` e `ArchiveCallMerger` sono isolati dal flusso di import. Il pianificatore propone Salta per account non verificati, anche con messaggi comuni. L'unione transazionale rimappa chat, messaggi, chiamate e riferimenti, conserva i media esistenti e rifiuta ID Root ambigui. `lite_call_metadata` associa le chiamate alle chat; le chiamate legacy senza proprietario univoco bloccano l'unione invece di essere attribuite arbitrariamente. Su Redmi e Samsung sono passati 22 test sintetici mirati ciascuno.
+
+L'import additivo, il dialogo e la pulizia media restano da completare. Anche i DAO e le schermate che identificano le chat soltanto tramite JID richiedono verifica per account distinti; il filtro delle statistiche chiamate usa `lite_call_metadata` quando disponibile. La sostituzione atomica deve proteggere le modifiche concorrenti al Lite durante la preparazione. L'import attuale sostituisce ancora il Lite: non usare ancora il test A seguito da A+B.
 
 **Problema (T7 importato, 2026-12-07):** selezionando 1 chat su 675, il `core` conteneva comunque tutto il DB (la selezione filtrava solo i media) e l'import sostituiva tutto il Lite. Conseguenze: data di import uguale per tutte le chat; impossibile portare chat da piu' archivi; i media del vecchio archivio (14,2 GB) restavano orfani.
 

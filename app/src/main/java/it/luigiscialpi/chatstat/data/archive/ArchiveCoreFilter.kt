@@ -104,6 +104,32 @@ internal object ArchiveCoreFilter {
     }
 
     private fun prune(database: SQLiteDatabase) {
+        val hasCallMetadata =
+            database.rawQuery(
+                "SELECT 1 FROM main.sqlite_master WHERE type = 'table' AND name = 'lite_call_metadata'",
+                null,
+            ).use { it.moveToFirst() }
+        if (hasCallMetadata) {
+            val ambiguous =
+                database.rawQuery(
+                    """
+                    SELECT COUNT(*) FROM call_log AS call
+                    WHERE NOT EXISTS (SELECT 1 FROM lite_call_metadata AS metadata WHERE metadata.call_id = call._id)
+                      AND (SELECT COUNT(*) FROM chat WHERE chat.jid_row_id =
+                        CASE WHEN call.group_jid_row_id > 0 THEN call.group_jid_row_id ELSE call.jid_row_id END) > 1
+                      AND EXISTS (
+                        SELECT 1 FROM chat JOIN archive_keep_chat AS keep ON keep.id = chat._id
+                        WHERE chat.jid_row_id =
+                            CASE WHEN call.group_jid_row_id > 0 THEN call.group_jid_row_id ELSE call.jid_row_id END
+                      )
+                    """.trimIndent(),
+                    null,
+                ).use { cursor ->
+                    check(cursor.moveToFirst())
+                    cursor.getLong(0)
+                }
+            if (ambiguous > 0) throw IOException("Selected chats have calls with ambiguous ownership: $ambiguous")
+        }
         database.execSQL("CREATE INDEX temp.idx_archive_keep_chat ON archive_keep_chat (id)")
         database.execSQL("CREATE INDEX temp.idx_archive_keep_message ON archive_keep_message (id)")
         database.execSQL("CREATE INDEX IF NOT EXISTS idx_archive_filter_message_chat ON message (chat_row_id, timestamp)")
@@ -137,14 +163,30 @@ internal object ArchiveCoreFilter {
                 )
             """.trimIndent(),
         )
+        val assignedCallFilter =
+            if (hasCallMetadata) {
+                "NOT EXISTS (SELECT 1 FROM lite_call_metadata WHERE call_id = call_log._id) AND "
+            } else {
+                ""
+            }
+        val otherChatFilter =
+            if (hasCallMetadata) {
+                "EXISTS (SELECT 1 FROM lite_call_metadata WHERE call_id = call_log._id AND chat_id NOT IN " +
+                    "(SELECT id FROM archive_keep_chat)) OR "
+            } else {
+                ""
+            }
         database.execSQL(
-            "DELETE FROM call_log WHERE NOT EXISTS " +
+            "DELETE FROM call_log WHERE $otherChatFilter ($assignedCallFilter NOT EXISTS " +
                 "(SELECT 1 FROM chat WHERE chat.jid_row_id = " +
-                "CASE WHEN call_log.group_jid_row_id > 0 THEN call_log.group_jid_row_id ELSE call_log.jid_row_id END)",
+                "CASE WHEN call_log.group_jid_row_id > 0 THEN call_log.group_jid_row_id ELSE call_log.jid_row_id END))",
         )
         database.execSQL(
             "DELETE FROM call_log_participant_v3 WHERE call_log_row_id NOT IN (SELECT _id FROM call_log)",
         )
+        if (hasCallMetadata) {
+            database.execSQL("DELETE FROM lite_call_metadata WHERE call_id NOT IN (SELECT _id FROM call_log)")
+        }
         pruneJids(database)
         database.execSQL("DROP INDEX idx_archive_filter_message_chat")
     }

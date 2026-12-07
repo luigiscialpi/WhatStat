@@ -1,6 +1,7 @@
 package it.luigiscialpi.chatstat.data.archive
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import dagger.hilt.android.qualifiers.ApplicationContext
 import it.luigiscialpi.chatstat.data.preferences.BadgeUnlockStore
 import it.luigiscialpi.chatstat.data.preferences.SenderColorOverrideStore
@@ -30,6 +31,7 @@ class ArchiveCoreBuilder
             snapshot: ArchiveCoreSnapshot,
             passphrase: CharArray? = null,
             streamFactory: ArchiveStreamFactory = PlainArchiveStreamFactory,
+            filterAvatars: Boolean = false,
         ) = withContext(Dispatchers.IO) {
             requireCoreHeader(header)
             if (manifest.archiveId != header.archiveId.toString()) {
@@ -54,6 +56,7 @@ class ArchiveCoreBuilder
                     counts = snapshot.counts,
                     warnings = (manifest.warnings + snapshot.warnings).distinct(),
                 )
+            val avatarNames = if (filterAvatars) avatarNamesForSnapshot(snapshot.msgstoreDb) else null
 
             header.writeTo(output)
             val payload = streamFactory.wrapOutput(output, header, passphrase)
@@ -61,7 +64,7 @@ class ArchiveCoreBuilder
                 zip.writeEntry("manifest.json", archiveManifestJson.encodeToString(archiveManifest).toByteArray(Charsets.UTF_8))
                 zip.writeFileEntry("lite_msgstore.db", snapshot.msgstoreDb)
                 zip.writeFileEntry("lite_wa.db", snapshot.waDb)
-                zip.writeAvatars()
+                zip.writeAvatars(avatarNames)
                 zip.writeEntry(
                     "prefs/badge_unlocks.json",
                     archiveManifestJson.encodeToString(badges).toByteArray(Charsets.UTF_8),
@@ -91,7 +94,26 @@ class ArchiveCoreBuilder
                 unlockedIds = unlockedIds,
             )
 
-        private fun ZipOutputStream.writeAvatars() {
+        private fun avatarNamesForSnapshot(msgstore: File): Set<String> =
+            SQLiteDatabase.openDatabase(
+                msgstore.absolutePath,
+                null,
+                SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+            ).use { database ->
+                database.rawQuery("SELECT raw_string FROM jid", null).use { cursor ->
+                    buildSet {
+                        add("me.jpg")
+                        while (cursor.moveToNext()) {
+                            val jid = cursor.getString(0)
+                            if (!jid.isNullOrBlank() && '/' !in jid && '\\' !in jid) {
+                                add("$jid.jpg")
+                            }
+                        }
+                    }
+                }
+            }
+
+        private fun ZipOutputStream.writeAvatars(allowedNames: Set<String>?) {
             val avatarDirectory = File(context.filesDir, "avatars")
             if (!avatarDirectory.exists()) return
             if (!avatarDirectory.isDirectory) {
@@ -110,6 +132,7 @@ class ArchiveCoreBuilder
                     throw IOException("Avatar file is outside avatar directory")
                 }
                 val relativePath = file.relativeTo(avatarDirectory).invariantSeparatorsPath
+                if (allowedNames != null && relativePath !in allowedNames) return@forEach
                 writeFileEntry("avatars/$relativePath", file)
             }
         }

@@ -95,13 +95,20 @@ class LiteCoreExporterTest {
                 liteDatabase.getWaDb().execSQL(
                     "INSERT INTO wa_contacts (jid, display_name) VALUES ('bob@s.whatsapp.net', 'Bob')",
                 )
+                ArchiveMergeSchema.migrate(msgstore)
+                msgstore.execSQL("INSERT INTO chat (_id, jid_row_id, import_key) VALUES (3, 1, 'rootjid:alice@s.whatsapp.net')")
+                msgstore.execSQL("INSERT INTO call_log (_id, jid_row_id, group_jid_row_id) VALUES (2, 1, NULL), (3, 1, NULL)")
+                msgstore.execSQL("INSERT INTO lite_call_metadata (call_id, chat_id) VALUES (2, 1), (3, 3)")
                 val filtered = LiteCoreExporter(liteDatabase).export(File(workDirectory, "filtered"), setOf(1L))
                 assertEquals(1L, filtered.counts.chats)
                 assertEquals(1L, filtered.counts.messages)
                 SQLiteDatabase.openDatabase(filtered.msgstoreDb.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { database ->
                     assertEquals(0L, scalarCount(database, "SELECT COUNT(*) FROM message WHERE text_data = 'Private'"))
                     assertEquals(0L, scalarCount(database, "SELECT COUNT(*) FROM jid WHERE _id = 2"))
-                    assertEquals(0L, scalarCount(database, "SELECT COUNT(*) FROM call_log"))
+                    assertEquals(1L, scalarCount(database, "SELECT COUNT(*) FROM call_log WHERE _id = 2"))
+                    assertEquals(0L, scalarCount(database, "SELECT COUNT(*) FROM call_log WHERE _id IN (1, 3)"))
+                    assertEquals(1L, scalarCount(database, "SELECT COUNT(*) FROM lite_call_metadata WHERE call_id = 2"))
+                    assertEquals(0L, scalarCount(database, "SELECT COUNT(*) FROM lite_call_metadata WHERE call_id = 3"))
                 }
                 SQLiteDatabase.openDatabase(filtered.waDb.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { database ->
                     assertEquals(1L, scalarCount(database, "SELECT COUNT(*) FROM wa_contacts"))
@@ -118,6 +125,13 @@ class LiteCoreExporterTest {
                 }
                 assertFalse(File(invalid, "lite_msgstore.db").exists())
                 assertFalse(File(invalid, "lite_wa.db").exists())
+                msgstore.execSQL("INSERT INTO call_log (_id, jid_row_id, group_jid_row_id) VALUES (4, 1, NULL)")
+                try {
+                    LiteCoreExporter(liteDatabase).export(File(workDirectory, "ambiguous"), setOf(1L))
+                    fail("Expected ambiguous call ownership to be rejected")
+                } catch (e: IOException) {
+                    assertEquals("Selected chats have calls with ambiguous ownership: 1", e.message)
+                }
             } finally {
                 liteDatabase.close()
                 workDirectory.deleteRecursively()

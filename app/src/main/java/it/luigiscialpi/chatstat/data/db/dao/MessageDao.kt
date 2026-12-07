@@ -1506,23 +1506,50 @@ class MessageDao
             endTime: Long? = null,
             limit: Int = 20,
         ): List<it.luigiscialpi.chatstat.data.db.model.CallStat> {
+            val db = database.getMsgDb()
             val conditions = mutableListOf<String>()
             val args = mutableListOf<String>()
 
             if (chatId != null) {
-                conditions.add(
-                    """
-                    EXISTS (
-                        SELECT 1 FROM chat c 
-                        JOIN jid j2 ON c.jid_row_id = j2._id 
-                        WHERE c._id = ? AND (
-                            cl.jid_row_id = c.jid_row_id 
-                            OR cl.group_jid_row_id = c.jid_row_id
+                val hasCallMetadata =
+                    db.rawQuery(
+                        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'lite_call_metadata'",
+                        null,
+                    ).use { it.moveToFirst() }
+                if (hasCallMetadata) {
+                    conditions.add(
+                        """
+                        (
+                            EXISTS (SELECT 1 FROM lite_call_metadata AS metadata WHERE metadata.call_id = cl._id AND metadata.chat_id = ?)
+                            OR (
+                                NOT EXISTS (SELECT 1 FROM lite_call_metadata AS metadata WHERE metadata.call_id = cl._id)
+                                AND EXISTS (
+                                    SELECT 1 FROM chat c
+                                    WHERE c._id = ?
+                                      AND c.jid_row_id = CASE WHEN cl.group_jid_row_id > 0 THEN cl.group_jid_row_id ELSE cl.jid_row_id END
+                                      AND (SELECT COUNT(*) FROM chat AS other WHERE other.jid_row_id = c.jid_row_id) = 1
+                                )
+                            )
                         )
+                        """.trimIndent(),
                     )
-                    """.trimIndent(),
-                )
-                args.add(chatId.toString())
+                    args.add(chatId.toString())
+                    args.add(chatId.toString())
+                } else {
+                    conditions.add(
+                        """
+                        EXISTS (
+                            SELECT 1 FROM chat c
+                            JOIN jid j2 ON c.jid_row_id = j2._id
+                            WHERE c._id = ? AND (
+                                cl.jid_row_id = c.jid_row_id
+                                OR cl.group_jid_row_id = c.jid_row_id
+                            )
+                        )
+                        """.trimIndent(),
+                    )
+                    args.add(chatId.toString())
+                }
             }
 
             if (startTime != null) {
@@ -1554,7 +1581,7 @@ class MessageDao
                     GROUP BY cl.from_me
                     ORDER BY total_calls DESC
                     """.trimIndent()
-                val cursor = database.getMsgDb().rawQuery(query, args.toTypedArray())
+                val cursor = db.rawQuery(query, args.toTypedArray())
                 return cursor.use { parseCallStats(it) }
             } else {
                 // Vista globale: raggruppa per contatto
@@ -1575,7 +1602,7 @@ class MessageDao
                     ORDER BY total_calls DESC
                     LIMIT $limit
                     """.trimIndent()
-                val cursor = database.getMsgDb().rawQuery(query, args.toTypedArray())
+                val cursor = db.rawQuery(query, args.toTypedArray())
                 return cursor.use { parseCallStats(it) }
             }
         }
