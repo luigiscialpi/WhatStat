@@ -610,4 +610,11 @@
     <string name="archive_export_summary_continue">Continuer</string>
     <string name="archive_export_error_write_stall">Le transfert vers le PC s\'est bloqué. Vérifiez le câble USB et reprenez l\'exportation.</string>
     <string name="archive_export_error_root_nio">Le service de lecture rapide Root est indisponible. Redémarrez l\'application et vérifiez les droits root.</string>
+    <string name="archive_export_encrypt_toggle">Chiffrer l\'archive avec une phrase secrète</string>
+    <string name="archive_export_passphrase">Phrase secrète</string>
+    <string name="archive_export_passphrase_confirm">Confirmer la phrase secrète</string>
+    <string name="archive_export_error_passphrase_required">Saisissez une phrase secrète pour l\'archive chiffrée.</string>
+    <string name="archive_export_error_passphrase_mismatch">Les deux phrases secrètes ne correspondent pas.</string>
+    <string name="archive_import_passphrase_title">Saisir la phrase secrète de l\'archive</string>
+    <string name="archive_import_error_decryption">Phrase secrète incorrecte ou archive chiffrée corrompue.</string>
 </resources>

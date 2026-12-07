@@ -45,15 +45,17 @@ class ArchiveCoreInstaller
         suspend fun importCore(
             volume: ArchiveVolumeDocument,
             replaceExistingLite: Boolean,
+            passphrase: CharArray? = null,
             onProgress: (Float?) -> Unit = {},
         ): ArchiveManifest =
             withContext(Dispatchers.IO) {
-                importCoreOnIo(volume, replaceExistingLite, onProgress)
+                importCoreOnIo(volume, replaceExistingLite, passphrase, onProgress)
             }
 
         private suspend fun importCoreOnIo(
             volume: ArchiveVolumeDocument,
             replaceExistingLite: Boolean,
+            passphrase: CharArray?,
             onProgress: (Float?) -> Unit,
         ): ArchiveManifest {
             val coroutineContext = currentCoroutineContext()
@@ -89,7 +91,7 @@ class ArchiveCoreInstaller
                     val progressSource = ArchiveProgressInputStream(source, volume.sizeBytes, onProgress)
                     val actualHeader = ArchiveHeader.readFrom(progressSource)
                     requireMatchingHeader(volume, actualHeader)
-                    val payload = streamFactory.wrapInput(progressSource, actualHeader, null)
+                    val payload = streamFactory.wrapInput(progressSource, actualHeader, passphrase)
 
                     ZipInputStream(payload, Charsets.UTF_8).use { archiveZip ->
                         while (true) {

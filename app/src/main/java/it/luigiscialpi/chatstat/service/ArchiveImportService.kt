@@ -18,6 +18,7 @@ import it.luigiscialpi.chatstat.data.archive.ArchiveImportProgress
 import it.luigiscialpi.chatstat.data.archive.ArchiveImportStage
 import it.luigiscialpi.chatstat.data.archive.ArchiveImportStatus
 import it.luigiscialpi.chatstat.data.archive.ArchiveImporter
+import it.luigiscialpi.chatstat.data.archive.ArchivePassphraseHolder
 import it.luigiscialpi.chatstat.data.archive.ArchiveReplacementConfirmationRequired
 import it.luigiscialpi.chatstat.data.archive.InvalidArchiveFile
 import kotlinx.coroutines.CancellationException
@@ -123,6 +124,7 @@ class ArchiveImportService : Service() {
         )
         importJob =
             serviceScope.launch {
+                val passphrase = ArchivePassphraseHolder.takeImport(archiveId.toString())
                 var group: ArchiveImportGroup? = null
                 try {
                     val groups = archiveImporter.scan(uriStrings.map(Uri::parse))
@@ -133,6 +135,7 @@ class ArchiveImportService : Service() {
                         archiveImporter.importGroup(
                             group = group,
                             replaceExistingLite = replaceExistingLite,
+                            passphrase = passphrase,
                             onProgress = { progress -> publishProgress(archiveId, progress) },
                         )
                     ArchiveImportStatus.publish(ArchiveImportJobState.Completed(result))
@@ -148,6 +151,7 @@ class ArchiveImportService : Service() {
                 } catch (e: Exception) {
                     ArchiveImportStatus.publish(ArchiveImportJobState.Failed(e))
                 } finally {
+                    passphrase?.fill('\u0000')
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelfResult(startId)
                 }

@@ -611,4 +611,11 @@
     <string name="archive_export_summary_continue">Lanjutkan</string>
     <string name="archive_export_error_write_stall">Transfer ke PC terhenti. Periksa koneksi USB dan lanjutkan ekspor.</string>
     <string name="archive_export_error_root_nio">Layanan baca cepat Root tidak tersedia. Mulai ulang aplikasi dan periksa izin root.</string>
+    <string name="archive_export_encrypt_toggle">Enkripsi arsip dengan frasa sandi</string>
+    <string name="archive_export_passphrase">Frasa sandi</string>
+    <string name="archive_export_passphrase_confirm">Konfirmasi frasa sandi</string>
+    <string name="archive_export_error_passphrase_required">Masukkan frasa sandi untuk arsip terenkripsi.</string>
+    <string name="archive_export_error_passphrase_mismatch">Kedua frasa sandi tidak cocok.</string>
+    <string name="archive_import_passphrase_title">Masukkan frasa sandi arsip</string>
+    <string name="archive_import_error_decryption">Frasa sandi salah atau arsip terenkripsi rusak.</string>
 </resources>

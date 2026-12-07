@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import it.luigiscialpi.chatstat.R
@@ -70,6 +71,8 @@ fun ArchiveExportScreen(
     val context = LocalContext.current
     var port by remember { mutableStateOf("") }
     var pairingCode by remember { mutableStateOf("") }
+    var passphrase by remember { mutableStateOf("") }
+    var confirmPassphrase by remember { mutableStateOf("") }
     var showChatPicker by rememberSaveable { mutableStateOf(false) }
     var showAdvanced by rememberSaveable { mutableStateOf(false) }
     val running = state.jobState as? ArchiveExportJobState.Running
@@ -77,6 +80,12 @@ fun ArchiveExportScreen(
     val isBusy = running != null || awaitingConfirmation != null
 
     LaunchedEffect(state.jobState) {
+        if (state.jobState is ArchiveExportJobState.Running ||
+            state.jobState is ArchiveExportJobState.Completed
+        ) {
+            passphrase = ""
+            confirmPassphrase = ""
+        }
         val completed = (state.jobState as? ArchiveExportJobState.Completed)?.result
         if (completed != null) {
             Toast.makeText(
@@ -222,7 +231,14 @@ fun ArchiveExportScreen(
                         port = port,
                         pairingCode = pairingCode,
                         enabled = !isBusy,
-                        onResume = { viewModel.resumeExport(job, port, pairingCode) },
+                        onResume = {
+                            viewModel.resumeExport(
+                                job = job,
+                                port = port,
+                                pairingCode = pairingCode,
+                                passphrase = if (job.encrypted) passphrase.toCharArray() else null,
+                            )
+                        },
                         onDelete = { viewModel.deleteJob(job) },
                     )
                 }
@@ -401,12 +417,54 @@ fun ArchiveExportScreen(
                 onValueChange = { pairingCode = it.filter { char -> char.isDigit() }.take(8) },
                 label = { Text(stringResource(R.string.archive_export_code)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                enabled = running == null,
+                enabled = !isBusy,
                 modifier = Modifier.fillMaxWidth(),
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = state.encryptArchive,
+                    onCheckedChange = viewModel::setEncryptArchive,
+                    enabled = !isBusy,
+                )
+                Text(stringResource(R.string.archive_export_encrypt_toggle))
+            }
+            if (state.encryptArchive || state.resumableJobs.any { it.encrypted }) {
+                OutlinedTextField(
+                    value = passphrase,
+                    onValueChange = { passphrase = it },
+                    label = { Text(stringResource(R.string.archive_export_passphrase)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    singleLine = true,
+                    enabled = !isBusy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (state.encryptArchive) {
+                OutlinedTextField(
+                    value = confirmPassphrase,
+                    onValueChange = { confirmPassphrase = it },
+                    label = { Text(stringResource(R.string.archive_export_passphrase_confirm)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    singleLine = true,
+                    enabled = !isBusy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
 
             Button(
-                onClick = { viewModel.startExport(port, pairingCode) },
+                onClick = {
+                    viewModel.startExport(
+                        port = port,
+                        pairingCode = pairingCode,
+                        passphrase = if (state.encryptArchive) passphrase.toCharArray() else null,
+                        confirmPassphrase = if (state.encryptArchive) confirmPassphrase.toCharArray() else null,
+                    )
+                },
                 enabled =
                     !isBusy &&
                         state.selectedSource != null &&

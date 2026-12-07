@@ -609,4 +609,11 @@
     <string name="archive_export_summary_continue">जारी रखें</string>
     <string name="archive_export_error_write_stall">PC पर ट्रांसफर रुक गया। USB कनेक्शन जांचें और निर्यात फिर से शुरू करें।</string>
     <string name="archive_export_error_root_nio">Root फ़ास्ट-रीड सेवा उपलब्ध नहीं है। ऐप को पुनरारंभ करें और root अनुमतियां जांचें।</string>
+    <string name="archive_export_encrypt_toggle">पासफ़्रेज़ से संग्रह एन्क्रिप्ट करें</string>
+    <string name="archive_export_passphrase">पासफ़्रेज़</string>
+    <string name="archive_export_passphrase_confirm">पासफ़्रेज़ की पुष्टि करें</string>
+    <string name="archive_export_error_passphrase_required">एन्क्रिप्टेड संग्रह के लिए पासफ़्रेज़ दर्ज करें।</string>
+    <string name="archive_export_error_passphrase_mismatch">दोनों पासफ़्रेज़ मेल नहीं खाते।</string>
+    <string name="archive_import_passphrase_title">संग्रह पासफ़्रेज़ दर्ज करें</string>
+    <string name="archive_import_error_decryption">गलत पासफ़्रेज़ या दूषित एन्क्रिप्टेड संग्रह।</string>
 </resources>

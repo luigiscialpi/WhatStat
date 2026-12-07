@@ -578,7 +578,7 @@
     <string name="archive_import_core_missing">not selected</string>
     <string name="archive_import_no_media">none</string>
     <string name="archive_import_import_button">Import group</string>
-    <string name="archive_import_encrypted_notice">Encrypted archives are not supported yet.</string>
+    <string name="archive_import_encrypted_notice">Encrypted archive (passphrase required).</string>
     <string name="archive_import_notification_title">Restoring ChatStat archive</string>
     <string name="archive_import_notification_starting">Starting archive import...</string>
     <string name="archive_import_notification_scanning">Checking archive files...</string>
@@ -692,4 +692,11 @@
     <string name="archive_export_summary_continue">Continue</string>
     <string name="archive_export_error_write_stall">Transfer to PC stalled. Check the USB connection and resume the export.</string>
     <string name="archive_export_error_root_nio">Root fast-read service is unavailable. Restart the app and check root permissions.</string>
+    <string name="archive_export_encrypt_toggle">Encrypt archive with passphrase</string>
+    <string name="archive_export_passphrase">Passphrase</string>
+    <string name="archive_export_passphrase_confirm">Confirm passphrase</string>
+    <string name="archive_export_error_passphrase_required">Enter a passphrase for the encrypted archive.</string>
+    <string name="archive_export_error_passphrase_mismatch">The two passphrases do not match.</string>
+    <string name="archive_import_passphrase_title">Enter archive passphrase</string>
+    <string name="archive_import_error_decryption">Wrong passphrase or corrupted encrypted archive.</string>
 </resources>

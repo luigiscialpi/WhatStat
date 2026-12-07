@@ -21,6 +21,7 @@ class MediaPacker
     @Inject
     constructor(
         private val sourceOpener: ArchiveMediaSourceOpener,
+        private val streamFactory: ArchiveStreamFactory,
     ) {
         fun isFastReadAvailable(): Boolean = sourceOpener.isFastReadAvailable()
 
@@ -29,6 +30,7 @@ class MediaPacker
             header: ArchiveHeader,
             source: ArchiveSource,
             entries: List<ArchiveMediaPlanEntry>,
+            passphrase: CharArray? = null,
         ): MediaVolumePackResult {
             require(header.role == ArchiveVolumeRole.MEDIA) { "Media packer requires a media header" }
             require(entries.all { it.volumeIndex == header.volumeIndex }) { "Media entries do not match volume index" }
@@ -36,7 +38,7 @@ class MediaPacker
             header.writeTo(output)
             val packed = mutableListOf<String>()
             val skipped = mutableListOf<String>()
-            ZipOutputStream(PlainArchiveStreamFactory.wrapOutput(output, header, null), Charsets.UTF_8).use { zip ->
+            ZipOutputStream(streamFactory.wrapOutput(output, header, passphrase), Charsets.UTF_8).use { zip ->
                 zip.setLevel(Deflater.NO_COMPRESSION)
                 entries.forEach { entry ->
                     currentCoroutineContext().ensureActive()

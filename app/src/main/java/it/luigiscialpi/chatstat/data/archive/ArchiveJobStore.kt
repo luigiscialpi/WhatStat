@@ -23,6 +23,7 @@ data class ArchiveExportJob(
     val endTimeMs: Long?,
     val maxVolumeBytes: Long,
     val createdAtMs: Long,
+    val encrypted: Boolean = false,
     val status: ArchiveExportJobStatus = ArchiveExportJobStatus.READY,
     val planReady: Boolean = false,
     val missingMediaCount: Int = 0,
@@ -61,6 +62,7 @@ class ArchiveJobStore(
         startTimeMs: Long?,
         endTimeMs: Long?,
         maxVolumeBytes: Long,
+        encrypted: Boolean = false,
         archiveId: UUID = UUID.randomUUID(),
         createdAtMs: Long = System.currentTimeMillis(),
     ): ArchiveExportJob {
@@ -78,6 +80,7 @@ class ArchiveJobStore(
                 endTimeMs = endTimeMs,
                 maxVolumeBytes = maxVolumeBytes,
                 createdAtMs = createdAtMs,
+                encrypted = encrypted,
             )
         val directory = jobDirectory(job.archiveId)
         if (!directory.exists() && !directory.mkdirs()) {

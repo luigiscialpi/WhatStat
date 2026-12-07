@@ -8,7 +8,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import it.luigiscialpi.chatstat.data.archive.ArchiveJobStore
 import it.luigiscialpi.chatstat.data.archive.ArchiveStreamFactory
-import it.luigiscialpi.chatstat.data.archive.PlainArchiveStreamFactory
+import it.luigiscialpi.chatstat.data.archive.EncryptedArchiveStreamFactory
 import java.io.File
 import javax.inject.Singleton
 
@@ -17,7 +17,7 @@ import javax.inject.Singleton
 object ArchiveModule {
     @Provides
     @Singleton
-    fun provideArchiveStreamFactory(): ArchiveStreamFactory = PlainArchiveStreamFactory
+    fun provideArchiveStreamFactory(): ArchiveStreamFactory = EncryptedArchiveStreamFactory
 
     @Provides
     @Singleton

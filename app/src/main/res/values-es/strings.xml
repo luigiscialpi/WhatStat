@@ -613,4 +613,11 @@
     <string name="archive_export_summary_continue">Continuar</string>
     <string name="archive_export_error_write_stall">La transferencia al PC se detuvo. Comprueba la conexión USB y reanuda la exportación.</string>
     <string name="archive_export_error_root_nio">El servicio de lectura rápida Root no está disponible. Reinicia la app y revisa los permisos root.</string>
+    <string name="archive_export_encrypt_toggle">Cifrar archivo con frase de acceso</string>
+    <string name="archive_export_passphrase">Frase de acceso</string>
+    <string name="archive_export_passphrase_confirm">Confirmar frase de acceso</string>
+    <string name="archive_export_error_passphrase_required">Introduce una frase de acceso para el archivo cifrado.</string>
+    <string name="archive_export_error_passphrase_mismatch">Las dos frases de acceso no coinciden.</string>
+    <string name="archive_import_passphrase_title">Introduce la frase de acceso del archivo</string>
+    <string name="archive_import_error_decryption">Frase de acceso incorrecta o archivo cifrado dañado.</string>
 </resources>

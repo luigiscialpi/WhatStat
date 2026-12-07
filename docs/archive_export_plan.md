@@ -1,7 +1,7 @@
 # WhatStat - Piano di sviluppo: Archivio ChatStat (export/import completo)
 
 Data: 2026-12-07
-Stato: F1-F3 implementate e accettate. F4 completo per export PC diretto (R1, R2, R3, R4a-R4e, R6a-R6d implementati): verificati su Redmi (R3, R1 `core_preparation_ms=50799`, ripresa dopo scollegamento USB, `verify_archive.py` OK) e su Samsung (import completo T7 15 file, Dashboard, Media Gallery e ricerche). Restano: scollegamento durante core / interruzione manuale, prova ricevitore macOS su Mac senza Java, prove Windows (PENDING), R5 (da valutare), R6e (facoltativo), F5, F6, F7 (opzionale). SAF e cloud restano sospesi.
+Stato: F1-F3 e F5 implementate e accettate. F4 completo per export PC diretto (R1, R2, R3, R4a-R4e, R6a-R6d implementati): verificati su Redmi (R3, R1 `core_preparation_ms=50799`, ripresa dopo scollegamento USB, `verify_archive.py` OK) e su Samsung (import completo T7 15 file + E2E cifrato F5). Restano: scollegamento durante core / interruzione manuale, prova ricevitore macOS su Mac senza Java, prove Windows (PENDING), R5 (da valutare), R6e (facoltativo), F6, F7 (opzionale). SAF e cloud restano sospesi.
 
 Scopo: esportare tutto cio' che ChatStat usa per le statistiche (DB messaggi, contatti, avatar, media, preferenze), in modo che sia importabile su un telefono SENZA root e poi ampliabile con nuovi import ZIP in Lite Mode.
 
@@ -133,7 +133,7 @@ F0 raccoglie quattro verifiche tecniche. Per F4, completare S1 e l'integrazione 
 |---|---|---|---|
 | S1 | Come leggere 100.000 file WhatsApp via root senza 1 processo per file? | Confronta: (a) `cp` per file (baseline); (b) `libsu:nio` con `RootService` e stream diretto; (c) un solo `su` con `tar -c -T lista` in pipe verso l'app. Misura file/secondo su 5000 file reali | COMPLETATO: due giri da 5000; stima lineare per 100000, senza run diretto da 100000 |
 | S2 | I provider SAF di OneDrive, MEGA e Google Drive supportano scrittura e lettura affidabili? | Sul device target, controlla `CREATE_DOCUMENT`, `OPEN_DOCUMENT_TREE` e `OPEN_DOCUMENT`. Per ogni provider disponibile, scrivi e rileggi volumi da 500 MB e 2 GB. Registra app/versione, tempo, errori, ripresa e spazio occupato sul telefono. Ripeti su locale e SD | IN SOSPESO: SAF e cloud esclusi dalla fase PC |
-| S3 | Libreria per lo streaming cifrato e firma esatta | Verifica che `com.google.crypto.tink:tink-android` (classe `AesGcmHkdfStreaming`, pacchetto `subtle`) sia disponibile e leggi la firma del costruttore nella versione scelta. Alternativa: JCA puro con costruzione STREAM a chunk | DA COMPILARE |
+| S3 | Libreria per lo streaming cifrato e firma esatta | Verifica che `com.google.crypto.tink:tink-android` (classe `AesGcmHkdfStreaming`, pacchetto `subtle`) sia disponibile e leggi la firma del costruttore nella versione scelta. Alternativa: JCA puro con costruzione STREAM a chunk | COMPLETATO: scelto JCA puro STREAM AES-256-GCM (segmenti 1 MiB, PBKDF2WithHmacSHA256, zero nuove dipendenze) |
 | S4 | Si puo' esportare direttamente su PC Windows e macOS senza salvare i volumi sul telefono? | Verifica un ricevitore desktop cross-platform collegato via USB/ADB. Prova `adb reverse`, trasferimento di volumi da 500 MB e 2 GB, spazio libero sul PC, disconnessione, ripresa e spazio temporaneo usato sul telefono. Ripeti su Windows e macOS | PARZIALE: prova sintetica su macOS; test Windows PENDING per decisione del proprietario |
 
 **Esito parziale S1 storico (2026-12-05, Redmi Note 9 Pro Android 12):** benchmark locale su 5.000 file non vuoti sotto 20 MiB, per 716,071,559 byte totali. Il file piu' grande misura 15,465,978 byte. Nomi e contenuti sono rimasti sul dispositivo.
@@ -590,7 +590,9 @@ Voci:
 
 ### F5 - Cifratura con passphrase
 
-**Prerequisito:** esito S3. Aggiungi la libreria scelta in `app/build.gradle.kts` (unica dipendenza nuova del piano) e le eventuali regole in `proguard-rules.pro`.
+**Stato (2026-12-07):** IMPLEMENTATA E ACCETTATA. Scelta S3: JCA puro STREAM AES-256-GCM in `EncryptedArchiveStreamFactory` (`ArchiveStreams.kt`) + `ArchivePassphraseHolder` in-memory. Gate Gradle verdi e test JVM completi in `ArchiveStreamsTest.kt`. Test E2E su device verificato: export cifrato da Redmi (`media-001` 94 MB + `core` 107 MB) e import cifrato su Samsung con passphrase completati (Media Gallery della chat esportata e DB importato verificati).
+
+**Prerequisito:** esito S3. Aggiungi la libreria scelta in `app/build.gradle.kts` (unica dipendenza nuova del piano) e le eventuali regole in `proguard-rules.pro`. (Con JCA puro non serve nessuna dipendenza extra.)
 
 **Obiettivo:** implementare `ArchiveStreamFactory` cifrato.
 

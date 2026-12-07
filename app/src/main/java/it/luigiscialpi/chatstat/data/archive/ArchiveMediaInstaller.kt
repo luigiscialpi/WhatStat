@@ -29,6 +29,7 @@ class ArchiveMediaInstaller
 
         suspend fun importVolume(
             volume: ArchiveVolumeDocument,
+            passphrase: CharArray? = null,
             onProgress: (Float?) -> Unit = {},
         ) {
             val coroutineContext = currentCoroutineContext()
@@ -61,7 +62,7 @@ class ArchiveMediaInstaller
                     val progressSource = ArchiveProgressInputStream(source, volume.sizeBytes, onProgress)
                     val actualHeader = ArchiveHeader.readFrom(progressSource)
                     requireMatchingHeader(volume, actualHeader)
-                    val payload = streamFactory.wrapInput(progressSource, actualHeader, null)
+                    val payload = streamFactory.wrapInput(progressSource, actualHeader, passphrase)
 
                     ZipInputStream(payload, Charsets.UTF_8).use { archiveZip ->
                         ZipOutputStream(FileOutputStream(stagedZip), Charsets.UTF_8).use { mediaZip ->

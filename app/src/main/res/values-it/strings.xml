@@ -580,7 +580,7 @@
     <string name="archive_import_core_missing">non selezionato</string>
     <string name="archive_import_no_media">nessuno</string>
     <string name="archive_import_import_button">Importa gruppo</string>
-    <string name="archive_import_encrypted_notice">Gli archivi cifrati non sono ancora supportati.</string>
+    <string name="archive_import_encrypted_notice">Archivio cifrato (richiede passphrase).</string>
     <string name="archive_import_notification_title">Ripristino archivio ChatStat</string>
     <string name="archive_import_notification_starting">Avvio importazione archivio...</string>
     <string name="archive_import_notification_scanning">Verifica file archivio...</string>
@@ -694,4 +694,11 @@
     <string name="archive_export_summary_continue">Continua</string>
     <string name="archive_export_error_write_stall">Trasferimento verso il PC bloccato. Controlla il cavo USB e riprendi l\'esportazione.</string>
     <string name="archive_export_error_root_nio">Servizio di lettura rapida Root non disponibile. Riavvia l\'app e verifica i permessi root.</string>
+    <string name="archive_export_encrypt_toggle">Cifra archivio con passphrase</string>
+    <string name="archive_export_passphrase">Passphrase</string>
+    <string name="archive_export_passphrase_confirm">Conferma passphrase</string>
+    <string name="archive_export_error_passphrase_required">Inserisci una passphrase per l\'archivio cifrato.</string>
+    <string name="archive_export_error_passphrase_mismatch">Le due passphrase non coincidono.</string>
+    <string name="archive_import_passphrase_title">Inserisci passphrase archivio</string>
+    <string name="archive_import_error_decryption">Passphrase errata o archivio cifrato corrotto.</string>
 </resources>

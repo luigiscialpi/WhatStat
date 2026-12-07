@@ -58,13 +58,16 @@ class ArchiveImporter
         suspend fun importGroup(
             group: ArchiveImportGroup,
             replaceExistingLite: Boolean,
+            passphrase: CharArray? = null,
             onProgress: (ArchiveImportProgress) -> Unit = {},
         ): ArchiveImportResult =
             withContext(Dispatchers.IO) {
                 val coroutineContext = currentCoroutineContext()
                 validateGroup(group.archiveId, group.volumes)
-                if (group.volumes.any { it.header.encrypted }) {
-                    throw ArchiveEncryptionUnavailableException()
+                if (group.volumes.any { it.header.encrypted } &&
+                    (passphrase == null || passphrase.isEmpty())
+                ) {
+                    throw ArchiveDecryptionException("Archive passphrase is required")
                 }
 
                 val core = group.core
@@ -100,7 +103,7 @@ class ArchiveImporter
                             if (volume.sizeBytes != null && volume.sizeBytes > 0L) 0f else null,
                         )
                         manifest =
-                            coreInstaller.importCore(volume, replaceExistingLite) { percent ->
+                            coreInstaller.importCore(volume, replaceExistingLite, passphrase) { percent ->
                                 publishVolumeProgress(volume, ArchiveImportStage.CORE, percent)
                             }
                         coreImported = true
@@ -125,7 +128,7 @@ class ArchiveImporter
                             ArchiveImportStage.MEDIA,
                             if (volume.sizeBytes != null && volume.sizeBytes > 0L) 0f else null,
                         )
-                        mediaInstaller.importVolume(volume) { percent ->
+                        mediaInstaller.importVolume(volume, passphrase) { percent ->
                             publishVolumeProgress(volume, ArchiveImportStage.MEDIA, percent)
                         }
                         importedMediaIndices += volume.header.volumeIndex

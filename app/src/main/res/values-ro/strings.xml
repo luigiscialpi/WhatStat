@@ -611,4 +611,11 @@
     <string name="archive_export_summary_continue">Continuă</string>
     <string name="archive_export_error_write_stall">Transferul către PC s-a blocat. Verifică cablul USB și reia exportul.</string>
     <string name="archive_export_error_root_nio">Serviciul de citire rapidă Root nu este disponibil. Repornește aplicația și verifică permisiunile root.</string>
+    <string name="archive_export_encrypt_toggle">Criptează arhiva cu frază de acces</string>
+    <string name="archive_export_passphrase">Frază de acces</string>
+    <string name="archive_export_passphrase_confirm">Confirmă fraza de acces</string>
+    <string name="archive_export_error_passphrase_required">Introdu o frază de acces pentru arhiva criptată.</string>
+    <string name="archive_export_error_passphrase_mismatch">Cele două fraze de acces nu coincid.</string>
+    <string name="archive_import_passphrase_title">Introdu fraza de acces a arhivei</string>
+    <string name="archive_import_error_decryption">Frază de acces greșită sau arhivă criptată coruptă.</string>
 </resources>

@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import it.luigiscialpi.chatstat.R
+import it.luigiscialpi.chatstat.data.archive.ArchiveDecryptionException
 import it.luigiscialpi.chatstat.data.archive.ArchiveEncryptionUnavailableException
 import it.luigiscialpi.chatstat.data.archive.ArchiveImportGroup
 import it.luigiscialpi.chatstat.data.archive.ArchiveImportJobState
@@ -16,6 +17,7 @@ import it.luigiscialpi.chatstat.data.archive.ArchiveImportStage
 import it.luigiscialpi.chatstat.data.archive.ArchiveImportStatus
 import it.luigiscialpi.chatstat.data.archive.ArchiveImporter
 import it.luigiscialpi.chatstat.data.archive.ArchiveInsufficientStorageException
+import it.luigiscialpi.chatstat.data.archive.ArchivePassphraseHolder
 import it.luigiscialpi.chatstat.data.archive.InvalidArchiveFile
 import it.luigiscialpi.chatstat.data.archive.UnsupportedArchiveVersion
 import it.luigiscialpi.chatstat.service.ArchiveImportService
@@ -36,6 +38,7 @@ class ArchiveImportViewModel
     ) : ViewModel() {
         private val mutableState = MutableStateFlow(ArchiveImportScreenState())
         val state: StateFlow<ArchiveImportScreenState> = mutableState.asStateFlow()
+        private var pendingPassphrase: CharArray? = null
 
         init {
             viewModelScope.launch {
@@ -85,25 +88,53 @@ class ArchiveImportViewModel
             }
         }
 
-        fun importGroup(group: ArchiveImportGroup) {
-            startImport(group, replaceExistingLite = false)
+        fun importGroup(
+            group: ArchiveImportGroup,
+            passphrase: CharArray? = null,
+        ) {
+            try {
+                clearPendingPassphrase()
+                if (passphrase != null) {
+                    pendingPassphrase = passphrase.copyOf()
+                    ArchivePassphraseHolder.putImport(group.archiveId.toString(), passphrase)
+                }
+                startImport(group, replaceExistingLite = false)
+            } finally {
+                passphrase?.fill('\u0000')
+            }
         }
 
         fun confirmReplacement() {
             val group =
                 (mutableState.value.jobState as? ArchiveImportJobState.AwaitingReplacementConfirmation)?.group
                     ?: return
+            pendingPassphrase?.let { passphrase ->
+                ArchivePassphraseHolder.putImport(group.archiveId.toString(), passphrase)
+            }
+            clearPendingPassphrase()
             startImport(group, replaceExistingLite = true)
         }
 
         fun dismissReplacementConfirmation() {
+            clearPendingPassphrase()
             ArchiveImportStatus.reset()
             mutableState.update { it.copy(jobState = ArchiveImportJobState.Idle) }
         }
 
         fun consumeCompletion() {
+            clearPendingPassphrase()
             ArchiveImportStatus.reset()
             mutableState.update { it.copy(jobState = ArchiveImportJobState.Idle) }
+        }
+
+        override fun onCleared() {
+            clearPendingPassphrase()
+            super.onCleared()
+        }
+
+        private fun clearPendingPassphrase() {
+            pendingPassphrase?.fill('\u0000')
+            pendingPassphrase = null
         }
 
         fun dismissError() {
@@ -154,6 +185,8 @@ class ArchiveImportViewModel
                         requiredMegabytes = toMegabytes(requiredBytes),
                         availableMegabytes = toMegabytes(availableBytes),
                     )
+                is ArchiveDecryptionException ->
+                    ArchiveImportUiError(R.string.archive_import_error_decryption)
                 is ArchiveEncryptionUnavailableException ->
                     ArchiveImportUiError(R.string.archive_import_error_encrypted)
                 is UnsupportedArchiveVersion ->

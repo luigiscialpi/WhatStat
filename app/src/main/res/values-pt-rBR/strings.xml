@@ -609,4 +609,11 @@
     <string name="archive_export_summary_continue">Continuar</string>
     <string name="archive_export_error_write_stall">A transferência para o PC travou. Verifique o cabo USB e retome a exportação.</string>
     <string name="archive_export_error_root_nio">O serviço de leitura rápida Root está indisponível. Reinicie o app e verifique as permissões root.</string>
+    <string name="archive_export_encrypt_toggle">Criptografar arquivo com frase-senha</string>
+    <string name="archive_export_passphrase">Frase-senha</string>
+    <string name="archive_export_passphrase_confirm">Confirmar frase-senha</string>
+    <string name="archive_export_error_passphrase_required">Digite uma frase-senha para o arquivo criptografado.</string>
+    <string name="archive_export_error_passphrase_mismatch">As duas frases-senha não coincidem.</string>
+    <string name="archive_import_passphrase_title">Digite a frase-senha do arquivo</string>
+    <string name="archive_import_error_decryption">Frase-senha incorreta ou arquivo criptografado corrompido.</string>
 </resources>

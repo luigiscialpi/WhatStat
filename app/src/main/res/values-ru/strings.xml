@@ -611,4 +611,11 @@
     <string name="archive_export_summary_continue">Продолжить</string>
     <string name="archive_export_error_write_stall">Передача на ПК зависла. Проверьте USB-кабель и возобновите экспорт.</string>
     <string name="archive_export_error_root_nio">Служба быстрого чтения Root недоступна. Перезапустите приложение и проверьте root-права.</string>
+    <string name="archive_export_encrypt_toggle">Зашифровать архив парольной фразой</string>
+    <string name="archive_export_passphrase">Парольная фраза</string>
+    <string name="archive_export_passphrase_confirm">Подтвердите парольную фразу</string>
+    <string name="archive_export_error_passphrase_required">Введите парольную фразу для зашифрованного архива.</string>
+    <string name="archive_export_error_passphrase_mismatch">Парольные фразы не совпадают.</string>
+    <string name="archive_import_passphrase_title">Введите парольную фразу архива</string>
+    <string name="archive_import_error_decryption">Неверная парольная фраза или повреждённый зашифрованный архив.</string>
 </resources>

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -26,16 +27,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import it.luigiscialpi.chatstat.R
@@ -54,6 +61,8 @@ fun ArchiveImportScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
+    var passphrasePromptGroup by remember { mutableStateOf<ArchiveImportGroup?>(null) }
+    var passphraseInput by remember { mutableStateOf("") }
     val picker =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.OpenMultipleDocuments(),
@@ -247,11 +256,62 @@ fun ArchiveImportScreen(
                     ArchiveImportGroupCard(
                         group = group,
                         enabled = state.jobState !is ArchiveImportJobState.Running,
-                        onImport = { viewModel.importGroup(group) },
+                        onImport = {
+                            if (group.volumes.any { it.header.encrypted }) {
+                                passphrasePromptGroup = group
+                            } else {
+                                viewModel.importGroup(group)
+                            }
+                        },
                     )
                 }
             }
         }
+    }
+
+    val promptGroup = passphrasePromptGroup
+    if (promptGroup != null) {
+        AlertDialog(
+            onDismissRequest = {
+                passphraseInput = ""
+                passphrasePromptGroup = null
+            },
+            title = { Text(stringResource(R.string.archive_import_passphrase_title)) },
+            text = {
+                OutlinedTextField(
+                    value = passphraseInput,
+                    onValueChange = { passphraseInput = it },
+                    label = { Text(stringResource(R.string.archive_export_passphrase)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val chars = passphraseInput.toCharArray()
+                        passphraseInput = ""
+                        passphrasePromptGroup = null
+                        viewModel.importGroup(promptGroup, chars)
+                    },
+                    enabled = passphraseInput.isNotEmpty(),
+                ) {
+                    Text(stringResource(R.string.archive_import_import_button))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        passphraseInput = ""
+                        passphrasePromptGroup = null
+                    },
+                ) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
     }
 
     val pendingReplacement =
@@ -321,12 +381,12 @@ private fun ArchiveImportGroupCard(
                 Text(
                     text = stringResource(R.string.archive_import_encrypted_notice),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    color = MaterialTheme.colorScheme.primary,
                 )
             }
             Button(
                 onClick = onImport,
-                enabled = enabled && !encrypted,
+                enabled = enabled,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(stringResource(R.string.archive_import_import_button))

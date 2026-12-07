@@ -609,4 +609,11 @@
     <string name="archive_export_summary_continue">Devam et</string>
     <string name="archive_export_error_write_stall">PC\'ye aktarım durdu. USB bağlantısını kontrol edip dışa aktarmayı sürdürün.</string>
     <string name="archive_export_error_root_nio">Root hızlı okuma hizmeti kullanılamıyor. Uygulamayı yeniden başlatıp root izinlerini kontrol edin.</string>
+    <string name="archive_export_encrypt_toggle">Arşivi parola ifadesiyle şifrele</string>
+    <string name="archive_export_passphrase">Parola ifadesi</string>
+    <string name="archive_export_passphrase_confirm">Parola ifadesini onayla</string>
+    <string name="archive_export_error_passphrase_required">Şifreli arşiv için bir parola ifadesi girin.</string>
+    <string name="archive_export_error_passphrase_mismatch">İki parola ifadesi eşleşmiyor.</string>
+    <string name="archive_import_passphrase_title">Arşiv parola ifadesini girin</string>
+    <string name="archive_import_error_decryption">Yanlış parola ifadesi veya bozuk şifreli arşiv.</string>
 </resources>

@@ -14,6 +14,7 @@ import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
+import java.security.SecureRandom
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -62,13 +63,17 @@ class ArchiveExporter
         private val rootToLiteConverter: RootToLiteConverter,
         private val liteCoreExporter: LiteCoreExporter,
         private val coreBuilder: ArchiveCoreBuilder,
+        private val streamFactory: ArchiveStreamFactory,
     ) {
+        private val random = SecureRandom()
+
         suspend fun exportFullArchive(
             session: PcArchiveTransferClient.Session,
             job: ArchiveExportJob,
             plan: ArchiveMediaPlan,
             mediaPacker: MediaPacker,
             jobStore: ArchiveJobStore,
+            passphrase: CharArray? = null,
             onProgress: (ArchiveExportProgress) -> Unit = {},
         ): ArchiveFullExportResult =
             withContext(Dispatchers.IO) {
@@ -78,6 +83,9 @@ class ArchiveExporter
                     } catch (e: IllegalArgumentException) {
                         throw IOException("Archive export job ID is invalid", e)
                     }
+                if (job.encrypted && (passphrase == null || passphrase.isEmpty())) {
+                    throw ArchiveDecryptionException("Archive passphrase is required")
+                }
 
                 val receiverFreeBytes = session.checkReady()
                 val requiredBytes = plan.totalBytes + sourceBytes(job.source) * 2 + PHONE_RESERVE_BYTES
@@ -118,7 +126,7 @@ class ArchiveExporter
                         throw ArchiveExportSpaceException(true, estimatedVolumeBytes, receiverFreeBeforeVolume)
                     }
 
-                    val header = ArchiveHeader(ArchiveVolumeRole.MEDIA, volumeIndex, archiveId)
+                    val header = buildVolumeHeader(ArchiveVolumeRole.MEDIA, volumeIndex, archiveId, job.encrypted)
                     lateinit var packResult: MediaVolumePackResult
                     val transfer =
                         session.sendVolume(
@@ -142,6 +150,7 @@ class ArchiveExporter
                                     header = header,
                                     source = job.source,
                                     entries = entries,
+                                    passphrase = passphrase,
                                 )
                         }
 
@@ -245,7 +254,7 @@ class ArchiveExporter
                     )
                 val prepared =
                     PreparedCoreArchive(
-                        header = ArchiveHeader(ArchiveVolumeRole.CORE, 0, archiveId),
+                        header = buildVolumeHeader(ArchiveVolumeRole.CORE, 0, archiveId, job.encrypted),
                         manifest = manifest,
                         snapshot = snapshot,
                         workDirectory = coreDirectory,
@@ -285,7 +294,7 @@ class ArchiveExporter
                                     )
                                 },
                             ) { output ->
-                                writeCore(prepared, output)
+                                writeCore(prepared, output, passphrase)
                             }
                         } catch (e: PcReceiverRejectedException) {
                             if (e.statusCode == 409) {
@@ -353,6 +362,7 @@ class ArchiveExporter
         suspend fun sendCoreToPc(
             session: PcArchiveTransferClient.Session,
             source: ArchiveSource,
+            passphrase: CharArray? = null,
             onProgress: (Long) -> Unit = {},
         ): ArchiveCoreExportResult {
             // Fail on a wrong code or a full PC before the long database conversion.
@@ -362,16 +372,19 @@ class ArchiveExporter
                 throw ArchiveExportSpaceException(true, requiredBytes, receiverFreeBytes)
             }
 
-            return prepareCore(source).use { core ->
+            return prepareCore(source, encrypted = passphrase != null).use { core ->
                 val transfer =
                     session.sendVolume(core.header, onProgress) { output ->
-                        writeCore(core, output)
+                        writeCore(core, output, passphrase)
                     }
                 ArchiveCoreExportResult(core.manifest, transfer)
             }
         }
 
-        suspend fun prepareCore(source: ArchiveSource): PreparedCoreArchive =
+        suspend fun prepareCore(
+            source: ArchiveSource,
+            encrypted: Boolean = false,
+        ): PreparedCoreArchive =
             withContext(Dispatchers.IO) {
                 requirePhoneSpace(sourceBytes(source))
 
@@ -381,7 +394,7 @@ class ArchiveExporter
                 try {
                     val snapshot = createSnapshot(source, workDirectory, createdAtMs)
                     PreparedCoreArchive(
-                        header = ArchiveHeader(ArchiveVolumeRole.CORE, 0, archiveId),
+                        header = buildVolumeHeader(ArchiveVolumeRole.CORE, 0, archiveId, encrypted),
                         manifest = createManifest(archiveId, createdAtMs, source, snapshot),
                         snapshot = snapshot,
                         workDirectory = workDirectory,
@@ -396,9 +409,38 @@ class ArchiveExporter
         suspend fun writeCore(
             core: PreparedCoreArchive,
             output: OutputStream,
+            passphrase: CharArray? = null,
         ) {
-            coreBuilder.write(output, core.header, core.manifest, core.snapshot)
+            coreBuilder.write(
+                output = output,
+                header = core.header,
+                manifest = core.manifest,
+                snapshot = core.snapshot,
+                passphrase = passphrase,
+                streamFactory = streamFactory,
+            )
         }
+
+        private fun buildVolumeHeader(
+            role: ArchiveVolumeRole,
+            volumeIndex: Int,
+            archiveId: UUID,
+            encrypted: Boolean,
+        ): ArchiveHeader =
+            if (encrypted) {
+                val salt = ByteArray(ArchiveHeader.SALT_SIZE_BYTES).also(random::nextBytes)
+                ArchiveHeader(
+                    role = role,
+                    volumeIndex = volumeIndex,
+                    archiveId = archiveId,
+                    encrypted = true,
+                    kdfId = ArchiveHeader.PBKDF2_HMAC_SHA256,
+                    iterations = ArchiveHeader.MIN_PBKDF2_ITERATIONS,
+                    salt = salt,
+                )
+            } else {
+                ArchiveHeader(role = role, volumeIndex = volumeIndex, archiveId = archiveId)
+            }
 
         private suspend fun createSnapshot(
             source: ArchiveSource,

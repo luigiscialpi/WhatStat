@@ -19,6 +19,7 @@ import it.luigiscialpi.chatstat.data.archive.ArchiveExportStatus
 import it.luigiscialpi.chatstat.data.archive.ArchiveExporter
 import it.luigiscialpi.chatstat.data.archive.ArchiveJobStore
 import it.luigiscialpi.chatstat.data.archive.ArchiveMediaPlanner
+import it.luigiscialpi.chatstat.data.archive.ArchivePassphraseHolder
 import it.luigiscialpi.chatstat.data.archive.MediaPacker
 import it.luigiscialpi.chatstat.data.archive.PcArchiveTransferClient
 import it.luigiscialpi.chatstat.data.archive.buildArchiveExportSummary
@@ -159,6 +160,7 @@ class ArchiveExportService : Service() {
 
         exportJob =
             serviceScope.launch {
+                val passphrase = ArchivePassphraseHolder.takeExport(archiveId.toString())
                 try {
                     val job = archiveJobStore.load(archiveId.toString())
                     pcArchiveTransferClient.openSession(port, pairingCode).use { session ->
@@ -238,6 +240,7 @@ class ArchiveExportService : Service() {
                                 plan = plan,
                                 mediaPacker = mediaPacker,
                                 jobStore = archiveJobStore,
+                                passphrase = passphrase,
                                 onProgress = ::publishProgress,
                             )
                         ArchiveExportStatus.publish(
@@ -254,6 +257,7 @@ class ArchiveExportService : Service() {
                     archiveJobStore.updateStatus(archiveId.toString(), ArchiveExportJobStatus.INTERRUPTED)
                     ArchiveExportStatus.publish(ArchiveExportJobState.Failed(e))
                 } finally {
+                    passphrase?.fill('\u0000')
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelfResult(startId)
                 }

@@ -611,4 +611,11 @@
     <string name="archive_export_summary_continue">Жалғастыру</string>
     <string name="archive_export_error_write_stall">ДК-ге жіберу тоқтап қалды. USB қосылымын тексеріп, экспортты жалғастырыңыз.</string>
     <string name="archive_export_error_root_nio">Root жылдам оқу қызметі қолжетімсіз. Қолданбаны қайта іске қосып, root рұқсаттарын тексеріңіз.</string>
+    <string name="archive_export_encrypt_toggle">Мұрағатты құпия сөз тіркесімен шифрлау</string>
+    <string name="archive_export_passphrase">Құпия сөз тіркесі</string>
+    <string name="archive_export_passphrase_confirm">Құпия сөз тіркесін растау</string>
+    <string name="archive_export_error_passphrase_required">Шифрланған мұрағат үшін құпия сөз тіркесін енгізіңіз.</string>
+    <string name="archive_export_error_passphrase_mismatch">Екі құпия сөз тіркесі сәйкес келмейді.</string>
+    <string name="archive_import_passphrase_title">Мұрағаттың құпия сөз тіркесін енгізіңіз</string>
+    <string name="archive_import_error_decryption">Құпия сөз тіркесі қате немесе шифрланған мұрағат бүлінген.</string>
 </resources>

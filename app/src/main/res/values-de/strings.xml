@@ -611,4 +611,11 @@
     <string name="archive_export_summary_continue">Fortfahren</string>
     <string name="archive_export_error_write_stall">Übertragung zum PC ist hängen geblieben. Prüfen Sie die USB-Verbindung und setzen Sie den Export fort.</string>
     <string name="archive_export_error_root_nio">Schneller Root-Lesedienst nicht verfügbar. Starten Sie die App neu und prüfen Sie die Root-Rechte.</string>
+    <string name="archive_export_encrypt_toggle">Archiv mit Passphrase verschlüsseln</string>
+    <string name="archive_export_passphrase">Passphrase</string>
+    <string name="archive_export_passphrase_confirm">Passphrase bestätigen</string>
+    <string name="archive_export_error_passphrase_required">Geben Sie eine Passphrase für das verschlüsselte Archiv ein.</string>
+    <string name="archive_export_error_passphrase_mismatch">Die beiden Passphrasen stimmen nicht überein.</string>
+    <string name="archive_import_passphrase_title">Archiv-Passphrase eingeben</string>
+    <string name="archive_import_error_decryption">Falsche Passphrase oder beschädigtes verschlüsseltes Archiv.</string>
 </resources>

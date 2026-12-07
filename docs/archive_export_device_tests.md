@@ -323,6 +323,12 @@ adb reverse --list
 
 Se `adb pull` fallisce va bene: i numeri sono gia' nei file `t*.log`.
 
+**Nota `adb push` e picker SAF:** su Android `adb push` non attiva automaticamente `MediaStore`, quindi i file `.chatstat` copiati via ADB in `/sdcard/Download/...` possono non comparire nel picker SAF (`Download`). Dopo `adb push`, eseguire lo scan esplicito su ciascun file (oppure navigare dal menu laterale del picker nella memoria interna del telefono):
+
+```
+adb shell 'for f in /sdcard/Download/<cartella>/*.chatstat; do am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file://$f" >/dev/null; done'
+```
+
 `[PROPRIETARIO]` Se hai attivato "Resta attivo" a mano, spegnilo.
 
 `[PROPRIETARIO]` I file `.chatstat` in `$HOME/chatstat-test/ricevuti` contengono le chat IN CHIARO. Decidi quando cancellarli. L'app debug sul telefono conserva una copia dei DB: non disinstallarla da solo.

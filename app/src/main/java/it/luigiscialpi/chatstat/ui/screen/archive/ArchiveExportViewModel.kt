@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import it.luigiscialpi.chatstat.R
+import it.luigiscialpi.chatstat.data.archive.ArchiveDecryptionException
 import it.luigiscialpi.chatstat.data.archive.ArchiveExportJob
 import it.luigiscialpi.chatstat.data.archive.ArchiveExportJobState
 import it.luigiscialpi.chatstat.data.archive.ArchiveExportProgress
@@ -16,6 +17,7 @@ import it.luigiscialpi.chatstat.data.archive.ArchiveExportStatus
 import it.luigiscialpi.chatstat.data.archive.ArchiveJobStore
 import it.luigiscialpi.chatstat.data.archive.ArchiveMediaPlanner
 import it.luigiscialpi.chatstat.data.archive.ArchiveMediaType
+import it.luigiscialpi.chatstat.data.archive.ArchivePassphraseHolder
 import it.luigiscialpi.chatstat.data.archive.ArchiveSource
 import it.luigiscialpi.chatstat.data.archive.PcReceiverProtocolException
 import it.luigiscialpi.chatstat.data.archive.PcReceiverRejectedException
@@ -130,57 +132,89 @@ class ArchiveExportViewModel
             mutableState.update { it.copy(isLastThirtyDays = lastThirtyDays) }
         }
 
+        fun setEncryptArchive(encrypted: Boolean) {
+            mutableState.update { it.copy(encryptArchive = encrypted) }
+        }
+
         fun startExport(
             port: String,
             pairingCode: String,
+            passphrase: CharArray? = null,
+            confirmPassphrase: CharArray? = null,
         ) {
-            val current = mutableState.value
-            val source = current.selectedSource
-            if (source == null ||
-                current.selectedChatIds.isEmpty() ||
-                current.mediaTypes.isEmpty()
-            ) {
-                mutableState.update {
-                    it.copy(error = ArchiveExportUiError(R.string.archive_export_error_selection))
+            try {
+                val current = mutableState.value
+                val source = current.selectedSource
+                if (source == null ||
+                    current.selectedChatIds.isEmpty() ||
+                    current.mediaTypes.isEmpty()
+                ) {
+                    mutableState.update {
+                        it.copy(error = ArchiveExportUiError(R.string.archive_export_error_selection))
+                    }
+                    return
                 }
-                return
-            }
-            val portNumber = port.toIntOrNull()
-            if (portNumber == null || portNumber !in 1..65535) {
-                mutableState.update {
-                    it.copy(error = ArchiveExportUiError(R.string.archive_export_error_port))
+                if (current.encryptArchive) {
+                    if (passphrase == null || passphrase.isEmpty()) {
+                        mutableState.update {
+                            it.copy(error = ArchiveExportUiError(R.string.archive_export_error_passphrase_required))
+                        }
+                        return
+                    }
+                    if (confirmPassphrase == null || !passphrase.contentEquals(confirmPassphrase)) {
+                        mutableState.update {
+                            it.copy(error = ArchiveExportUiError(R.string.archive_export_error_passphrase_mismatch))
+                        }
+                        return
+                    }
                 }
-                return
-            }
-            if (!pairingCode.matches(Regex("\\d{8}"))) {
-                mutableState.update {
-                    it.copy(error = ArchiveExportUiError(R.string.archive_export_error_code))
+                val portNumber = port.toIntOrNull()
+                if (portNumber == null || portNumber !in 1..65535) {
+                    mutableState.update {
+                        it.copy(error = ArchiveExportUiError(R.string.archive_export_error_port))
+                    }
+                    return
                 }
-                return
-            }
+                if (!pairingCode.matches(Regex("\\d{8}"))) {
+                    mutableState.update {
+                        it.copy(error = ArchiveExportUiError(R.string.archive_export_error_code))
+                    }
+                    return
+                }
 
-            val startTimeMs =
-                if (current.isLastThirtyDays) {
-                    System.currentTimeMillis() - LAST_THIRTY_DAYS_MS
-                } else {
-                    null
+                val startTimeMs =
+                    if (current.isLastThirtyDays) {
+                        System.currentTimeMillis() - LAST_THIRTY_DAYS_MS
+                    } else {
+                        null
+                    }
+                val passphraseCopy = if (current.encryptArchive) passphrase?.copyOf() else null
+                viewModelScope.launch {
+                    try {
+                        val job =
+                            archiveJobStore.create(
+                                source = source,
+                                selectedChatIds = current.selectedChatIds,
+                                mediaTypes = current.mediaTypes,
+                                startTimeMs = startTimeMs,
+                                endTimeMs = null,
+                                maxVolumeBytes = current.maxVolumeBytes,
+                                encrypted = current.encryptArchive,
+                            )
+                        if (passphraseCopy != null) {
+                            ArchivePassphraseHolder.putExport(job.archiveId, passphraseCopy)
+                        }
+                        publishStarting(job)
+                        startService(job, portNumber, pairingCode)
+                    } catch (e: Exception) {
+                        ArchiveExportStatus.publish(ArchiveExportJobState.Failed(e))
+                    } finally {
+                        passphraseCopy?.fill('\u0000')
+                    }
                 }
-            viewModelScope.launch {
-                try {
-                    val job =
-                        archiveJobStore.create(
-                            source = source,
-                            selectedChatIds = current.selectedChatIds,
-                            mediaTypes = current.mediaTypes,
-                            startTimeMs = startTimeMs,
-                            endTimeMs = null,
-                            maxVolumeBytes = current.maxVolumeBytes,
-                        )
-                    publishStarting(job)
-                    startService(job, portNumber, pairingCode)
-                } catch (e: Exception) {
-                    ArchiveExportStatus.publish(ArchiveExportJobState.Failed(e))
-                }
+            } finally {
+                passphrase?.fill('\u0000')
+                confirmPassphrase?.fill('\u0000')
             }
         }
 
@@ -188,22 +222,36 @@ class ArchiveExportViewModel
             job: ArchiveExportJob,
             port: String,
             pairingCode: String,
+            passphrase: CharArray? = null,
         ) {
-            val portNumber = port.toIntOrNull()
-            if (portNumber == null || portNumber !in 1..65535) {
-                mutableState.update {
-                    it.copy(error = ArchiveExportUiError(R.string.archive_export_error_port))
+            try {
+                if (job.encrypted && (passphrase == null || passphrase.isEmpty())) {
+                    mutableState.update {
+                        it.copy(error = ArchiveExportUiError(R.string.archive_export_error_passphrase_required))
+                    }
+                    return
                 }
-                return
-            }
-            if (!pairingCode.matches(Regex("\\d{8}"))) {
-                mutableState.update {
-                    it.copy(error = ArchiveExportUiError(R.string.archive_export_error_code))
+                val portNumber = port.toIntOrNull()
+                if (portNumber == null || portNumber !in 1..65535) {
+                    mutableState.update {
+                        it.copy(error = ArchiveExportUiError(R.string.archive_export_error_port))
+                    }
+                    return
                 }
-                return
+                if (!pairingCode.matches(Regex("\\d{8}"))) {
+                    mutableState.update {
+                        it.copy(error = ArchiveExportUiError(R.string.archive_export_error_code))
+                    }
+                    return
+                }
+                if (job.encrypted && passphrase != null) {
+                    ArchivePassphraseHolder.putExport(job.archiveId, passphrase)
+                }
+                publishStarting(job)
+                startService(job, portNumber, pairingCode)
+            } finally {
+                passphrase?.fill('\u0000')
             }
-            publishStarting(job)
-            startService(job, portNumber, pairingCode)
         }
 
         fun confirmExport() {
@@ -340,6 +388,8 @@ class ArchiveExportViewModel
                     ArchiveExportUiError(R.string.archive_export_error_write_stall)
                 is RootFastReadUnavailableException ->
                     ArchiveExportUiError(R.string.archive_export_error_root_nio)
+                is ArchiveDecryptionException ->
+                    ArchiveExportUiError(R.string.archive_export_error_passphrase_required)
                 is IOException ->
                     ArchiveExportUiError(R.string.archive_export_error_generic)
                 else ->
@@ -359,6 +409,7 @@ data class ArchiveExportScreenState(
     val mediaTypes: Set<ArchiveMediaType> = emptySet(),
     val maxVolumeBytes: Long = 1024L * 1024L * 1024L,
     val isLastThirtyDays: Boolean = false,
+    val encryptArchive: Boolean = false,
     val resumableJobs: List<ArchiveExportJob> = emptyList(),
     val jobState: ArchiveExportJobState = ArchiveExportJobState.Idle,
     val error: ArchiveExportUiError? = null,
