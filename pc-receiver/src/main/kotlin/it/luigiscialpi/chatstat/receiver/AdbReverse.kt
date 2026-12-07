@@ -4,7 +4,6 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 object AdbReverse {
-    private const val ADB_COMMAND = "adb"
     private const val COMMAND_TIMEOUT_SECONDS = 15L
 
     fun add(port: Int) {
@@ -20,11 +19,11 @@ object AdbReverse {
     private fun execute(vararg arguments: String) {
         val process =
             try {
-                ProcessBuilder(ADB_COMMAND, *arguments)
+                ProcessBuilder(AdbLocator.command(), *arguments)
                     .redirectErrorStream(true)
                     .start()
             } catch (e: IOException) {
-                throw IOException("Unable to start adb. Install Android platform-tools and add adb to PATH.", e)
+                throw IOException("Unable to start adb. Install Android platform-tools (adb) and try again.", e)
             }
 
         val completed =
