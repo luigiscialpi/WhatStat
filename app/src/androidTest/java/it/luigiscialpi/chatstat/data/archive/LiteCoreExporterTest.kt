@@ -10,10 +10,13 @@ import it.luigiscialpi.chatstat.telemetry.TelemetryPrefsStore
 import it.luigiscialpi.chatstat.telemetry.TelemetryRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
@@ -84,6 +87,37 @@ class LiteCoreExporterTest {
                 ).use { database ->
                     assertEquals("Alice", scalarString(database, "SELECT display_name FROM wa_contacts"))
                 }
+
+                msgstore.execSQL("INSERT INTO jid (_id, raw_string) VALUES (2, 'bob@s.whatsapp.net')")
+                msgstore.execSQL("INSERT INTO chat (_id, jid_row_id, import_key) VALUES (2, 2, 'rootjid:bob')")
+                msgstore.execSQL("INSERT INTO message (_id, chat_row_id, timestamp, text_data) VALUES (2, 2, 2000, 'Private')")
+                msgstore.execSQL("INSERT INTO call_log (_id, jid_row_id, group_jid_row_id) VALUES (1, 2, NULL)")
+                liteDatabase.getWaDb().execSQL(
+                    "INSERT INTO wa_contacts (jid, display_name) VALUES ('bob@s.whatsapp.net', 'Bob')",
+                )
+                val filtered = LiteCoreExporter(liteDatabase).export(File(workDirectory, "filtered"), setOf(1L))
+                assertEquals(1L, filtered.counts.chats)
+                assertEquals(1L, filtered.counts.messages)
+                SQLiteDatabase.openDatabase(filtered.msgstoreDb.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { database ->
+                    assertEquals(0L, scalarCount(database, "SELECT COUNT(*) FROM message WHERE text_data = 'Private'"))
+                    assertEquals(0L, scalarCount(database, "SELECT COUNT(*) FROM jid WHERE _id = 2"))
+                    assertEquals(0L, scalarCount(database, "SELECT COUNT(*) FROM call_log"))
+                }
+                SQLiteDatabase.openDatabase(filtered.waDb.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { database ->
+                    assertEquals(1L, scalarCount(database, "SELECT COUNT(*) FROM wa_contacts"))
+                    assertEquals("Alice", scalarString(database, "SELECT display_name FROM wa_contacts"))
+                }
+                assertFalse(filtered.msgstoreDb.readBytes().toString(Charsets.ISO_8859_1).contains("Private"))
+                assertEquals(2L, scalarCount(msgstore, "SELECT COUNT(*) FROM message"))
+                val invalid = File(workDirectory, "invalid")
+                try {
+                    LiteCoreExporter(liteDatabase).export(invalid, setOf(999L))
+                    fail("Expected the export to reject an unknown chat")
+                } catch (e: IOException) {
+                    assertEquals("Archive chat selection contains missing chats: 1", e.message)
+                }
+                assertFalse(File(invalid, "lite_msgstore.db").exists())
+                assertFalse(File(invalid, "lite_wa.db").exists())
             } finally {
                 liteDatabase.close()
                 workDirectory.deleteRecursively()

@@ -15,7 +15,10 @@ class LiteCoreExporter
     constructor(
         private val liteDatabase: LiteDatabase,
     ) {
-        suspend fun export(outputDirectory: File): ArchiveCoreSnapshot =
+        suspend fun export(
+            outputDirectory: File,
+            selectedChatIds: Set<Long>? = null,
+        ): ArchiveCoreSnapshot =
             withContext(Dispatchers.IO) {
                 val sourceMsgstoreDb = File(liteDatabase.filesDir, "lite_msgstore.db")
                 val sourceWaDb = File(liteDatabase.filesDir, "lite_wa.db")
@@ -29,20 +32,56 @@ class LiteCoreExporter
                 }
 
                 val output = prepareCoreOutputFiles(outputDirectory)
-                sourceMsgstoreDb.copyTo(output.msgstoreDb)
-                sourceWaDb.copyTo(output.waDb)
+                val outputFiles =
+                    listOf(output.msgstoreDb, output.waDb).flatMap { database ->
+                        listOf(database, File("${database.path}-wal"), File("${database.path}-shm"), File("${database.path}-journal"))
+                    }
+                if (outputFiles.any { it.exists() }) {
+                    throw IOException("Archive build database or SQLite sidecar already exists")
+                }
+                try {
+                    sourceMsgstoreDb.copyTo(output.msgstoreDb)
+                    sourceWaDb.copyTo(output.waDb)
 
-                val counts =
-                    SQLiteDatabase.openDatabase(
-                        output.msgstoreDb.absolutePath,
-                        null,
-                        SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
-                    ).use(::readArchiveCounts)
+                    if (selectedChatIds != null) {
+                        SQLiteDatabase.openDatabase(
+                            output.msgstoreDb.absolutePath,
+                            null,
+                            SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+                        ).use { database ->
+                            database.beginTransaction()
+                            try {
+                                ArchiveCoreFilter.selectLiteChats(database, selectedChatIds)
+                                database.setTransactionSuccessful()
+                            } finally {
+                                database.endTransaction()
+                            }
+                            checkpointWal(database)
+                            database.execSQL("VACUUM")
+                            checkpointWal(database)
+                        }
+                        ArchiveCoreFilter.filterContacts(output.waDb, output.msgstoreDb)
+                    }
 
-                ArchiveCoreSnapshot(
-                    msgstoreDb = output.msgstoreDb,
-                    waDb = output.waDb,
-                    counts = counts,
-                )
+                    val counts =
+                        SQLiteDatabase.openDatabase(
+                            output.msgstoreDb.absolutePath,
+                            null,
+                            SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+                        ).use(::readArchiveCounts)
+
+                    ArchiveCoreSnapshot(
+                        msgstoreDb = output.msgstoreDb,
+                        waDb = output.waDb,
+                        counts = counts,
+                    )
+                } catch (e: Exception) {
+                    outputFiles.forEach { file ->
+                        if (file.exists() && !file.delete()) {
+                            e.addSuppressed(IOException("Unable to clean temporary archive database: ${file.name}"))
+                        }
+                    }
+                    throw e
+                }
             }
     }

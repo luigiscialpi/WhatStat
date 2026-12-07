@@ -18,6 +18,7 @@ class RootToLiteConverter
             sourceWaDb: File?,
             outputDirectory: File,
             exportTimestampMs: Long = System.currentTimeMillis(),
+            selectedChatIds: Set<Long>? = null,
         ): ArchiveCoreSnapshot =
             withContext(Dispatchers.IO) {
                 requireDatabaseFile(sourceMsgstoreDb, "Root message database")
@@ -34,8 +35,11 @@ class RootToLiteConverter
                 }
 
                 try {
-                    val warnings = convertMsgstore(sourceMsgstoreDb, output.msgstoreDb, exportTimestampMs)
+                    val warnings = convertMsgstore(sourceMsgstoreDb, output.msgstoreDb, exportTimestampMs, selectedChatIds)
                     convertContacts(sourceWaDb, output.waDb)
+                    if (selectedChatIds != null) {
+                        ArchiveCoreFilter.filterContacts(output.waDb, output.msgstoreDb)
+                    }
 
                     val counts =
                         SQLiteDatabase.openDatabase(
@@ -64,6 +68,7 @@ class RootToLiteConverter
             source: File,
             destination: File,
             exportTimestampMs: Long,
+            selectedChatIds: Set<Long>?,
         ): List<String> {
             val warnings = mutableListOf<String>()
             SQLiteDatabase.openOrCreateDatabase(destination, null).use { database ->
@@ -96,6 +101,9 @@ class RootToLiteConverter
                         if (unmappedJids > 0) {
                             warnings += "Unmapped JID references replaced with 0: $unmappedJids"
                         }
+                        if (selectedChatIds != null) {
+                            ArchiveCoreFilter.selectRootChats(database, selectedChatIds, sourceColumns(database, "chat"))
+                        }
 
                         database.setTransactionSuccessful()
                     } finally {
@@ -108,6 +116,9 @@ class RootToLiteConverter
                 LiteSchema.createIndexes(database)
                 checkpointWal(database)
                 database.execSQL("VACUUM")
+                if (selectedChatIds != null) {
+                    checkpointWal(database)
+                }
             }
             return warnings
         }

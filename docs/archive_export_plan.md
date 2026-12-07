@@ -59,7 +59,7 @@ Il proprietario puo' cambiarle; chi esegue NON deve cambiarle di sua iniziativa.
 | Dimensione volume media | Scelta tra 500 MB, 1 GB, 2 GB (default), 3,5 GB. Mai oltre 50000 entry per volume (vedi trappola T14) |
 | Destinazione | Flusso base F4: SAF verso locale/SD o provider cloud solo se testato. Fallback: staging e trasferimento manuale di un volume alla volta. Nessun upload cloud nativo in v1. Export PC diretto via USB/ADB: proposta da validare con S4 |
 | Cifratura | Passphrase opzionale. PBKDF2-HMAC-SHA256 + AES-256-GCM a streaming. La passphrase non viene MAI salvata su disco |
-| Import | Sempre in Lite Mode. (2026-12-07, F8) L'import AGGIUNGE chat al Lite esistente: non sostituisce mai l'intero DB, nemmeno con un `core` completo. Per ogni chat gia' presente l'utente sceglie Unisci (default), Sostituisci questa chat o Salta. Nessun dato Lite si perde senza conferma. Comportamento attuale (F3, sostituzione totale) valido fino a F8 |
+| Import | Sempre in Lite Mode. (2026-12-07, F8) L'import AGGIUNGE chat al Lite esistente: non sostituisce mai l'intero DB, nemmeno con un `core` completo. Per ogni chat gia' presente l'utente sceglie Unisci, Sostituisci questa chat o Salta. Unisci e' il default solo se l'account coincide; altrimenti serve conferma esplicita, con Salta come default. Nessun dato Lite si perde senza conferma. Comportamento attuale (F3, sostituzione totale) valido fino a F8 |
 | Account sorgente | (2026-12-07, F8) Una stessa persona in due account WhatsApp diversi = due conversazioni distinte. L'identita' di una chat e' `(account, JID)`, non solo il JID. Archivi di account diversi non si uniscono mai in automatico |
 | Ampliamento | Merge guidato di un ZIP WhatsApp dentro una chat gia' presente (F6). Sempre confermato dall'utente |
 | Feature solo-Root | Restano nascoste in Lite anche dopo il restore (v1). Riattivarle per capability e' fuori scope |
@@ -599,7 +599,8 @@ Visto sul T7 importato con 1 chat selezionata: placeholder in Media Gallery e st
 - Test JVM: `ArchivePathsTest.localPathPrefixesMatchOnlyPathsOfSameArchive`.
 - Test Android isolati: path vuoti e selezione sticker disponibili, piu' import dei volumi media (3 test). Passati su Redmi Note 9 Pro e Samsung SM-A366B il 2026-12-07.
 - Export Root di 1 chat su Redmi, 2026-12-07: `verify_archive.py` OK, 35 controlli; 214 voci media, 44819 path vuoti e 0 path originali. Avvisi: 197 messaggi senza chat ignorati e 54 media mancanti o illeggibili.
-- Da verificare su device: import, Media Gallery senza placeholder, sticker visibili, anteprime video.
+- Import su Samsung, 2026-12-07: dopo reset Lite, core e volume media importati; proprietario conferma foto e anteprime video della chat selezionata visibili. Il core contiene ancora tutte le chat.
+- Da verificare su device: sticker reali nella chat selezionata; assenza di placeholder nelle altre chat.
 
 **Ordine di lavoro:** R1, R2, R4a-R4d (macOS), R4e, R3, R6 (a, d, c, b), R5, Windows. R7 si esegue appena R1 e R4 sono pronti.
 
@@ -626,17 +627,21 @@ Visto sul T7 importato con 1 chat selezionata: placeholder in Media Gallery e st
 
 **Prerequisito:** F3, F4. Da eseguire PRIMA di F6: F6 riusa la rimappatura id e l'append qui definiti. E' una fase delicata: review del diff prima di chiuderla.
 
+**Stato:** IN CORSO. `ArchiveChatMatcher` confronta fino a cinque messaggi Root distinti per ID, direzione e timestamp. Il confronto non e' ancora collegato all'import. `RootToLiteConverter` e `LiteCoreExporter` producono snapshot filtrati quando ricevono gli ID selezionati; il flusso di export non usa ancora questa opzione. I test sintetici passano su Redmi e Samsung. Avatar filtrati, unione, dialogo e pulizia media restano da implementare. L'import attuale sostituisce ancora il Lite: non usare ancora il test A seguito da A+B.
+
 **Problema (T7 importato, 2026-12-07):** selezionando 1 chat su 675, il `core` conteneva comunque tutto il DB (la selezione filtrava solo i media) e l'import sostituiva tutto il Lite. Conseguenze: data di import uguale per tutte le chat; impossibile portare chat da piu' archivi; i media del vecchio archivio (14,2 GB) restavano orfani.
 
-**Decisioni (proprietario, 2026-12-07):** vedi sezione 1, righe "Ambito del `core`", "Import", "Account sorgente". In sintesi: `core` solo con le chat selezionate; import sempre additivo; per chat gia' presenti scelta Unisci (default) / Sostituisci questa chat / Salta, con "Applica a tutte"; contatti e preferenze solo uniti, mai cancellati; archivi di account diversi mai uniti in automatico.
+**Decisioni (proprietario, 2026-12-07):** vedi sezione 1, righe "Ambito del `core`", "Import", "Account sorgente". Il `core` contiene solo le chat selezionate e l'import aggiunge dati. La scelta Unisci e' predefinita solo con account coincidenti e verificati. Se l'account non e' verificato, Salta e' il default e l'unione richiede conferma esplicita. Contatti e preferenze sono solo uniti, mai cancellati.
 
 **F8.1 - Identita' account.**
 - Root: serve il JID del proprio account. Fonte NON verificata nel codice (candidati: shared_prefs di WhatsApp, chiavi tipo `registration_jid` o `ph`). FERMATI e verifica sul Redmi prima di implementare.
-- Nel manifest: `accountKey` = SHA-256 esadecimale del JID normalizzato (niente numero in chiaro). Sorgente Lite: `accountKey` della chat se noto, altrimenti `null`.
+- Verifica Redmi 2026-12-07, sola lettura: entrambe le chiavi esistono e contengono valori numerici diversi. La presenza non prova quale identifichi l'account; non usare nessuna delle due senza verifica aggiuntiva. Nessun valore personale riportato.
+- Lo schema Lite attuale impone `chat.jid_row_id` e `chat.import_key` univoci: va migrato prima di ospitare la stessa chat di account diversi. Verificare anche i DAO che cercano chat tramite JID.
+- Nel manifest: `accountKey` solo per identita' verificata; altrimenti `null`. Il solo SHA-256 di un numero non garantisce anonimato: valutare la protezione dell'identificativo prima di adottarlo. Sorgente Lite: `accountKey` della chat se noto, altrimenti `null`.
 - Nel Lite: nuova tabella `lite_archive (archive_id TEXT PRIMARY KEY, account_key TEXT, created_at_ms INTEGER, core_imported_at INTEGER)` e colonna `account_key` in `lite_chat_metadata` (migrazione in `LiteSchema`). Chat da ZIP WhatsApp e archivi v1: `account_key = NULL`.
 
 **F8.2 - Export filtrato.**
-- `RootToLiteConverter.convert` e `LiteCoreExporter` ricevono `selectedChatIds: Set<Long>?` (`null` = tutte). Filtrare `chat`, poi `message` per `chat_row_id`, poi le tabelle per `message_row_id` (`message_media`, `addon_message_media`, `message_system*`). `call_log`: solo righe con `jid_row_id` o `group_jid_row_id` tra i JID delle chat selezionate. `jid` e `jid_map`: solo JID referenziati dalle righe copiate.
+- `RootToLiteConverter.convert` e `LiteCoreExporter` ricevono `selectedChatIds: Set<Long>?` (`null` = tutte). Gli snapshot filtrano chat, messaggi, tabelle correlate, chiamate e JID; i contatti seguono i JID mantenuti. Le chiamate di gruppo seguono il JID del gruppo, non quello del singolo partecipante. Il converter conserva solo i messaggi delle chat Root selezionate anche se piu' chat condividono lo stesso JID.
 - Contatti (`wa_contacts`) e avatar: solo JID presenti nel `jid` di output. Nessuna perdita: servono solo a dare nomi alle chat esportate.
 - Preferenze: esportate intere (`badge_unlocks`, `override_map_v1`).
 - Manifest `formatVersion: 2`: aggiunge `accountKey` e `scope` (`"all"` oppure `"chats"`, con elenco degli `import_key`). L'importer accetta ancora v1 (scope `all`, account `null`).
@@ -644,9 +649,11 @@ Visto sul T7 importato con 1 chat selezionata: placeholder in Media Gallery e st
 
 **F8.3 - Import con unione.**
 - Nessuna scrittura sul DB vivo: copia `lite_msgstore.db` e `lite_wa.db` nello staging, applica l'unione sulla copia in una transazione, poi sostituzione atomica come oggi (con ripristino in caso di errore).
-- Corrispondenza chat: stesso `import_key` E stesso `account_key`. Se uno dei due `account_key` e' `null`, la chat e' candidata ma il default diventa "Salta" e il dialogo lo segnala. `import_key` diversi (chat da ZIP WhatsApp) non sono candidati: li gestisce F6.
+- Corrispondenza chat: usare `import_key` e `account_key` quando disponibili. Per account non verificati, confrontare i messaggi delle chat candidate per proporre una corrispondenza, senza unire automaticamente. Per messaggi Root, confrontare `key_id`, `from_me` e timestamp; il confronto non deve registrare testo o identificativi personali.
+- La sovrapposizione di messaggi non prova l'identita' dell'account: due account dello stesso gruppo possono condividere messaggi. Se l'account non e' verificato, mostrare la candidata e richiedere conferma esplicita per Unisci o Sostituisci; il default e' Salta. Consentire anche l'import come chat distinta, per archivi di account diversi.
+- Non usare `key_id` degli ZIP WhatsApp come ID messaggio: contiene il nome del mittente. Il merge degli ZIP WhatsApp resta in F6. L'assenza di messaggi sovrapposti non dimostra che le chat siano diverse.
 - Chat nuova: copia con rimappatura di TUTTI gli id (`chat._id`, `message._id`, `jid._id`) e dei riferimenti (`message_media.message_row_id`, `addon_message_media`, `message_system*`, `chat.last_message_row_id`, `chat.display_message_row_id`, `jid_map`, `call_log*`). `jid` deduplicato per `raw_string`. Logica di rimappatura in una classe pura testabile.
-- Unisci: dedup esatto su `(key_id, from_me)` dentro la chat (origine Root: `key_id` reale). Si inseriscono solo i messaggi mancanti, con i loro media. Aggiorna `sort_timestamp`, `last_message_row_id`, `display_message_row_id`.
+- Unisci: dedup esatto su `(key_id, from_me)` dentro la chat per messaggi con ID Root affidabili. Un ID assente o non affidabile non autorizza la deduplica. Preservare i media esistenti dei messaggi duplicati e aggiungere i media nuovi quando mancano. Aggiornare `sort_timestamp`, `last_message_row_id`, `display_message_row_id`.
 - Sostituisci questa chat: cancella messaggi e righe correlate di quella sola chat, poi inserisci. Non toccare `lite_archive_*` (ci pensa F8.4).
 - `lite_chat_metadata.import_timestamp` = `max(valore esistente, manifest.createdAtMs)`: e' la data "dati aggiornati al" mostrata in ChatList. Chat non toccate dall'import mantengono la propria data.
 - Contatti: upsert, un valore esistente non viene mai sovrascritto da `NULL`. Avatar: aggiungi i mancanti. Preferenze: unione, in conflitto vince il valore locale.
@@ -657,7 +664,7 @@ Visto sul T7 importato con 1 chat selezionata: placeholder in Media Gallery e st
 - Volumi media importati prima del loro `core` (nessuna riga o `core_imported_at` nullo): mai cancellati.
 - Mostrare lo spazio liberato. Lo stesso controllo copre i 14,2 GB orfani del caso T7.
 
-**Test.** JVM: pianificatore delle corrispondenze (stesso account, account diverso, account `null`, Applica a tutte), rimappatura id, dedup `(key_id, from_me)` con sovrapposizione parziale/totale/nulla. Android: converter filtrato (solo righe e JID della chat scelta; contatti filtrati); import di 2 archivi stesso account = 1 chat senza duplicati; account diversi = 2 chat; Sostituisci e Salta; errore a meta' = Lite invariato; pulizia: archivio non referenziato eliminato, volume media senza core conservato.
+**Test.** JVM: pianificatore delle corrispondenze (stesso account, account diverso, account `null`, messaggi comuni senza prova dell'account, nessuna sovrapposizione, Applica a tutte), rimappatura id, dedup `(key_id, from_me)` con sovrapposizione parziale/totale/nulla e ID non affidabili. Android: converter filtrato (solo righe e JID della chat scelta; contatti filtrati); import di 2 archivi stesso account = 1 chat senza duplicati e con media conservati; account diversi = 2 chat; Sostituisci e Salta; errore a meta' = Lite invariato; pulizia: archivio non referenziato eliminato, volume media senza core conservato.
 
 **Accettazione F8:** gate verdi; test sopra verdi; su device: export di 1 chat, import su Lite con altre chat: le altre restano intatte con la loro data, la chat esportata ha la data dell'export, la Media Gallery non mostra placeholder; secondo export della stessa chat con messaggi nuovi e import: Unisci aggiunge solo i nuovi; spazio dei media del vecchio archivio liberato quando non piu' referenziato.
 

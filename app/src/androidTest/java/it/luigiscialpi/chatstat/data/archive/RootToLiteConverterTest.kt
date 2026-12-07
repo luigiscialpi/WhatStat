@@ -17,6 +17,89 @@ import java.util.UUID
 @RunWith(AndroidJUnit4::class)
 class RootToLiteConverterTest {
     @Test
+    fun filtersRootChatsBeforeMergingDuplicateJids() =
+        runBlocking {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val workDirectory = File(context.cacheDir, "root_to_lite_filtered_${UUID.randomUUID()}")
+            assertTrue(workDirectory.mkdirs())
+            try {
+                val source = File(workDirectory, "msgstore.db")
+                val contacts = File(workDirectory, "wa.db")
+                createRootMsgstore(source)
+                createRootContacts(contacts)
+                SQLiteDatabase.openDatabase(source.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { database ->
+                    database.execSQL("UPDATE chat SET subject = 'not selected' WHERE _id = 10")
+                    database.execSQL("UPDATE chat SET subject = 'selected' WHERE _id = 20")
+                }
+
+                val snapshot =
+                    RootToLiteConverter().convert(
+                        source,
+                        contacts,
+                        File(workDirectory, "output"),
+                        777L,
+                        selectedChatIds = setOf(20L),
+                    )
+
+                assertEquals(1L, snapshot.counts.chats)
+                assertEquals(1L, snapshot.counts.messages)
+                assertEquals(0L, snapshot.counts.mediaFiles)
+                SQLiteDatabase.openDatabase(snapshot.msgstoreDb.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { database ->
+                    assertEquals(1L, queryLong(database, "SELECT COUNT(*) FROM message WHERE _id = 200"))
+                    assertEquals(0L, queryLong(database, "SELECT COUNT(*) FROM message WHERE _id IN (100, 300, 400)"))
+                    assertEquals(1L, queryLong(database, "SELECT COUNT(*) FROM chat WHERE subject = 'selected'"))
+                    assertEquals(200L, queryLong(database, "SELECT display_message_row_id FROM chat"))
+                    assertEquals(0L, queryLong(database, "SELECT COUNT(*) FROM call_log"))
+                    assertEquals(0L, queryLong(database, "SELECT COUNT(*) FROM call_log_participant_v3"))
+                    assertEquals(0L, queryLong(database, "SELECT COUNT(*) FROM message_system"))
+                    assertEquals(0L, queryLong(database, "SELECT COUNT(*) FROM jid WHERE raw_string = '123@g.us'"))
+                }
+                SQLiteDatabase.openDatabase(snapshot.waDb.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { database ->
+                    assertEquals(1L, queryLong(database, "SELECT COUNT(*) FROM wa_contacts"))
+                }
+                SQLiteDatabase.openDatabase(source.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { database ->
+                    assertEquals(4L, queryLong(database, "SELECT COUNT(*) FROM message"))
+                }
+            } finally {
+                workDirectory.deleteRecursively()
+            }
+        }
+
+    @Test
+    fun keepsSelectedGroupRelationsAndRejectsUnknownChat() =
+        runBlocking {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val workDirectory = File(context.cacheDir, "root_to_lite_group_${UUID.randomUUID()}")
+            assertTrue(workDirectory.mkdirs())
+            try {
+                val source = File(workDirectory, "msgstore.db")
+                createRootMsgstore(source)
+                val snapshot =
+                    RootToLiteConverter().convert(source, null, File(workDirectory, "output"), 777L, setOf(30L))
+                assertEquals(1L, snapshot.counts.chats)
+                assertEquals(2L, snapshot.counts.messages)
+                assertEquals(2L, snapshot.counts.mediaFiles)
+                SQLiteDatabase.openDatabase(snapshot.msgstoreDb.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { database ->
+                    assertEquals(1L, queryLong(database, "SELECT COUNT(*) FROM message_system"))
+                    assertEquals(1L, queryLong(database, "SELECT COUNT(*) FROM message_system_chat_participant"))
+                    assertEquals(1L, queryLong(database, "SELECT COUNT(*) FROM message_system_value_change"))
+                    assertEquals(1L, queryLong(database, "SELECT COUNT(*) FROM call_log"))
+                    assertEquals(1L, queryLong(database, "SELECT COUNT(*) FROM call_log_participant_v3"))
+                    assertEquals(1L, queryLong(database, "SELECT COUNT(*) FROM jid_map"))
+                }
+                try {
+                    RootToLiteConverter().convert(source, null, File(workDirectory, "invalid"), 777L, setOf(999L))
+                    fail("Expected the conversion to reject an unknown chat")
+                } catch (e: IOException) {
+                    assertEquals("Archive chat selection contains missing chats: 1", e.message)
+                }
+                assertFalse(File(workDirectory, "invalid/lite_msgstore.db").exists())
+            } finally {
+                workDirectory.deleteRecursively()
+            }
+        }
+
+    @Test
     fun convertsRootDataAndMergesDuplicateJids() =
         runBlocking {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
