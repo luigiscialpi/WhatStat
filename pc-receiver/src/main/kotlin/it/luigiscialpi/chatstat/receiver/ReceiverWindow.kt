@@ -6,10 +6,12 @@ import java.awt.FlowLayout
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.io.IOException
+import java.nio.file.Files
 import java.nio.file.Path
 import java.text.MessageFormat
 import java.util.ResourceBundle
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import javax.swing.BorderFactory
 import javax.swing.Box
 import javax.swing.BoxLayout
@@ -46,7 +48,13 @@ class ReceiverWindow {
     private val chooseButton = JButton(messages.getString("button.choose.folder"))
     private val startButton = JButton(messages.getString("button.start"))
     private val stopButton = JButton(messages.getString("button.stop"))
+    private val phoneLabel = JLabel(messages.getString("phone.checking"))
+    private val spaceLabel = JLabel(" ")
     private val worker = Executors.newSingleThreadExecutor()
+    private val phoneMonitor =
+        Executors.newSingleThreadScheduledExecutor { task ->
+            Thread(task, "adb-phone-monitor").apply { isDaemon = true }
+        }
 
     private var destination: Path? = null
     private var receiver: PcTransferReceiver? = null
@@ -66,6 +74,7 @@ class ReceiverWindow {
             },
         )
         updateButtons()
+        phoneMonitor.scheduleWithFixedDelay({ refreshPhoneStatus() }, 0L, PHONE_REFRESH_SECONDS, TimeUnit.SECONDS)
     }
 
     fun show() {
@@ -74,7 +83,7 @@ class ReceiverWindow {
 
     private fun buildWindow() {
         frame.defaultCloseOperation = WindowConstants.DO_NOTHING_ON_CLOSE
-        frame.minimumSize = Dimension(540, 430)
+        frame.minimumSize = Dimension(560, 600)
         frame.contentPane = buildContent()
         frame.pack()
         frame.setLocationRelativeTo(null)
@@ -87,7 +96,7 @@ class ReceiverWindow {
                 border = BorderFactory.createEmptyBorder(18, 18, 18, 18)
             }
         val instructions =
-            JTextArea(messages.getString("instructions"), 3, 50).apply {
+            JTextArea(messages.getString("instructions"), 6, 50).apply {
                 isEditable = false
                 lineWrap = true
                 wrapStyleWord = true
@@ -98,7 +107,9 @@ class ReceiverWindow {
         content.add(JLabel(messages.getString("heading")))
         content.add(Box.createVerticalStrut(8))
         content.add(instructions)
-        content.add(Box.createVerticalStrut(16))
+        content.add(Box.createVerticalStrut(8))
+        content.add(phoneLabel)
+        content.add(Box.createVerticalStrut(12))
         content.add(JLabel(messages.getString("folder.label")))
         content.add(Box.createVerticalStrut(6))
 
@@ -108,6 +119,8 @@ class ReceiverWindow {
                 add(chooseButton, BorderLayout.EAST)
             }
         content.add(folderRow)
+        content.add(Box.createVerticalStrut(4))
+        content.add(spaceLabel)
         content.add(Box.createVerticalStrut(12))
         content.add(pairingCodeLabel)
         content.add(Box.createVerticalStrut(4))
@@ -128,6 +141,18 @@ class ReceiverWindow {
                 add(stopButton)
             }
         content.add(buttons)
+        content.add(Box.createVerticalStrut(12))
+        content.add(
+            JTextArea(messages.getString("warning.plaintext"), 2, 50).apply {
+                isEditable = false
+                lineWrap = true
+                wrapStyleWord = true
+                isOpaque = false
+                alignmentX = JLabel.LEFT_ALIGNMENT
+            },
+        )
+        content.add(Box.createVerticalStrut(4))
+        content.add(JLabel(format("version.label", PcTransferReceiver.PROTOCOL_VERSION)))
         statusLabel.horizontalAlignment = SwingConstants.LEFT
         return content
     }
@@ -144,6 +169,7 @@ class ReceiverWindow {
             val selected = chooser.selectedFile.toPath()
             destination = selected
             folderField.text = selected.toAbsolutePath().toString()
+            spaceLabel.text = freeSpaceText(selected)
             statusLabel.text = messages.getString("status.ready")
             updateButtons()
         }
@@ -266,6 +292,7 @@ class ReceiverWindow {
     }
 
     private fun disposeWindow() {
+        phoneMonitor.shutdownNow()
         worker.shutdown()
         frame.dispose()
     }
@@ -312,6 +339,31 @@ class ReceiverWindow {
         }
     }
 
+    private fun refreshPhoneStatus() {
+        val status =
+            try {
+                AdbDevices.classify(AdbDevices.query())
+            } catch (e: IOException) {
+                PhoneStatus.ADB_UNAVAILABLE
+            }
+        val key =
+            when (status) {
+                PhoneStatus.ADB_UNAVAILABLE -> "phone.adb.unavailable"
+                PhoneStatus.NONE -> "phone.none"
+                PhoneStatus.UNAUTHORIZED -> "phone.unauthorized"
+                PhoneStatus.MULTIPLE -> "phone.multiple"
+                PhoneStatus.READY -> "phone.ready"
+            }
+        SwingUtilities.invokeLater { phoneLabel.text = messages.getString(key) }
+    }
+
+    private fun freeSpaceText(folder: Path): String =
+        try {
+            format("folder.free", Files.getFileStore(folder).usableSpace / BYTES_PER_GIB)
+        } catch (e: IOException) {
+            " "
+        }
+
     private fun updateButtons() {
         chooseButton.isEnabled = !isBusy && activePort == null
         startButton.isEnabled = !isBusy && activePort == null && destination != null
@@ -322,4 +374,9 @@ class ReceiverWindow {
         key: String,
         vararg arguments: Any,
     ): String = MessageFormat.format(messages.getString(key), *arguments)
+
+    private companion object {
+        const val PHONE_REFRESH_SECONDS = 3L
+        const val BYTES_PER_GIB = 1024L * 1024L * 1024L
+    }
 }
