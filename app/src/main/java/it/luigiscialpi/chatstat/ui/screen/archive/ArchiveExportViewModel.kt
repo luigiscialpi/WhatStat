@@ -98,17 +98,12 @@ class ArchiveExportViewModel
             }
         }
 
-        fun toggleAllChats() {
+        fun setChatsSelected(
+            chatIds: Collection<Long>,
+            selected: Boolean,
+        ) {
             mutableState.update { current ->
-                val allSelected = current.chats.map(ChatListItem::chatId).toSet()
-                current.copy(
-                    selectedChatIds =
-                        if (current.selectedChatIds == allSelected) {
-                            emptySet()
-                        } else {
-                            allSelected
-                        },
-                )
+                current.copy(selectedChatIds = applyChatSelection(current.selectedChatIds, chatIds, selected))
             }
         }
 
@@ -329,7 +324,7 @@ data class ArchiveExportScreenState(
     val chats: List<ChatListItem> = emptyList(),
     val selectedChatIds: Set<Long> = emptySet(),
     val mediaTypes: Set<ArchiveMediaType> = emptySet(),
-    val maxVolumeBytes: Long = 2L * 1024L * 1024L * 1024L,
+    val maxVolumeBytes: Long = 1024L * 1024L * 1024L,
     val isLastThirtyDays: Boolean = false,
     val resumableJobs: List<ArchiveExportJob> = emptyList(),
     val jobState: ArchiveExportJobState = ArchiveExportJobState.Idle,

@@ -36,6 +36,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,6 +67,8 @@ fun ArchiveExportScreen(
     val context = LocalContext.current
     var port by remember { mutableStateOf("") }
     var pairingCode by remember { mutableStateOf("") }
+    var showChatPicker by rememberSaveable { mutableStateOf(false) }
+    var showAdvanced by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(state.jobState) {
         val completed = (state.jobState as? ArchiveExportJobState.Completed)?.result
@@ -77,6 +80,16 @@ fun ArchiveExportScreen(
             ).show()
             viewModel.consumeCompletion()
         }
+    }
+
+    if (showChatPicker) {
+        ArchiveChatPickerDialog(
+            chats = state.chats,
+            selectedChatIds = state.selectedChatIds,
+            onToggleChat = viewModel::toggleChat,
+            onSetSelected = viewModel::setChatsSelected,
+            onDismiss = { showChatPicker = false },
+        )
     }
 
     Column(
@@ -231,123 +244,128 @@ fun ArchiveExportScreen(
             }
 
             Text(
-                text = stringResource(R.string.archive_export_period_title),
+                text = stringResource(R.string.archive_export_chats_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = !state.isLastThirtyDays,
-                    onClick = { viewModel.setLastThirtyDays(false) },
-                    enabled = running == null,
-                    label = { Text(stringResource(R.string.archive_export_period_all)) },
-                )
-                FilterChip(
-                    selected = state.isLastThirtyDays,
-                    onClick = { viewModel.setLastThirtyDays(true) },
-                    enabled = running == null,
-                    label = { Text(stringResource(R.string.archive_export_period_30_days)) },
-                )
-            }
-
-            Text(
-                text = stringResource(R.string.archive_export_media_types_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            ArchiveMediaType.entries.forEach { mediaType ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(
-                        checked = mediaType in state.mediaTypes,
-                        onCheckedChange = { viewModel.toggleMediaType(mediaType) },
-                        enabled = running == null,
-                    )
-                    Text(text = mediaTypeLabel(mediaType))
-                }
-            }
-
-            Row(
+            Card(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
             ) {
-                Text(
-                    text = stringResource(R.string.archive_export_chats_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                TextButton(
-                    onClick = viewModel::toggleAllChats,
-                    enabled = running == null && state.chats.isNotEmpty(),
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(stringResource(R.string.archive_export_chats_toggle_all))
-                }
-            }
-            state.chats.forEach { chat ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                ) {
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Text(
+                        text =
+                            if (state.chats.isNotEmpty() && state.selectedChatIds.size == state.chats.size) {
+                                stringResource(R.string.archive_export_chats_all, state.chats.size)
+                            } else {
+                                stringResource(
+                                    R.string.archive_export_chats_selected_count,
+                                    state.selectedChatIds.size,
+                                    state.chats.size,
+                                )
+                            },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    OutlinedButton(
+                        onClick = { showChatPicker = true },
+                        enabled = running == null && state.chats.isNotEmpty(),
                     ) {
-                        Checkbox(
-                            checked = chat.chatId in state.selectedChatIds,
-                            onCheckedChange = { viewModel.toggleChat(chat.chatId) },
-                            enabled = running == null,
-                        )
-                        Text(
-                            text = chat.displayName,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f),
-                        )
+                        Text(stringResource(R.string.archive_export_chats_choose))
                     }
                 }
             }
 
-            Text(
-                text = stringResource(R.string.archive_export_volume_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    500L * 1024L * 1024L,
-                    1024L * 1024L * 1024L,
-                    2L * 1024L * 1024L * 1024L,
-                    3584L * 1024L * 1024L,
-                ).forEach { volumeBytes ->
-                    FilterChip(
-                        selected = state.maxVolumeBytes == volumeBytes,
-                        onClick = { viewModel.setMaxVolumeBytes(volumeBytes) },
-                        enabled = running == null,
-                        label = {
-                            if (volumeBytes == 500L * 1024L * 1024L) {
-                                Text(
-                                    stringResource(
-                                        R.string.archive_export_volume_mb,
-                                        500,
-                                    ),
-                                )
-                            } else if (volumeBytes == 3584L * 1024L * 1024L) {
-                                Text(stringResource(R.string.archive_export_volume_gb_35))
-                            } else {
-                                Text(
-                                    stringResource(
-                                        R.string.archive_export_volume_gb,
-                                        (volumeBytes / (1024L * 1024L * 1024L)).coerceAtLeast(1),
-                                    ),
-                                )
-                            }
+            TextButton(onClick = { showAdvanced = !showAdvanced }) {
+                Text(
+                    stringResource(
+                        if (showAdvanced) {
+                            R.string.archive_export_advanced_hide
+                        } else {
+                            R.string.archive_export_advanced_show
                         },
+                    ),
+                )
+            }
+            if (showAdvanced) {
+                Text(
+                    text = stringResource(R.string.archive_export_period_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !state.isLastThirtyDays,
+                        onClick = { viewModel.setLastThirtyDays(false) },
+                        enabled = running == null,
+                        label = { Text(stringResource(R.string.archive_export_period_all)) },
                     )
+                    FilterChip(
+                        selected = state.isLastThirtyDays,
+                        onClick = { viewModel.setLastThirtyDays(true) },
+                        enabled = running == null,
+                        label = { Text(stringResource(R.string.archive_export_period_30_days)) },
+                    )
+                }
+
+                Text(
+                    text = stringResource(R.string.archive_export_media_types_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                ArchiveMediaType.entries.forEach { mediaType ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = mediaType in state.mediaTypes,
+                            onCheckedChange = { viewModel.toggleMediaType(mediaType) },
+                            enabled = running == null,
+                        )
+                        Text(text = mediaTypeLabel(mediaType))
+                    }
+                }
+
+                Text(
+                    text = stringResource(R.string.archive_export_volume_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        500L * 1024L * 1024L,
+                        1024L * 1024L * 1024L,
+                        2L * 1024L * 1024L * 1024L,
+                        3584L * 1024L * 1024L,
+                    ).forEach { volumeBytes ->
+                        FilterChip(
+                            selected = state.maxVolumeBytes == volumeBytes,
+                            onClick = { viewModel.setMaxVolumeBytes(volumeBytes) },
+                            enabled = running == null,
+                            label = {
+                                if (volumeBytes == 500L * 1024L * 1024L) {
+                                    Text(
+                                        stringResource(
+                                            R.string.archive_export_volume_mb,
+                                            500,
+                                        ),
+                                    )
+                                } else if (volumeBytes == 3584L * 1024L * 1024L) {
+                                    Text(stringResource(R.string.archive_export_volume_gb_35))
+                                } else {
+                                    Text(
+                                        stringResource(
+                                            R.string.archive_export_volume_gb,
+                                            (volumeBytes / (1024L * 1024L * 1024L)).coerceAtLeast(1),
+                                        ),
+                                    )
+                                }
+                            },
+                        )
+                    }
                 }
             }
 
