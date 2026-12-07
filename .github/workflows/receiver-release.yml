@@ -1,6 +1,7 @@
 name: Build PC Receiver
 
-# Tag receiver-vX.Y.Z: costruisce gli eseguibili e pubblica una release.
+# Tag receiver-vX.Y.Z: costruisce gli eseguibili e li pubblica come release vX.Y.Z
+# nel repository pubblico RELEASE_REPO (serve il secret RECEIVER_RELEASE_TOKEN).
 # Avvio manuale (Actions > Run workflow): costruisce gli stessi file come artifact, senza release.
 on:
   push:
@@ -10,6 +11,9 @@ on:
 
 permissions:
   contents: read
+
+env:
+  RELEASE_REPO: luigiscialpi/ChatStat-Receiver
 
 jobs:
   check:
@@ -100,6 +104,12 @@ jobs:
             --app-version "${{ steps.version.outputs.version }}"
           ls dist
 
+      # Firma ad-hoc gratuita: evita che un'app senza alcuna firma sia rifiutata come danneggiata sui Mac Apple.
+      # Non sostituisce la notarizzazione: l'avviso di sicurezza resta.
+      - name: Ad-hoc sign (macOS)
+        if: runner.os == 'macOS'
+        run: codesign --force --deep --sign - dist/ChatStatReceiver.app
+
       - name: Create archive and checksum
         env:
           NAME: ChatStat-Receiver-${{ steps.version.outputs.version }}-${{ matrix.label }}
@@ -126,8 +136,6 @@ jobs:
     needs: package
     if: startsWith(github.ref, 'refs/tags/receiver-v')
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -141,9 +149,11 @@ jobs:
 
       - name: Publish GitHub release
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.RECEIVER_RELEASE_TOKEN }}
         run: |
           PROTOCOL="$(grep -oP 'PROTOCOL_VERSION = \K[0-9]+' pc-receiver/src/main/kotlin/it/luigiscialpi/chatstat/receiver/PcTransferReceiver.kt)"
-          gh release create "$GITHUB_REF_NAME" out/* \
-            --title "ChatStat PC Receiver ${GITHUB_REF_NAME#receiver-v}" \
+          VERSION="${GITHUB_REF_NAME#receiver-v}"
+          gh release create "v$VERSION" out/* \
+            --repo "$RELEASE_REPO" \
+            --title "ChatStat PC Receiver $VERSION" \
             --notes "Receiver protocol version: $PROTOCOL. Not signed: see the instructions in the app. Check the .sha256 files after download."
