@@ -47,8 +47,7 @@ internal data class ArchiveLiteFingerprint(
         fun read(
             msgstoreDb: File,
             waDb: File,
-        ): ArchiveLiteFingerprint =
-            ArchiveLiteFingerprint(readFile(msgstoreDb, MSGSTORE_QUERIES) + readFile(waDb, WA_QUERIES))
+        ): ArchiveLiteFingerprint = ArchiveLiteFingerprint(readFile(msgstoreDb, MSGSTORE_QUERIES) + readFile(waDb, WA_QUERIES))
 
         private fun readFile(
             file: File,
