@@ -69,6 +69,8 @@ fun ArchiveImportScreen(
             onResult = viewModel::onDocumentsSelected,
         )
     val completedResult = (state.jobState as? ArchiveImportJobState.Completed)?.result
+    val jobBusy =
+        state.jobState is ArchiveImportJobState.Running || state.jobState is ArchiveImportJobState.AwaitingChatDecisions
 
     LaunchedEffect(completedResult) {
         if (completedResult?.liteModeReady == true) {
@@ -112,7 +114,7 @@ fun ArchiveImportScreen(
 
             OutlinedButton(
                 onClick = { picker.launch(arrayOf("*/*")) },
-                enabled = !state.isScanning && state.jobState !is ArchiveImportJobState.Running,
+                enabled = !state.isScanning && !jobBusy,
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -255,7 +257,7 @@ fun ArchiveImportScreen(
                 state.groups.forEach { group ->
                     ArchiveImportGroupCard(
                         group = group,
-                        enabled = state.jobState !is ArchiveImportJobState.Running,
+                        enabled = !jobBusy,
                         onImport = {
                             if (group.volumes.any { it.header.encrypted }) {
                                 passphrasePromptGroup = group
@@ -314,23 +316,12 @@ fun ArchiveImportScreen(
         )
     }
 
-    val pendingReplacement =
-        (state.jobState as? ArchiveImportJobState.AwaitingReplacementConfirmation)?.group
-    if (pendingReplacement != null) {
-        AlertDialog(
-            onDismissRequest = viewModel::dismissReplacementConfirmation,
-            title = { Text(stringResource(R.string.archive_import_replace_title)) },
-            text = { Text(stringResource(R.string.archive_import_replace_message)) },
-            confirmButton = {
-                TextButton(onClick = viewModel::confirmReplacement) {
-                    Text(stringResource(R.string.archive_import_replace_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::dismissReplacementConfirmation) {
-                    Text(stringResource(R.string.dialog_cancel))
-                }
-            },
+    val pendingChats = (state.jobState as? ArchiveImportJobState.AwaitingChatDecisions)?.prompt
+    if (pendingChats != null) {
+        ArchiveImportChatsDialog(
+            prompt = pendingChats,
+            onConfirm = viewModel::submitChatDecisions,
+            onCancel = viewModel::cancelChatDecisions,
         )
     }
 }

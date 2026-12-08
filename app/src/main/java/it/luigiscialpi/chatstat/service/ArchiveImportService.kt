@@ -12,14 +12,13 @@ import androidx.core.app.NotificationCompat
 import dagger.hilt.android.AndroidEntryPoint
 import it.luigiscialpi.chatstat.MainActivity
 import it.luigiscialpi.chatstat.R
-import it.luigiscialpi.chatstat.data.archive.ArchiveImportGroup
+import it.luigiscialpi.chatstat.data.archive.ArchiveImportCancelledException
 import it.luigiscialpi.chatstat.data.archive.ArchiveImportJobState
 import it.luigiscialpi.chatstat.data.archive.ArchiveImportProgress
 import it.luigiscialpi.chatstat.data.archive.ArchiveImportStage
 import it.luigiscialpi.chatstat.data.archive.ArchiveImportStatus
 import it.luigiscialpi.chatstat.data.archive.ArchiveImporter
 import it.luigiscialpi.chatstat.data.archive.ArchivePassphraseHolder
-import it.luigiscialpi.chatstat.data.archive.ArchiveReplacementConfirmationRequired
 import it.luigiscialpi.chatstat.data.archive.InvalidArchiveFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -125,10 +124,9 @@ class ArchiveImportService : Service() {
         importJob =
             serviceScope.launch {
                 val passphrase = ArchivePassphraseHolder.takeImport(archiveId.toString())
-                var group: ArchiveImportGroup? = null
                 try {
                     val groups = archiveImporter.scan(uriStrings.map(Uri::parse))
-                    group =
+                    val group =
                         groups.singleOrNull { it.archiveId == archiveId }
                             ?: throw InvalidArchiveFile("Selected archive group was not found")
                     val result =
@@ -136,13 +134,15 @@ class ArchiveImportService : Service() {
                             group = group,
                             replaceExistingLite = replaceExistingLite,
                             passphrase = passphrase,
+                            resolveChatDecisions = { prompt ->
+                                notificationManager.notify(NOTIFICATION_ID, buildWaitingNotification())
+                                ArchiveImportStatus.awaitDecisions(prompt)
+                            },
                             onProgress = { progress -> publishProgress(archiveId, progress) },
                         )
                     ArchiveImportStatus.publish(ArchiveImportJobState.Completed(result))
-                } catch (e: ArchiveReplacementConfirmationRequired) {
-                    group?.let {
-                        ArchiveImportStatus.publish(ArchiveImportJobState.AwaitingReplacementConfirmation(it))
-                    } ?: ArchiveImportStatus.publish(ArchiveImportJobState.Failed(e))
+                } catch (e: ArchiveImportCancelledException) {
+                    ArchiveImportStatus.reset()
                 } catch (e: CancellationException) {
                     ArchiveImportStatus.publish(
                         ArchiveImportJobState.Failed(IOException("Archive import was cancelled", e)),
@@ -205,6 +205,18 @@ class ArchiveImportService : Service() {
                     getString(R.string.archive_import_notification_media, progress.currentVolumeIndex)
                 else -> getString(R.string.archive_import_notification_starting)
             }
+        val progressInt = progress.percent?.let { (it * 100).roundToInt().coerceIn(0, 100) } ?: 0
+        return notificationBuilder(text)
+            .setProgress(100, progressInt, progress.percent == null)
+            .build()
+    }
+
+    private fun buildWaitingNotification(): Notification =
+        notificationBuilder(getString(R.string.archive_import_notification_waiting))
+            .setProgress(0, 0, false)
+            .build()
+
+    private fun notificationBuilder(text: String): NotificationCompat.Builder {
         val pendingIntent =
             PendingIntent.getActivity(
                 this,
@@ -214,17 +226,14 @@ class ArchiveImportService : Service() {
                 },
                 PendingIntent.FLAG_IMMUTABLE,
             )
-        val progressInt = progress.percent?.let { (it * 100).roundToInt().coerceIn(0, 100) } ?: 0
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.archive_import_notification_title))
             .setContentText(text)
             .setSmallIcon(R.drawable.ic_launcher)
             .setOngoing(true)
-            .setProgress(100, progressInt, progress.percent == null)
             .setContentIntent(pendingIntent)
             .setPriority(NotificationCompat.PRIORITY_LOW)
-            .build()
     }
 }
 

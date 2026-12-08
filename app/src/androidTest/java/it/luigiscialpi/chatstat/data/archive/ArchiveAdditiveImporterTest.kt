@@ -28,7 +28,7 @@ class ArchiveAdditiveImporterTest {
     fun importsIntoEmptyLiteWithReliableRootIds() =
         withFixture { fixture ->
             val core = fixture.createCore("first", ArchiveSource.ROOT, this::populateFirstArchive)
-            fixture.additive.importIntoEmptyLite(volumeDocument(core))
+            fixture.additive.importWithDecisions(volumeDocument(core))
 
             val database = fixture.targetDatabase.getOrCreate()
             assertEquals(1L, scalar(database, "SELECT COUNT(*) FROM chat"))
@@ -41,7 +41,7 @@ class ArchiveAdditiveImporterTest {
     @Test
     fun mergesSecondArchiveWithoutDuplicatesAndKeepsExistingData() =
         withFixture { fixture ->
-            fixture.additive.importIntoEmptyLite(
+            fixture.additive.importWithDecisions(
                 volumeDocument(fixture.createCore("first", ArchiveSource.ROOT, this::populateFirstArchive)),
             )
             File(fixture.targetContext.filesDir, "avatars/alice.jpg").apply {
@@ -84,7 +84,7 @@ class ArchiveAdditiveImporterTest {
     @Test
     fun concurrentLiteWriteAbortsAndLeavesLiteIntact() =
         withFixture { fixture ->
-            fixture.additive.importIntoEmptyLite(
+            fixture.additive.importWithDecisions(
                 volumeDocument(fixture.createCore("first", ArchiveSource.ROOT, this::populateFirstArchive)),
             )
             val second = fixture.createCore("second", ArchiveSource.ROOT, this::populateSecondArchive)
@@ -105,6 +105,83 @@ class ArchiveAdditiveImporterTest {
             assertEquals(1L, scalar(database, "SELECT COUNT(*) FROM chat"))
             assertEquals(3L, scalar(database, "SELECT COUNT(*) FROM message"))
             assertEquals(1L, scalar(database, "SELECT COUNT(*) FROM lite_archive"))
+            assertEquals(0, fixture.stagingDirectories().size)
+        }
+
+    @Test
+    fun resolverReceivesDescribedConflictsAndItsChoicesAreApplied() =
+        withFixture { fixture ->
+            fixture.additive.importWithDecisions(
+                volumeDocument(fixture.createCore("first", ArchiveSource.ROOT, this::populateFirstArchive)),
+            )
+            val second = fixture.createCore("second", ArchiveSource.ROOT, this::populateSecondArchive)
+            var prompt: ArchiveImportPrompt? = null
+
+            fixture.additive.importWithDecisions(
+                volumeDocument(second),
+                resolver = { received ->
+                    prompt = received
+                    received.conflicts.map { conflict ->
+                        ArchiveImportChatDecision(
+                            incomingChatId = conflict.incomingChatId,
+                            action = ArchiveImportChatAction.MERGE,
+                            targetChatId = conflict.candidates.single().chatId,
+                        )
+                    }
+                },
+            )
+
+            val received = requireNotNull(prompt)
+            assertEquals(1, received.newChatCount)
+            val conflict = received.conflicts.single()
+            assertEquals("Alice chat", conflict.title)
+            assertEquals(3L, conflict.messageCount)
+            assertEquals(ArchiveImportChatAction.SKIP, conflict.defaultAction)
+            assertEquals(2L, conflict.candidates.single().messageCount)
+            assertTrue(conflict.candidates.single().hasSharedMessages)
+
+            val database = fixture.targetDatabase.getOrCreate()
+            assertEquals(2L, scalar(database, "SELECT COUNT(*) FROM chat"))
+            assertEquals(4L, scalar(database, "SELECT COUNT(*) FROM message"))
+            assertEquals(0, fixture.stagingDirectories().size)
+        }
+
+    @Test
+    fun cancellingTheChoiceLeavesLiteUntouchedAndCleansStaging() =
+        withFixture { fixture ->
+            fixture.additive.importWithDecisions(
+                volumeDocument(fixture.createCore("first", ArchiveSource.ROOT, this::populateFirstArchive)),
+            )
+            val second = fixture.createCore("second", ArchiveSource.ROOT, this::populateSecondArchive)
+
+            try {
+                fixture.additive.importWithDecisions(volumeDocument(second), resolver = { null })
+                fail("Expected ArchiveImportCancelledException")
+            } catch (_: ArchiveImportCancelledException) {
+            }
+
+            val database = fixture.targetDatabase.getOrCreate()
+            assertEquals(1L, scalar(database, "SELECT COUNT(*) FROM chat"))
+            assertEquals(2L, scalar(database, "SELECT COUNT(*) FROM message"))
+            assertEquals(1L, scalar(database, "SELECT COUNT(*) FROM lite_archive"))
+            assertEquals(0, fixture.stagingDirectories().size)
+        }
+
+    @Test
+    fun conflictsWithoutAResolverStopBeforeAnyChange() =
+        withFixture { fixture ->
+            fixture.additive.importWithDecisions(
+                volumeDocument(fixture.createCore("first", ArchiveSource.ROOT, this::populateFirstArchive)),
+            )
+            val second = fixture.createCore("second", ArchiveSource.ROOT, this::populateSecondArchive)
+
+            try {
+                fixture.additive.importWithDecisions(volumeDocument(second))
+                fail("Expected ArchiveReplacementConfirmationRequired")
+            } catch (_: ArchiveReplacementConfirmationRequired) {
+            }
+
+            assertEquals(1L, scalar(fixture.targetDatabase.getOrCreate(), "SELECT COUNT(*) FROM chat"))
             assertEquals(0, fixture.stagingDirectories().size)
         }
 

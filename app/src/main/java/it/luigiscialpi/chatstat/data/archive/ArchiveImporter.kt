@@ -60,6 +60,7 @@ class ArchiveImporter
             group: ArchiveImportGroup,
             replaceExistingLite: Boolean,
             passphrase: CharArray? = null,
+            resolveChatDecisions: ArchiveChatDecisionResolver? = null,
             onProgress: (ArchiveImportProgress) -> Unit = {},
         ): ArchiveImportResult =
             withContext(Dispatchers.IO) {
@@ -103,15 +104,15 @@ class ArchiveImporter
                             ArchiveImportStage.CORE,
                             if (volume.sizeBytes != null && volume.sizeBytes > 0L) 0f else null,
                         )
-                        // Lite vuoto: import additivo (id Root affidabili per i merge futuri).
-                        // Lite con dati: resta la conferma di sostituzione fino al dialogo per chat.
+                        // Import additivo di default (anche su Lite vuoto, per avere id Root affidabili).
+                        // La sostituzione dell'intero Lite resta solo come richiesta esplicita.
                         manifest =
-                            if (replaceExistingLite || liteDatabase.hasChatData()) {
-                                coreInstaller.importCore(volume, replaceExistingLite, passphrase) { percent ->
+                            if (replaceExistingLite) {
+                                coreInstaller.importCore(volume, replaceExistingLite = true, passphrase) { percent ->
                                     publishVolumeProgress(volume, ArchiveImportStage.CORE, percent)
                                 }
                             } else {
-                                additiveImporter.importIntoEmptyLite(volume, passphrase) { percent ->
+                                additiveImporter.importWithDecisions(volume, passphrase, resolveChatDecisions) { percent ->
                                     publishVolumeProgress(volume, ArchiveImportStage.CORE, percent)
                                 }
                             }
