@@ -303,10 +303,18 @@ class ArchiveImporterEndToEndTest {
                         streamFactory = PlainArchiveStreamFactory,
                     )
                 val mediaInstaller = ArchiveMediaInstaller(targetContext, PlainArchiveStreamFactory)
+                val additiveImporter =
+                    ArchiveAdditiveImporter(
+                        targetDatabase,
+                        coreInstaller,
+                        BadgeUnlockStore(targetContext),
+                        SenderColorOverrideStore(targetContext),
+                    )
                 val importer =
                     ArchiveImporter(
                         targetContext,
                         coreInstaller,
+                        additiveImporter,
                         mediaInstaller,
                         targetDatabase,
                         analyticsRepository,

@@ -25,10 +25,21 @@ import java.util.zip.ZipInputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private class ArchiveRollbackException(
+internal class ArchiveRollbackException(
     val recoveryDirectory: File,
     cause: Throwable,
 ) : IOException("Archive rollback incomplete; recovery data remains in ${recoveryDirectory.absolutePath}", cause)
+
+/** Core estratto e validato nello staging; chi lo riceve deve installarlo o chiamare discardPrepared. */
+internal class PreparedArchiveCore(
+    val stagingRoot: File,
+    val msgstoreDb: File,
+    val waDb: File,
+    val stagedAvatars: File?,
+    val manifest: ArchiveManifest,
+    val badges: ArchivedBadgeUnlocks,
+    val senderColors: ArchivedSenderColorOverrides,
+)
 
 @Singleton
 class ArchiveCoreInstaller
@@ -52,20 +63,76 @@ class ArchiveCoreInstaller
                 importCoreOnIo(volume, replaceExistingLite, passphrase, onProgress)
             }
 
+        internal suspend fun prepareCore(
+            volume: ArchiveVolumeDocument,
+            passphrase: CharArray? = null,
+            onProgress: (Float?) -> Unit = {},
+        ): PreparedArchiveCore =
+            withContext(Dispatchers.IO) {
+                prepareCoreOnIo(volume, passphrase, onProgress)
+            }
+
+        internal fun discardPrepared(prepared: PreparedArchiveCore) {
+            if (prepared.stagingRoot.exists() && !prepared.stagingRoot.deleteRecursively()) {
+                throw IOException("Unable to clean temporary archive import files")
+            }
+        }
+
         private suspend fun importCoreOnIo(
             volume: ArchiveVolumeDocument,
             replaceExistingLite: Boolean,
             passphrase: CharArray?,
             onProgress: (Float?) -> Unit,
         ): ArchiveManifest {
+            currentCoroutineContext().ensureActive()
+            if (liteDatabase.hasChatData() && !replaceExistingLite) {
+                throw ArchiveReplacementConfirmationRequired()
+            }
+
+            val prepared = prepareCoreOnIo(volume, passphrase, onProgress)
+            var preserveStagingRoot = false
+            var operationFailure: Exception? = null
+            try {
+                currentCoroutineContext().ensureActive()
+                val stagedAvatarInstall =
+                    prepared.stagedAvatars?.let {
+                        buildMergedAvatarDirectory(prepared.stagingRoot, it, overwriteExisting = true)
+                    }
+
+                installCoreFiles(
+                    stagingRoot = prepared.stagingRoot,
+                    msgstoreDb = prepared.msgstoreDb,
+                    waDb = prepared.waDb,
+                    avatars = stagedAvatarInstall,
+                    badges = prepared.badges,
+                    senderColors = prepared.senderColors,
+                )
+                return prepared.manifest
+            } catch (e: ArchiveRollbackException) {
+                preserveStagingRoot = true
+                operationFailure = e
+                throw e
+            } catch (e: Exception) {
+                operationFailure = e
+                throw e
+            } finally {
+                if (!preserveStagingRoot && prepared.stagingRoot.exists() && !prepared.stagingRoot.deleteRecursively()) {
+                    val cleanupError = IOException("Unable to clean temporary archive import files")
+                    operationFailure?.addSuppressed(cleanupError) ?: throw cleanupError
+                }
+            }
+        }
+
+        private suspend fun prepareCoreOnIo(
+            volume: ArchiveVolumeDocument,
+            passphrase: CharArray?,
+            onProgress: (Float?) -> Unit,
+        ): PreparedArchiveCore {
             val coroutineContext = currentCoroutineContext()
             coroutineContext.ensureActive()
             val expectedHeader = volume.header
             if (expectedHeader.role != ArchiveVolumeRole.CORE || expectedHeader.volumeIndex != 0) {
                 throw InvalidArchiveFile("Selected core volume has an invalid header")
-            }
-            if (liteDatabase.hasChatData() && !replaceExistingLite) {
-                throw ArchiveReplacementConfirmationRequired()
             }
 
             ArchiveStorageGuard(context.filesDir).requireSpace(volume.sizeBytes ?: 0L)
@@ -76,7 +143,7 @@ class ArchiveCoreInstaller
             val stagedAvatars = File(payloadDirectory, "avatars")
             ensureDirectory(payloadDirectory)
 
-            var preserveStagingRoot = false
+            var prepared: PreparedArchiveCore? = null
             var operationFailure: Exception? = null
             var manifestBytes: ByteArray? = null
             var badgeBytes: ByteArray? = null
@@ -169,31 +236,23 @@ class ArchiveCoreInstaller
                 }
 
                 coroutineContext.ensureActive()
-                val stagedAvatarInstall =
-                    if (stagedAvatars.exists()) {
-                        buildMergedAvatarDirectory(stagingRoot, stagedAvatars)
-                    } else {
-                        null
-                    }
-
-                installCoreFiles(
-                    stagingRoot = stagingRoot,
-                    msgstoreDb = msgstoreDb,
-                    waDb = waDb,
-                    avatars = stagedAvatarInstall,
-                    badges = badges,
-                    senderColors = senderColors,
-                )
-                return manifest
-            } catch (e: ArchiveRollbackException) {
-                preserveStagingRoot = true
-                operationFailure = e
-                throw e
+                val result =
+                    PreparedArchiveCore(
+                        stagingRoot = stagingRoot,
+                        msgstoreDb = msgstoreDb,
+                        waDb = waDb,
+                        stagedAvatars = stagedAvatars.takeIf { it.exists() },
+                        manifest = manifest,
+                        badges = badges,
+                        senderColors = senderColors,
+                    )
+                prepared = result
+                return result
             } catch (e: Exception) {
                 operationFailure = e
                 throw e
             } finally {
-                if (!preserveStagingRoot && stagingRoot.exists() && !stagingRoot.deleteRecursively()) {
+                if (prepared == null && stagingRoot.exists() && !stagingRoot.deleteRecursively()) {
                     val cleanupError = IOException("Unable to clean temporary archive import files")
                     operationFailure?.addSuppressed(cleanupError) ?: throw cleanupError
                 }
@@ -284,9 +343,10 @@ class ArchiveCoreInstaller
             }
         }
 
-        private suspend fun buildMergedAvatarDirectory(
+        internal suspend fun buildMergedAvatarDirectory(
             stagingRoot: File,
             importedAvatars: File,
+            overwriteExisting: Boolean,
         ): File {
             val currentAvatars = File(context.filesDir, "avatars")
             if (currentAvatars.exists() && !currentAvatars.isDirectory) {
@@ -296,15 +356,16 @@ class ArchiveCoreInstaller
             val mergedAvatars = File(stagingRoot, "avatars-install")
             ensureDirectory(mergedAvatars)
             if (currentAvatars.isDirectory) {
-                copyDirectoryContents(currentAvatars, mergedAvatars)
+                copyDirectoryContents(currentAvatars, mergedAvatars, overwriteExisting = true)
             }
-            copyDirectoryContents(importedAvatars, mergedAvatars)
+            copyDirectoryContents(importedAvatars, mergedAvatars, overwriteExisting)
             return mergedAvatars
         }
 
         private suspend fun copyDirectoryContents(
             source: File,
             destination: File,
+            overwriteExisting: Boolean,
         ) {
             val canonicalSource = source.canonicalFile
             val coroutineContext = currentCoroutineContext()
@@ -321,6 +382,7 @@ class ArchiveCoreInstaller
                 if (sourceFile.isDirectory) {
                     ensureDirectory(target)
                 } else {
+                    if (!overwriteExisting && target.exists()) continue
                     ensureDirectory(requireNotNull(target.parentFile))
                     sourceFile.inputStream().use { input ->
                         target.outputStream().use { output ->
@@ -331,13 +393,19 @@ class ArchiveCoreInstaller
             }
         }
 
-        private suspend fun installCoreFiles(
+        /**
+         * Sostituisce i file Lite con quelli dello staging; ripristina i backup in caso di errore.
+         * [afterLiteClosed] gira dopo la chiusura del Lite e prima di spostare qualsiasi file:
+         * un'eccezione li' lascia il Lite attuale intatto.
+         */
+        internal suspend fun installCoreFiles(
             stagingRoot: File,
             msgstoreDb: File,
             waDb: File,
             avatars: File?,
             badges: ArchivedBadgeUnlocks,
             senderColors: ArchivedSenderColorOverrides,
+            afterLiteClosed: () -> Unit = {},
         ) {
             val coroutineContext = currentCoroutineContext()
             val oldRootBadges = badgeUnlockStore.read(isLiteMode = false)
@@ -361,6 +429,7 @@ class ArchiveCoreInstaller
             try {
                 coroutineContext.ensureActive()
                 liteDatabase.close()
+                afterLiteClosed()
                 targets.forEach { target ->
                     coroutineContext.ensureActive()
                     if (!target.exists()) return@forEach

@@ -23,6 +23,7 @@ class ArchiveImporter
     constructor(
         @ApplicationContext private val context: Context,
         private val coreInstaller: ArchiveCoreInstaller,
+        private val additiveImporter: ArchiveAdditiveImporter,
         private val mediaInstaller: ArchiveMediaInstaller,
         private val liteDatabase: LiteDatabase,
         private val analyticsRepository: AnalyticsRepository,
@@ -102,9 +103,17 @@ class ArchiveImporter
                             ArchiveImportStage.CORE,
                             if (volume.sizeBytes != null && volume.sizeBytes > 0L) 0f else null,
                         )
+                        // Lite vuoto: import additivo (id Root affidabili per i merge futuri).
+                        // Lite con dati: resta la conferma di sostituzione fino al dialogo per chat.
                         manifest =
-                            coreInstaller.importCore(volume, replaceExistingLite, passphrase) { percent ->
-                                publishVolumeProgress(volume, ArchiveImportStage.CORE, percent)
+                            if (replaceExistingLite || liteDatabase.hasChatData()) {
+                                coreInstaller.importCore(volume, replaceExistingLite, passphrase) { percent ->
+                                    publishVolumeProgress(volume, ArchiveImportStage.CORE, percent)
+                                }
+                            } else {
+                                additiveImporter.importIntoEmptyLite(volume, passphrase) { percent ->
+                                    publishVolumeProgress(volume, ArchiveImportStage.CORE, percent)
+                                }
                             }
                         coreImported = true
                         dataChanged = true
