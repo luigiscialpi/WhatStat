@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">WhatStat</string>
+    <string name="app_name">ChatStat</string>
 
     <!-- Navigation & Common -->
     <string name="back_desc">Indietro</string>
@@ -61,7 +61,7 @@
     <string name="click_year_prefix">Anno %s</string>
 
     <!-- Setup Screen -->
-    <string name="setup_title">WhatStat</string>
+    <string name="setup_title">ChatStat</string>
     <string name="setup_subtitle">Analisi completa delle tue chat WhatsApp.\nTutti i dati rimangono sul dispositivo.</string>
     <string name="tab_lite">Lite</string>
     <string name="tab_root">Root</string>
@@ -107,7 +107,7 @@
     <string name="lite_guide_step1">Apri WhatsApp sul tuo dispositivo.</string>
     <string name="lite_guide_step2">Apri una chat, tocca i tre puntini (...) in alto a destra, poi tocca Esporta chat.</string>
     <string name="lite_guide_step3">Scegli Senza media o Includi media &lt;b&gt;(consigliato!)&lt;/b&gt;, poi tocca Condividi.</string>
-    <string name="lite_guide_step4">Nel menu di condivisione seleziona WhatStat: la chat verrà importata automaticamente. In alternativa, salva il file ZIP (o puoi fartelo inviare da un amico!) e importalo manualmente con il pulsante qui sotto.</string>
+    <string name="lite_guide_step4">Nel menu di condivisione seleziona ChatStat: la chat verrà importata automaticamente. In alternativa, salva il file ZIP (o puoi fartelo inviare da un amico!) e importalo manualmente con il pulsante qui sotto.</string>
     <string name="start_analysis">Inizia analisi</string>
     <string name="decrypt_db_button">Decifra Database</string>
     <string name="button_replace">Sostituisci</string>
@@ -142,7 +142,7 @@
 
     <!-- Errors (Service) -->
     <string name="error_root_not_available">Root non disponibile. Assicurati che Magisk sia installato e che l\'app abbia i permessi root.</string>
-    <string name="error_root_not_granted">Permessi root negati. Apri Magisk e concedi i permessi a WhatStat.</string>
+    <string name="error_root_not_granted">Permessi root negati. Apri Magisk e concedi i permessi a ChatStat.</string>
     <string name="error_key_not_found">File chiave non trovato. WhatsApp è installato?</string>
     <string name="error_crypt14_not_found">Database cifrato non trovato. Assicurati che il backup locale sia attivo in WhatsApp.</string>
     <string name="error_crypt15_detected">Rilevato backup crypt15 (E2E). Disattiva il backup crittografato end-to-end nelle impostazioni di WhatsApp.</string>
@@ -257,6 +257,10 @@
     <string name="type_images">Immagini</string>
     <string name="type_videos">Video</string>
     <string name="type_audio">Audio</string>
+    <string name="media_filter_all">Tutti</string>
+    <string name="media_filter_count">%1$s (%2$d)</string>
+    <string name="media_items_count">%1$d elementi</string>
+    <string name="media_gallery_empty">Nessun media trovato</string>
     <string name="type_docs">Documenti</string>
     <string name="unit_mb">MB</string>
     <string name="unit_gb">GB</string>
@@ -335,15 +339,17 @@
     <string name="tutorial_next">Avanti</string>
     <string name="tutorial_start">Inizia</string>
     <string name="tutorial_next_wait">Aspetta %ds</string>
-    <string name="tutorial_title_welcome">Benvenuto in WhatStat</string>
+    <string name="tutorial_title_welcome">Benvenuto in ChatStat</string>
     <string name="tutorial_desc_welcome">Analizza le tue chat WhatsApp in sicurezza. I tuoi dati non lasciano mai il dispositivo.</string>
+    <string name="tutorial_migration_note_title">WhatStat ora si chiama ChatStat</string>
+    <string name="tutorial_migration_note">ChatStat è la continuazione di WhatStat: la stessa app, ma migliorata. I dati non si trasferiscono, quindi per ritrovare le statistiche importa di nuovo le chat. Poi potrai disinstallare WhatStat.</string>
     <string name="tutorial_title_modes">Due modalità</string>
     <string name="tutorial_desc_modes">Root: analisi completa dal database live. Lite: importa il file ZIP creato da WhatsApp con Esporta chat, senza root.</string>
     <string name="tutorial_title_import">Come importare una chat</string>
     <string name="tutorial_import_step_1">Apri WhatsApp sul tuo dispositivo.</string>
     <string name="tutorial_import_step_2">Apri una chat, tocca i tre puntini (...) in alto a destra, poi tocca Esporta chat.</string>
     <string name="tutorial_import_step_3">Scegli Includi media (consigliato), poi tocca Condividi.</string>
-    <string name="tutorial_import_step_4">Seleziona WhatStat dal menu di condivisione, oppure salva lo ZIP e importalo manualmente.</string>
+    <string name="tutorial_import_step_4">Seleziona ChatStat dal menu di condivisione, oppure salva lo ZIP e importalo manualmente.</string>
     <string name="tutorial_title_dashboard">Dashboard e statistiche</string>
     <string name="tutorial_desc_dashboard">Guarda totali, grafici attività, breakdown per mittente e trend in un colpo d\'occhio.</string>
     <string name="tutorial_title_radar">Radar parole</string>
@@ -364,7 +370,7 @@
     <string name="tutorial_desc_ready">Tocca Inizia per avviare la tua prima analisi. Puoi riaprire questo tutorial dal menu in qualsiasi momento.</string>
 
     <!-- Drawer -->
-    <string name="drawer_app_name">WhatStat</string>
+    <string name="drawer_app_name">ChatStat</string>
     <string name="whatstat_drawer_theme">Tema App</string>
     <string name="whatstat_drawer_language">Cambia Lingua</string>
     <string name="whatstat_drawer_cache">Elimina Dati</string>
@@ -385,10 +391,10 @@
     <string name="dialog_clear_data_message_both">Verranno eliminati definitivamente tutti i dati: database Root, tutte le chat Lite importate, i file media e la cache. Sarà necessario rieseguire il setup.</string>
     <string name="dialog_clear">Elimina</string>
     <string name="dialog_about_title">Informazioni</string>
-    <string name="dialog_about_message">WhatStat\nVersione: %s\n\nWhatStat elabora le tue chat WhatsApp interamente in locale. Nessun dato viene inviato a server esterni.</string>
+    <string name="dialog_about_message">ChatStat\nVersione: %s\n\nChatStat elabora le tue chat WhatsApp interamente in locale. Nessun dato viene inviato a server esterni.</string>
     <string name="dialog_close">Chiudi</string>
     <string name="force_update_dialog_title">Aggiornamento richiesto</string>
-    <string name="force_update_dialog_message_default">È disponibile una nuova versione di WhatStat. Aggiorna per continuare.</string>
+    <string name="force_update_dialog_message_default">È disponibile una nuova versione di ChatStat. Aggiorna per continuare.</string>
     <string name="force_update_dialog_button">Aggiorna</string>
     <string name="loading_calculating">Calcolo in corso...</string>
 
@@ -403,7 +409,7 @@
 
     <!-- New DB Update -->
     <string name="new_db_available_title">Nuovo backup rilevato</string>
-    <string name="new_db_available_desc">È disponibile un nuovo backup di WhatsApp. Vuoi aggiornare i dati di WhatStat?</string>
+    <string name="new_db_available_desc">È disponibile un nuovo backup di WhatsApp. Vuoi aggiornare i dati di ChatStat?</string>
     <string name="new_db_update_button">Aggiorna adesso</string>
 
     <!-- Lite fallback chat names -->
@@ -414,7 +420,7 @@
     <string name="used_n_times">Usato %1$s volte</string>
 
     <!-- SetupService notification -->
-    <string name="setup_service_channel_name">Setup WhatStat</string>
+    <string name="setup_service_channel_name">Setup ChatStat</string>
     <string name="setup_service_channel_desc">Mostra l\'avanzamento della decifratura</string>
     <string name="setup_service_notif_title">Decifratura Database</string>
     <string name="setup_service_progress">Progresso: %d%%</string>
@@ -558,9 +564,194 @@
     <string name="highlight_reply_average_detail">Risposta media: %1$s</string>
     <string name="highlight_you_start_most_detail">Il %1$d%% delle conversazioni le inizi tu</string>
     <string name="monthly_reminder_notif_title">Le tue statistiche ti aspettano!</string>
-    <string name="monthly_reminder_notif_body">Non apri WhatStat da un po\'. Tocca per aggiornare le statistiche delle tue chat.</string>
+    <string name="monthly_reminder_notif_body">Non apri ChatStat da un po\'. Tocca per aggiornare le statistiche delle tue chat.</string>
     <string name="monthly_reminder_notif_channel_name">Promemoria mensile</string>
     <string name="monthly_reminder_notif_channel_desc">Promemoria mensile per controllare le statistiche di WhatsApp</string>
     <string name="drawer_monthly_reminder">Promemoria mensile</string>
 
+    <string name="archive_import_title">Ripristina archivio ChatStat</string>
+    <string name="archive_import_entry">Ripristina da archivio</string>
+    <string name="archive_import_intro">Scegli dove si trovano i file dell\'archivio. Importa un gruppo alla volta.</string>
+    <string name="archive_import_source_files">File sul telefono</string>
+    <string name="archive_import_source_pc">Da PC</string>
+    <string name="archive_import_files_instructions">Per ripristinare un archivio completo, seleziona insieme il file core e tutti i volumi media. Gli archivi diversi appaiono in gruppi separati. Puoi importare i media mancanti in seguito.</string>
+    <string name="archive_import_select_files">Seleziona file archivio</string>
+    <string name="archive_import_groups_title">Gruppi archivio</string>
+    <string name="archive_import_archive_id">Archivio %1$s</string>
+    <string name="archive_import_group_summary">Core: %1$s; volumi media: %2$s</string>
+    <string name="archive_import_core_present">incluso</string>
+    <string name="archive_import_core_missing">non selezionato</string>
+    <string name="archive_import_no_media">nessuno</string>
+    <string name="archive_import_import_button">Importa gruppo</string>
+    <string name="archive_import_total_size">Dimensione dei file selezionati: %1$s</string>
+    <string name="archive_import_size_unavailable">Dimensione non disponibile</string>
+    <string name="archive_import_encrypted_notice">Archivio cifrato (richiede passphrase).</string>
+    <string name="archive_import_notification_title">Ripristino archivio ChatStat</string>
+    <string name="archive_import_notification_starting">Avvio importazione archivio...</string>
+    <string name="archive_import_notification_scanning">Verifica file archivio...</string>
+    <string name="archive_import_notification_core">Ripristino dati core...</string>
+    <string name="archive_import_notification_media">Importazione volume media %1$d...</string>
+    <string name="archive_import_success">Archivio ripristinato. Puoi eliminare i file selezionati per liberare spazio.</string>
+    <string name="archive_import_media_only_success">Volumi media importati. Importa il core corrispondente per visualizzarli. Elimina i file sorgente selezionati per liberare spazio.</string>
+    <string name="archive_import_missing_media">Volumi media non selezionati: %1$s. Puoi importarli in seguito.</string>
+    <string name="archive_import_chats_title">Chat gia presenti su questo dispositivo</string>
+    <string name="archive_import_chats_intro">%1$d chat di questo archivio coincidono con chat gia presenti su questo dispositivo. Scegli cosa fare con ciascuna. %2$d chat nuove vengono aggiunte automaticamente.</string>
+    <string name="archive_import_chats_identity_note">L\'account WhatsApp di un archivio non puo essere verificato. Unisci solo se entrambe le chat appartengono allo stesso account.</string>
+    <string name="archive_import_skip_all">Salta tutte</string>
+    <string name="archive_import_merge_all">Unisci tutte</string>
+    <string name="archive_import_chat_unnamed">Chat senza nome</string>
+    <string name="archive_import_chat_summary">Archivio: %1$d messaggi</string>
+    <string name="archive_import_chat_summary_range">Archivio: %1$d messaggi, %2$s - %3$s</string>
+    <string name="archive_import_existing_info">Su questo dispositivo: %1$s (%2$d messaggi)</string>
+    <string name="archive_import_shared_hint">Alcuni messaggi sono gli stessi.</string>
+    <string name="archive_import_action_skip">Salta</string>
+    <string name="archive_import_action_merge">Unisci alla chat esistente</string>
+    <string name="archive_import_action_replace">Sostituisci la chat esistente</string>
+    <string name="archive_import_action_add">Importa come chat distinta</string>
+    <string name="archive_import_action_replace_warning">Sostituisci elimina i messaggi della chat esistente su questo dispositivo e usa al loro posto quelli dell\'archivio.</string>
+    <string name="archive_import_repeated_target">Due chat dell\'archivio puntano alla stessa chat esistente. Cambia una delle due.</string>
+    <string name="archive_import_chats_confirm">Continua</string>
+    <string name="archive_import_notification_waiting">In attesa delle tue scelte...</string>
+    <string name="archive_import_error_lite_changed">Le chat sono cambiate mentre l\'import veniva preparato. Nulla e stato modificato. Riprova.</string>
+    <string name="archive_import_error_storage">Spazio insufficiente. Servono %1$d MB; disponibili %2$d MB.</string>
+    <string name="archive_import_error_encrypted">Questo archivio e cifrato. L\'importazione con passphrase sara disponibile in un aggiornamento successivo.</string>
+    <string name="archive_import_error_version">Questa versione del formato archivio non e supportata.</string>
+    <string name="archive_import_error_invalid">Impossibile leggere l\'archivio selezionato. Controlla i file e riprova.</string>
+    <string name="archive_import_error_permission">Il provider non ha concesso l\'accesso permanente in lettura. Seleziona di nuovo i file o copiali nella memoria del dispositivo.</string>
+    <string name="archive_import_error_generic">Importazione non riuscita. Controlla lo spazio libero e l\'accesso ai file, poi riprova.</string>
+    <string name="archive_import_error_no_files">Nessun file archivio trovato. Seleziona almeno un file .chatstat.</string>
+    <string name="archive_lite_reset_warning">La cancellazione dei dati Lite elimina anche i volumi media importati da un archivio ChatStat. Esportali prima se vuoi conservarli.</string>
+    <string name="delete_chat_confirm_last_lite">Eliminare &quot;%1$s&quot; e tutti i suoi messaggi? E l\'ultima chat Lite. Verranno eliminati anche i media importati dall\'archivio e i dati Lite.</string>
+
+    <string name="archive_export_title">Esporta archivio ChatStat</string>
+    <string name="archive_export_entry">Esporta verso PC</string>
+    <string name="archive_export_intro">Scegli chat e media da salvare sul PC. Collega il telefono via USB: i volumi vengono trasmessi senza copie complete sul telefono.</string>
+    <string name="archive_export_requirements_title">Prima dell\'esportazione</string>
+    <string name="archive_export_requirement_receiver">Avvia il ricevitore ChatStat sul PC. Scegli una cartella di destinazione.</string>
+    <string name="archive_export_requirement_usb">Collega il telefono via USB e abilita il debug USB autorizzato.</string>
+    <string name="archive_export_requirement_folder">Copia in questa schermata porta e codice mostrati dal ricevitore.</string>
+    <string name="archive_export_requirement_transfer">Il PC salva i file chatstat-*.chatstat nella cartella scelta. Copia core e volumi media sul telefono di destinazione per importarli.</string>
+    <string name="archive_export_requirement_time">Database grandi o molti media possono richiedere diversi minuti o ore. Tieni il telefono collegato e in carica.</string>
+    <string name="archive_export_resume_title">Esportazioni interrotte</string>
+    <string name="archive_export_resume_item">Archivio %1$s</string>
+    <string name="archive_export_resume_summary">Volumi core: %1$d; volumi media: %2$d</string>
+    <string name="archive_export_resume">Riprendi</string>
+    <string name="archive_export_delete">Elimina job</string>
+    <string name="archive_export_source_title">Sorgente dati</string>
+    <string name="archive_export_source_root">Root</string>
+    <string name="archive_export_source_lite">Lite</string>
+    <string name="archive_export_period_title">Periodo</string>
+    <string name="archive_export_period_all">Sempre</string>
+    <string name="archive_export_period_30_days">Ultimi 30 giorni</string>
+    <string name="archive_export_media_types_title">Tipi media</string>
+    <string name="archive_export_media_image">Immagini</string>
+    <string name="archive_export_media_video">Video</string>
+    <string name="archive_export_media_audio">Audio</string>
+    <string name="archive_export_media_other">Altri file</string>
+    <string name="archive_export_chats_title">Chat</string>
+    <string name="archive_export_chats_all">Tutte le chat (%1$d)</string>
+    <string name="archive_export_chats_selected_count">%1$d di %2$d chat selezionate</string>
+    <string name="archive_export_chats_choose">Seleziona chat...</string>
+    <string name="archive_export_chats_search">Cerca chat</string>
+    <string name="archive_export_chats_filter_all">Tutte</string>
+    <string name="archive_export_chats_filter_groups">Gruppi</string>
+    <string name="archive_export_chats_filter_individuals">Individuali</string>
+    <string name="archive_export_chats_sort_recent">Recenti</string>
+    <string name="archive_export_chats_sort_messages">Messaggi</string>
+    <string name="archive_export_chats_sort_name">Nome</string>
+    <string name="archive_export_chats_select_shown">Seleziona risultati</string>
+    <string name="archive_export_chats_deselect_shown">Deseleziona risultati</string>
+    <string name="archive_export_chats_empty">Nessuna chat trovata</string>
+    <string name="archive_export_chats_done">Fine</string>
+    <string name="archive_export_chat_message_count">%1$d messaggi</string>
+    <string name="archive_export_advanced_show">Opzioni avanzate</string>
+    <string name="archive_export_advanced_hide">Nascondi opzioni avanzate</string>
+    <string name="archive_export_volume_title">Dimensione volume media</string>
+    <string name="archive_export_volume_mb">%1$d MB</string>
+    <string name="archive_export_volume_gb">%1$d GB</string>
+    <string name="archive_export_volume_gb_35">3.5 GB</string>
+    <string name="archive_export_pc_title">Ricevitore PC</string>
+    <string name="archive_export_guide_title">Come preparo il PC?</string>
+    <string name="archive_export_guide_step1">1. Sul computer scarica e apri il ricevitore ChatStat da questa pagina:</string>
+    <string name="archive_export_guide_step2">2. Collega il telefono al computer via USB, attiva il debug USB e autorizza il computer. Nel ricevitore scegli una cartella di destinazione e avvialo.</string>
+    <string name="archive_export_guide_step3">3. Scrivi qui sotto la porta e il codice mostrati dal ricevitore, poi avvia l\'esportazione.</string>
+    <string name="archive_export_guide_unsigned">Il ricevitore non e firmato: la prima volta il computer potrebbe mostrare un avviso di sicurezza. La pagina di download spiega come aprirlo.</string>
+    <string name="archive_export_guide_plaintext">L\'archivio esportato non e cifrato: contiene le tue chat in chiaro. Tienilo al sicuro ed eliminalo quando non ti serve piu.</string>
+    <string name="archive_export_guide_open">Apri la pagina di download</string>
+    <string name="archive_export_guide_copy">Copia link</string>
+    <string name="archive_export_guide_share">Condividi link</string>
+    <string name="archive_export_guide_copied">Link copiato</string>
+    <string name="archive_export_guide_no_browser">Nessuna app puo aprire il link. Copialo e aprilo sul computer.</string>
+    <string name="archive_export_port">Porta</string>
+    <string name="archive_export_code">Codice di accoppiamento a 8 cifre</string>
+    <string name="archive_export_start">Avvia esportazione</string>
+    <string name="archive_export_prepare">Prepara esportazione</string>
+    <string name="archive_export_protection_title">Protezione archivio</string>
+    <string name="archive_export_passphrase_disclosure">Conserva la passphrase: servirà per importare l\'archivio.</string>
+    <string name="archive_export_resume_passphrase_hint">Inserisci la passphrase dell\'esportazione interrotta.</string>
+    <string name="archive_export_delete_title">Eliminare esportazione interrotta?</string>
+    <string name="archive_export_delete_message">Rimuove il job salvato da questo telefono. I volumi gia\' inviati al PC restano sul PC.</string>
+    <string name="archive_export_notification_title">Esportazione archivio ChatStat</string>
+    <string name="archive_export_notification_planning">Preparazione piano media...</string>
+    <string name="archive_export_notification_media">Invio volume media %1$d...</string>
+    <string name="archive_export_notification_core_preparation">Preparazione dati core...</string>
+    <string name="archive_export_notification_core">Invio dati core...</string>
+    <string name="archive_export_notification_complete">Esportazione completata</string>
+    <string name="archive_export_success">Archivio esportato nel ricevitore PC.</string>
+    <string name="archive_export_error_selection">Seleziona una sorgente, almeno una chat e un tipo media.</string>
+    <string name="archive_export_error_port">Inserisci una porta valida del ricevitore PC.</string>
+    <string name="archive_export_error_code">Inserisci il codice di accoppiamento a 8 cifre mostrato sul PC.</string>
+    <string name="archive_export_error_receiver_version">La versione del ricevitore PC non corrisponde a questa app. Scarica il ricevitore piu recente e riprova.</string>
+    <string name="archive_export_error_blocked">Il ricevitore ha bloccato questa sessione dopo troppi tentativi.</string>
+    <string name="archive_export_error_conflict">Uno volume diverso usa gia questo slot dell\'archivio.</string>
+    <string name="archive_export_error_receiver_storage">Spazio insufficiente sul PC. Servono %1$d MB; disponibili %2$d MB.</string>
+    <string name="archive_export_error_phone_storage">Spazio insufficiente sul telefono. Servono %1$d MB; disponibili %2$d MB.</string>
+    <string name="archive_export_error_delete">Impossibile eliminare il job di esportazione interrotto.</string>
+    <string name="archive_export_error_generic">Esportazione non riuscita. Controlla la connessione USB e il ricevitore PC, poi riprova.</string>
+    <string name="archive_export_notification_awaiting_confirmation">In attesa di conferma...</string>
+    <string name="archive_export_summary_title">Riepilogo esportazione</string>
+    <string name="archive_export_summary_files">File media: %1$d</string>
+    <string name="archive_export_summary_size">Dimensione totale: %1$s</string>
+    <string name="archive_export_summary_volumes">Volumi: %1$d (%2$d media + 1 core)</string>
+    <string name="archive_export_summary_eta">Tempo stimato (stima): %1$s</string>
+    <string name="archive_export_summary_eta_under_minute">&lt; 1 min</string>
+    <string name="archive_export_summary_eta_minutes">~%1$d min</string>
+    <string name="archive_export_summary_eta_hours_minutes">~%1$d h %2$d min</string>
+    <string name="archive_export_summary_pc_free">Spazio libero sul PC: %1$s</string>
+    <string name="archive_export_summary_continue">Continua</string>
+    <string name="archive_export_error_write_stall">Trasferimento verso il PC bloccato. Controlla il cavo USB e riprendi l\'esportazione.</string>
+    <string name="archive_export_error_root_nio">Servizio di lettura rapida Root non disponibile. Riavvia l\'app e verifica i permessi root.</string>
+    <string name="archive_export_encrypt_toggle">Cifra archivio con passphrase</string>
+    <string name="archive_export_passphrase">Passphrase</string>
+    <string name="archive_export_passphrase_confirm">Conferma passphrase</string>
+    <string name="archive_export_error_passphrase_required">Inserisci una passphrase per l\'archivio cifrato.</string>
+    <string name="archive_export_error_passphrase_mismatch">Le due passphrase non coincidono.</string>
+    <string name="archive_import_passphrase_title">Inserisci passphrase archivio</string>
+    <string name="archive_import_error_decryption">Passphrase errata o archivio cifrato corrotto.</string>
+    <string name="archive_export_chats_partial_note">Nell\'archivio finiscono solo le chat selezionate. Le altre chat, i loro avatar e i loro colori restano fuori.</string>
+    <string name="archive_import_success_freed">Archivio ripristinato. Liberati %1$s di media non piu\' usati.</string>
+    <string name="zip_merge_dialog_title">Unire a una chat esistente?</string>
+    <string name="zip_merge_dialog_intro">Questo ZIP (%1$d messaggi, fino al %2$s) coincide con una chat esistente:</string>
+    <string name="zip_merge_candidate_summary">%1$d messaggi, fino al %2$s</string>
+    <string name="zip_merge_content_evidence">%1$d su %2$d messaggi coincidono</string>
+    <string name="zip_merge_new_chat">Nuova chat</string>
+    <string name="zip_merge_confirm">Unisci</string>
+    <string name="merge_zip_into_chat">Unisci in...</string>
+    <string name="chat_actions_menu_desc">Azioni chat</string>
+    <string name="archive_import_pc_title">Importa da PC</string>
+    <string name="archive_import_pc_instructions">Avvia il ricevitore ChatStat sul PC nella cartella che contiene i file .chatstat. Collega il telefono via USB, poi inserisci porta e codice del ricevitore.</string>
+    <string name="archive_import_pc_guide_title">Come preparo il PC?</string>
+    <string name="archive_import_pc_guide_step2">Collega il telefono via USB, attiva il debug USB e autorizza il computer. Nel ricevitore scegli la cartella che contiene gia\' i file .chatstat e avvialo.</string>
+    <string name="archive_import_pc_guide_step3">Inserisci porta e codice mostrati sul PC, poi cerca gli archivi.</string>
+    <string name="archive_import_passphrase_disclosure">La passphrase serve solo per questo import e non viene salvata.</string>
+    <string name="archive_import_pc_port">Porta ricevitore PC</string>
+    <string name="archive_import_pc_code">Codice di accoppiamento a 8 cifre</string>
+    <string name="archive_import_pc_connect">Cerca archivi sul PC</string>
+    <string name="archive_import_pc_no_archives">Nessun archivio ChatStat trovato nella cartella del ricevitore PC.</string>
+    <string name="archive_import_pc_error_port">Inserisci una porta valida del ricevitore PC.</string>
+    <string name="archive_import_pc_error_code">Inserisci il codice a 8 cifre mostrato dal ricevitore PC.</string>
+    <string name="archive_import_pc_error_protocol">La versione del ricevitore PC non corrisponde all\'app. Aggiorna il ricevitore e riprova.</string>
+    <string name="archive_import_pc_error_blocked">Il ricevitore PC ha bloccato la sessione dopo troppi tentativi.</string>
+    <string name="archive_import_pc_error_connection">Connessione al ricevitore PC non riuscita. Controlla USB, ADB, porta e codice.</string>
+    <string name="archive_import_pc_error_integrity">Verifica SHA-256 del volume PC non riuscita. Controlla la connessione e riprova.</string>
 </resources>

@@ -22,16 +22,16 @@ val releaseAndroidTest =
     providers.gradleProperty("releaseAndroidTest").map { it.toBooleanStrict() }.getOrElse(false)
 
 android {
-    namespace = "com.whatstats"
+    namespace = "it.luigiscialpi.chatstat"
     compileSdk = 36
     testBuildType = if (releaseAndroidTest) "release" else "debug"
 
     defaultConfig {
-        applicationId = "com.whatstats"
+        applicationId = "it.luigiscialpi.chatstat"
         minSdk = 26
         targetSdk = 36
-        versionCode = 40
-        versionName = "1.8.0"
+        versionCode = 42
+        versionName = "2.0.0"
         val admobAppId =
             project
                 .findProperty("ADMOB_APP_ID")
@@ -228,4 +228,6 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
+    implementation("com.github.topjohnwu.libsu:service:$libsuVersion")
+    implementation("com.github.topjohnwu.libsu:nio:$libsuVersion")
 }

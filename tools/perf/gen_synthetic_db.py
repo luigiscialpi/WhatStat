@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate deterministic SQLite databases for WhatStat performance work."""
+"""Generate deterministic SQLite databases for ChatStat performance work."""
 
 from __future__ import annotations
 
@@ -256,7 +256,18 @@ def create_schema(connection: sqlite3.Connection, schema: str) -> None:
             )
             """,
             "CREATE TABLE jid_map (lid_row_id INTEGER PRIMARY KEY NOT NULL, jid_row_id INTEGER NOT NULL, sort_id INTEGER)",
-            "CREATE TABLE message_media (message_row_id INTEGER PRIMARY KEY, chat_row_id INTEGER, file_path TEXT, file_size INTEGER, file_hash TEXT, mime_type TEXT)",
+            "CREATE TABLE message_media (message_row_id INTEGER PRIMARY KEY, chat_row_id INTEGER, file_path TEXT, file_size INTEGER, file_hash TEXT, mime_type TEXT, media_duration INTEGER)",
+            """
+            CREATE TABLE addon_message_media (
+                _id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                message_row_id INTEGER NOT NULL,
+                addon_message_index INTEGER NOT NULL,
+                chat_row_id INTEGER,
+                file_path TEXT,
+                file_size INTEGER,
+                mime_type TEXT
+            )
+            """,
             "CREATE TABLE call_log (_id INTEGER PRIMARY KEY AUTOINCREMENT, jid_row_id INTEGER, from_me INTEGER, call_id TEXT, transaction_id INTEGER, timestamp INTEGER, video_call INTEGER, duration INTEGER, call_result INTEGER, bytes_transferred INTEGER, group_jid_row_id INTEGER NOT NULL DEFAULT 0, is_joinable_group_call INTEGER, call_creator_device_jid_row_id INTEGER NOT NULL DEFAULT 0, call_random_id TEXT, call_link_row_id INTEGER NOT NULL DEFAULT 0, is_dnd_mode_on INTEGER, call_type INTEGER, offer_silence_reason INTEGER, scheduled_id TEXT, telecom_uuid TEXT, terminated_by_device_switch INTEGER)",
         )
 
@@ -465,6 +476,115 @@ def make_rows(
             )
 
 
+def populate_media(connection: sqlite3.Connection, schema: str, media_rng: random.Random) -> None:
+    mm_rows: list[tuple[object, ...]] = []
+    amm_rows: list[tuple[object, ...]] = []
+    read_cursor = connection.execute("SELECT _id, chat_row_id, message_type FROM message ORDER BY _id")
+
+    while True:
+        chunk = read_cursor.fetchmany(BATCH_SIZE)
+        if not chunk:
+            break
+        for msg_id, chat_id, message_type in chunk:
+            if msg_id <= 16:
+                continue
+
+            if message_type in (1, 2, 3, 9, 20):
+                omit_mm = message_type == 1 and media_rng.random() < 0.03
+                is_mixed_pdf_addon = message_type == 9 and media_rng.random() < 0.15
+
+                if not omit_mm:
+                    if message_type == 1:
+                        mime = None if media_rng.random() < 0.03 else media_rng.choice(("image/jpeg", "image/webp"))
+                        ext = "webp" if mime == "image/webp" else "jpg"
+                        path = f"Media/WhatsApp Images/IMG-{msg_id:07d}.{ext}"
+                        duration = 0
+                        file_hash = f"img-hash-{msg_id % 500}"
+                    elif message_type == 2:
+                        mime = None if media_rng.random() < 0.03 else "audio/ogg; codecs=opus"
+                        path = f"Media/WhatsApp Voice Notes/PTT-{msg_id:07d}.opus"
+                        duration = media_rng.randint(1, 180)
+                        file_hash = f"aud-hash-{msg_id % 500}"
+                    elif message_type == 3:
+                        mime = None if media_rng.random() < 0.03 else "video/mp4"
+                        path = f"Media/WhatsApp Video/VID-{msg_id:07d}.mp4"
+                        duration = media_rng.randint(1, 300)
+                        file_hash = f"vid-hash-{msg_id % 500}"
+                    elif message_type == 9:
+                        mime = "image/png" if (not is_mixed_pdf_addon and media_rng.random() < 0.10) else "application/pdf"
+                        path = f"Media/WhatsApp Documents/DOC-{msg_id:07d}.pdf"
+                        duration = 0
+                        file_hash = f"doc-hash-{msg_id % 500}"
+                    else:
+                        mime = None if (schema == "root" and media_rng.random() < 0.10) else "image/webp"
+                        path = f"Media/WhatsApp Stickers/STK-{msg_id:07d}.webp"
+                        duration = 0
+                        file_hash = f"stk-hash-{msg_id % 40}"
+
+                    file_size = media_rng.randint(8_000, 4_500_000)
+                    if schema == "lite":
+                        mm_rows.append((msg_id, path, mime, file_size, file_hash))
+                    else:
+                        mm_rows.append((msg_id, chat_id, path, file_size, file_hash, mime, duration))
+
+                if omit_mm or is_mixed_pdf_addon or media_rng.random() < 0.06:
+                    addon_count = 2 if media_rng.random() < 0.25 else 1
+                    for addon_idx in range(addon_count):
+                        if is_mixed_pdf_addon and addon_idx == 0:
+                            amm_mime: str | None = "image/jpeg"
+                        elif addon_idx == 1:
+                            amm_mime = media_rng.choice(("application/pdf", "video/mp4", None))
+                        else:
+                            amm_mime = media_rng.choice(("image/jpeg", "video/mp4", "application/pdf", None))
+                        amm_path = f"Media/WhatsApp Addons/ADD-{msg_id:07d}-{addon_idx}.dat"
+                        amm_size = media_rng.randint(4_000, 1_500_000)
+                        amm_rows.append((msg_id, addon_idx, chat_id, amm_path, amm_mime, amm_size))
+            elif message_type == 0 and msg_id % 250 == 0:
+                amm_mime = "image/jpeg" if (msg_id // 250) % 2 == 0 else "video/mp4"
+                amm_rows.append(
+                    (
+                        msg_id,
+                        0,
+                        chat_id,
+                        f"Media/WhatsApp Addons/ADD-{msg_id:07d}-0.dat",
+                        amm_mime,
+                        media_rng.randint(5_000, 500_000),
+                    )
+                )
+
+            if len(mm_rows) >= BATCH_SIZE:
+                _flush_message_media(connection, schema, mm_rows)
+                mm_rows.clear()
+            if len(amm_rows) >= BATCH_SIZE:
+                _flush_addon_media(connection, amm_rows)
+                amm_rows.clear()
+
+    if mm_rows:
+        _flush_message_media(connection, schema, mm_rows)
+    if amm_rows:
+        _flush_addon_media(connection, amm_rows)
+
+
+def _flush_message_media(connection: sqlite3.Connection, schema: str, rows: list[tuple[object, ...]]) -> None:
+    if schema == "lite":
+        connection.executemany(
+            "INSERT INTO message_media (message_row_id, file_path, mime_type, file_size, file_hash) VALUES (?, ?, ?, ?, ?)",
+            rows,
+        )
+    else:
+        connection.executemany(
+            "INSERT INTO message_media (message_row_id, chat_row_id, file_path, file_size, file_hash, mime_type, media_duration) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            rows,
+        )
+
+
+def _flush_addon_media(connection: sqlite3.Connection, rows: list[tuple[object, ...]]) -> None:
+    connection.executemany(
+        "INSERT INTO addon_message_media (message_row_id, addon_message_index, chat_row_id, file_path, mime_type, file_size) VALUES (?, ?, ?, ?, ?, ?)",
+        rows,
+    )
+
+
 def create_indexes(connection: sqlite3.Connection, schema: str) -> None:
     statements = [
         "CREATE INDEX idx_message_chat_type_ts ON message (chat_row_id, message_type, timestamp)",
@@ -505,6 +625,8 @@ def validate_dataset(connection: sqlite3.Connection, count: int, schema: str) ->
         assert connection.execute("SELECT COUNT(*) FROM pragma_table_info('jid_map') WHERE name = 'lid_row_id' AND pk = 1").fetchone()[0] == 1
     assert connection.execute("SELECT MAX(timestamp) FROM message").fetchone()[0] >= epoch_ms(datetime(2029, 1, 1, tzinfo=UTC))
     assert connection.execute("SELECT COUNT(*) FROM message WHERE text_data = ''").fetchone()[0] == 1
+    assert connection.execute("SELECT COUNT(*) FROM message_media").fetchone()[0] > 0
+    assert connection.execute("SELECT COUNT(*) FROM addon_message_media").fetchone()[0] > 0
 
 
 def generate_database(path: Path, schema: str, count: int, seed: int) -> None:
@@ -539,6 +661,8 @@ def generate_database(path: Path, schema: str, count: int, seed: int) -> None:
                     batch.clear()
             if batch:
                 connection.executemany(insert_sql, batch)
+            media_rng = random.Random(seed + 104729)
+            populate_media(connection, schema, media_rng)
             create_indexes(connection, schema)
             validate_dataset(connection, count, schema)
         connection.close()

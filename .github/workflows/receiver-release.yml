@@ -1,0 +1,159 @@
+name: Build PC Receiver
+
+# Tag receiver-vX.Y.Z: costruisce gli eseguibili e li pubblica come release vX.Y.Z
+# nel repository pubblico RELEASE_REPO (serve il secret RECEIVER_RELEASE_TOKEN).
+# Avvio manuale (Actions > Run workflow): costruisce gli stessi file come artifact, senza release.
+on:
+  push:
+    tags:
+      - 'receiver-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_REPO: luigiscialpi/ChatStat-Receiver
+
+jobs:
+  check:
+    name: Test receiver
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Run receiver tests
+        run: ./gradlew :pc-receiver:test
+
+  package:
+    name: Package ${{ matrix.label }}
+    needs: check
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Verifica che le etichette dei runner esistano ancora prima di ogni release.
+          - os: macos-14
+            label: macos-arm64
+          - os: macos-15-intel
+            label: macos-x64
+          - os: windows-latest
+            label: windows-x64
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Compute version
+        id: version
+        run: |
+          VERSION="1.0.0"
+          if [[ "$GITHUB_REF" == refs/tags/receiver-v* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/receiver-v}"
+          fi
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Version must look like 1.2.3, got: $VERSION"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Build receiver distribution
+        run: |
+          if [[ "$RUNNER_OS" != "Windows" ]]; then chmod +x gradlew; fi
+          ./gradlew :pc-receiver:installDist
+
+      # Java ridotto con i soli moduli necessari: l'utente non deve installare Java.
+      - name: Build Java runtime
+        run: |
+          LIB=pc-receiver/build/install/pc-receiver/lib
+          MODULES="$(jdeps --print-module-deps --ignore-missing-deps --multi-release 17 "$LIB"/*.jar)"
+          MODULES="$MODULES,jdk.httpserver,java.logging,java.desktop"
+          echo "Modules: $MODULES"
+          jlink --add-modules "$MODULES" --output build-runtime \
+            --strip-debug --no-header-files --no-man-pages --compress=2
+
+      - name: Package application
+        run: |
+          LIB=pc-receiver/build/install/pc-receiver/lib
+          MAIN_JAR="$(ls "$LIB" | grep '^pc-receiver.*\.jar$' | head -n 1)"
+          jpackage --type app-image --name ChatStatReceiver \
+            --input "$LIB" --main-jar "$MAIN_JAR" \
+            --main-class it.luigiscialpi.chatstat.receiver.MainKt \
+            --runtime-image build-runtime --dest dist \
+            --app-version "${{ steps.version.outputs.version }}"
+          ls dist
+
+      # Firma ad-hoc gratuita: evita che un'app senza alcuna firma sia rifiutata come danneggiata sui Mac Apple.
+      # Non sostituisce la notarizzazione: l'avviso di sicurezza resta.
+      - name: Ad-hoc sign (macOS)
+        if: runner.os == 'macOS'
+        run: codesign --force --deep --sign - dist/ChatStatReceiver.app
+
+      - name: Create archive and checksum
+        env:
+          NAME: ChatStat-Receiver-${{ steps.version.outputs.version }}-${{ matrix.label }}
+        run: |
+          mkdir -p out
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            ditto -c -k --keepParent dist/ChatStatReceiver.app "out/$NAME.zip"
+            (cd out && shasum -a 256 "$NAME.zip" > "$NAME.zip.sha256")
+          else
+            powershell -NoProfile -Command "Compress-Archive -Path 'dist/ChatStatReceiver' -DestinationPath 'out/$NAME.zip'"
+            (cd out && sha256sum "$NAME.zip" > "$NAME.zip.sha256")
+          fi
+          ls -l out
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: receiver-${{ matrix.label }}
+          path: out/*
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/receiver-v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: receiver-*
+          path: out
+          merge-multiple: true
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.RECEIVER_RELEASE_TOKEN }}
+        run: |
+          PROTOCOL="$(grep -oP 'PROTOCOL_VERSION = \K[0-9]+' pc-receiver/src/main/kotlin/it/luigiscialpi/chatstat/receiver/PcTransferReceiver.kt)"
+          VERSION="${GITHUB_REF_NAME#receiver-v}"
+          gh release create "v$VERSION" out/* \
+            --repo "$RELEASE_REPO" \
+            --title "ChatStat PC Receiver $VERSION" \
+            --notes "Receiver protocol version: $PROTOCOL. Not signed: see the instructions in the app. Check the .sha256 files after download."

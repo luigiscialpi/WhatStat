@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     Network Security Configuration:
-    - Cleartext disabilitato.
+    - Cleartext disabilitato, tranne loopback per tunnel ADB.
     - HTTPS consentito tramite certificati di sistema.
 -->
 <network-security-config>
@@ -10,4 +10,7 @@
             <certificates src="system" />
         </trust-anchors>
     </base-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
 </network-security-config>

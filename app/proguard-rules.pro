@@ -1,4 +1,4 @@
-# ProGuard rules for WhatStat
+# ProGuard rules for ChatStat
 
 # ── Offuscamento Aggressivo ───────────────────────────────────────
 -repackageclasses ''
@@ -21,8 +21,8 @@
 -keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
 
 # ── Data Classes (mantenere per serializzazione) ──────────────────
--keepclassmembers class com.whatstats.domain.model.** { *; }
--keepclassmembers class com.whatstats.data.db.model.** { *; }
+-keepclassmembers class it.luigiscialpi.chatstat.domain.model.** { *; }
+-keepclassmembers class it.luigiscialpi.chatstat.data.db.model.** { *; }
 
 # ── Compose ───────────────────────────────────────────────────────
 -dontwarn androidx.compose.**

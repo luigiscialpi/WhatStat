@@ -12,6 +12,7 @@ local.properties
 
 # App build output
 /app/build
+/pc-receiver/build
 
 # Android SDK directory
 /android-sdk/
@@ -30,7 +31,7 @@ msgstore.db.crypt14
 wa.db
 
 # Other repositories
-/WhatStat.apk_Decompiler.com
+/ChatStat.apk_Decompiler.com
 /wa-crypt-tools
 # Added by code-review-graph
 .code-review-graph/
@@ -44,4 +45,8 @@ cloudflare-worker/dist/
 
 # Local Android performance logs
 /tools/perf/logs/
+
+# Python bytecode
+__pycache__/
+*.pyc
 

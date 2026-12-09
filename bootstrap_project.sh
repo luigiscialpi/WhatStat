@@ -120,23 +120,22 @@ install_release_on_target() {
 
 launch_app_on_target() {
     local target_serial="$1"
-    local app_id_debug="com.whatstats.debug"
-    local app_id_release="com.whatstats"
+    local build_variant="$2"
+    local app_id="it.luigiscialpi.chatstat.debug"
+
+    if [ "$build_variant" = "release" ]; then
+        app_id="it.luigiscialpi.chatstat"
+    fi
 
     log_info "Avvio automatico app su $target_serial"
 
-    if adb -s "$target_serial" shell monkey -p "$app_id_debug" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; then
-        log_success "App avviata: $app_id_debug"
-        return 0
-    fi
-
-    if adb -s "$target_serial" shell monkey -p "$app_id_release" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; then
-        log_success "App avviata: $app_id_release"
+    if adb -s "$target_serial" shell monkey -p "$app_id" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; then
+        log_success "App avviata: $app_id"
         return 0
     fi
 
     log_error "Installazione OK ma avvio automatico fallito."
-    log_error "Prova manuale: adb -s $target_serial shell monkey -p $app_id_debug -c android.intent.category.LAUNCHER 1"
+    log_error "Prova manuale: adb -s $target_serial shell monkey -p $app_id -c android.intent.category.LAUNCHER 1"
     return 1
 }
 
@@ -145,9 +144,9 @@ set_firebase_analytics_debug() {
     local build_variant="$2"
     local mode="$3"
 
-    local app_id="com.whatstats.debug"
+    local app_id="it.luigiscialpi.chatstat.debug"
     if [ "$build_variant" = "release" ]; then
-        app_id="com.whatstats"
+        app_id="it.luigiscialpi.chatstat"
     fi
 
     if [ "$mode" = "on" ]; then
@@ -183,7 +182,7 @@ deploy_once() {
         install_debug_on_target "$target_serial"
     fi
 
-    launch_app_on_target "$target_serial"
+    launch_app_on_target "$target_serial" "$build_variant"
     set_firebase_analytics_debug "$target_serial" "$build_variant" "$firebase_debug_mode"
 }
 
@@ -229,7 +228,7 @@ watch_loop() {
 
 interactive_menu() {
     echo "" >&2
-    echo "===== WhatStat Bootstrap Menu =====" >&2
+    echo "===== ChatStat Bootstrap Menu =====" >&2
 
     local choice=""
     local default_build_choice="1"

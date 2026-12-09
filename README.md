@@ -79,7 +79,7 @@ Al primo avvio l'app esegue in sequenza quattro operazioni, ognuna con un propri
 - `msgstore.db` (database principale)
 - `wa.db-wal`, `wa.db-shm`, `wa.db` (contatti, opzionali)
 
-Tutti i file sono copiati da `/data/user/*/com.whatsapp/databases/` — percorso che l'app individua iterando tra i profili utente (`/data/user/*`) per supportare configurazioni con profili multipli (es. XSpace). Gli avatar vengono estratti separatamente da `/data/user/*/com.whatsapp/files/Avatars/`.
+Tutti i file sono copiati da `/data/user/*/com.whatsapp/databases/` — percorso che l'app individua iterando tra i profili utente (`/data/user/*`) per supportare configurazioni con profili multipli (es. XSpace). Gli avatar vengono estratti separatamente da `/data/user/*/com.whatsapp/files/Avatars/` con un solo comando root (`cp` dei `*.j`, `chown` all'uid dell'app, `chmod 644`), poi rinominati da `.j` a `.jpg` dall'app (`FileExtractor.copyAvatarsBulk`). Se il comando fallisce, `copyAvatarsPerFile` ricade sulla copia file per file via `SuFileInputStream`. La copia si salta se `filesDir/avatars/` esiste ed e' non vuota: avviene solo alla prima analisi o dopo "Cancella sessione" / cancellazione dati.
 
 **Fallback crypt14** — Se la copia live fallisce (es. policy SELinux restrittiva), l'app ricade automaticamente sul vecchio flusso: copia di `key` + `msgstore.db.crypt14` dalla sdcard, seguito dalla fase di decifratura.
 
@@ -298,6 +298,17 @@ I tempi dipendono dal dispositivo e dalla dimensione/struttura del database.
 Sulla versione attuale in build non debuggable (non e' una vera release: niente R8, firma debug), sullo stesso dispositivo e database: Dashboard, primo calcolo `13,7 s` e analisi lessicale globale `17,4 s` (mediane su 3 run).
 
 **Indici in modalita' Root:** ogni nuova copia del database (`extractLiveDb` sovrascrive la copia locale) ricrea gli indici alla prima apertura: circa `13 s` e `+122 MiB` su `1,14M` messaggi, di cui circa `3 s` e `47 MiB` per i due indici coprenti (`idx_message_cover_global`, `idx_message_cover_chat`).
+
+**Setup Root, prima analisi** (Redmi Note 9 Pro, 1,14M messaggi, `msgstore.db` 707 MB, build Debug, `pm clear` prima di ogni run, mediane su 3 run, `drop_caches` non disponibile quindi non a freddo verificato):
+
+| Step | Copia avatar file per file | Copia avatar con un `cp` |
+|---|---:|---:|
+| Avatar (570 file) | 23,7 s | 1,0 s |
+| Copia `msgstore.db` | 8,7 s | 9,6 s |
+| Creazione indici | 12,6 s | 12,8 s |
+| `setup.total` | 46,1 s | 24,3 s |
+
+Le copie di `msgstore.db` e la creazione indici variano tra run (copia 7,5-10,2 s nei tre run con `cp`). Dopo la prima analisi gli avatar non si ricopiano: le analisi successive costano copia DB piu' indici (circa 22 s, stima da somma degli step, non misurata). Dettagli e misure Media in `docs/performance_optimization_plan.md` (sezione 8) e `docs/risultati_misure_redmi.md`.
 
 ---
 
@@ -526,6 +537,7 @@ Galleria multimediale per esplorare foto, video e audio scambiati nelle chat, co
 ### Funzionalità principali
 
 - **Lista media** — Mostra tutti i file foto, video e audio dalle tabelle `message_media` e `addon_message_media`, filtrando per MIME types image/*, video/* e audio/* ed escludendo tipi di messaggio di sistema (20, 7).
+- **Filtri per tipo** — Selezione esclusiva tra Tutti, Immagini, Video e Audio. Tutti è attivo all'apertura. Ogni chip mostra il conteggio dei file; i chip scorrono orizzontalmente con sfumature ai bordi quando lo spazio non basta. In Lite Mode, i filtri si applicano alla scheda Galleria e non alla scheda Sticker. Cambiando filtro, la griglia torna all'inizio e la paginazione riparte da 100 elementi.
 - **Caricamento immagini** — Per path esterni (Scoped Storage WhatsApp), `RootFileFetcher` copia il file in `cacheDir` via `root cp` e lo carica tramite Coil. Cache permanente: successive aperture riutilizzano la copia senza nuova root call. Il fallback `/Sent/` tenta la variante per media inviati.
 - **Anteprime video (senza copia file)** — In griglia l'anteprima del video viene letta dalla thumbnail JPEG che WhatsApp salva nel DB (`message_thumbnail`, ~3 KB), tramite `DbThumbnailFetcher`. Nessuna copia del file video per la sola griglia. Se la thumbnail manca nel DB (vedi nota copertura), il video mostra uno sfondo scuro con il pulsante play. Il file video viene copiato solo al tap per la riproduzione.
 - **Durata media (dal DB)** — La durata di video e audio viene letta da `message_media.media_duration` (in secondi) e formattata subito, senza toccare il file. Fallback a `MediaMetadataRetriever` (con copia root) solo nel raro caso in cui il DB non abbia la durata.
@@ -613,7 +625,8 @@ Funzione di ricerca che conta le occorrenze di una parola o frase in una chat sp
 
 ## 10. Privacy, Sicurezza e Build Automation
 
-- **Dati WhatsApp locali**: i contenuti delle chat (messaggi, nomi, numeri di telefono, media) non lasciano mai il dispositivo. Il traffico cleartext è bloccato (`network_security_config.xml`, `cleartextTrafficPermitted="false"`). La connessione HTTPS è consentita esclusivamente per Google AdMob (annunci versione Free), Google UMP (consenso privacy) e Google Play Billing (acquisto Pro).
+- **Dati WhatsApp locali**: per impostazione predefinita i contenuti delle chat restano sul dispositivo. L'utente puo' esportare i dati selezionati in un Archivio ChatStat verso un PC collegato via USB/ADB. Il trasferimento usa HTTP solo su `127.0.0.1` tramite `adb reverse`; non usa cloud o rete locale. Gli archivi senza passphrase contengono chat in chiaro: conservarli in una cartella privata.
+- Il traffico cleartext esterno e' bloccato (`network_security_config.xml`, `cleartextTrafficPermitted="false"`); l'eccezione riguarda solo `127.0.0.1` per il tunnel ADB. HTTPS e' consentito per Google AdMob (annunci Free), Google UMP (consenso privacy) e Google Play Billing (acquisto Pro).
 - Tutti i file estratti (chiave, database cifrato, database decifrato, avatar) sono salvati in `context.filesDir`, la directory privata dell'app non accessibile ad altre app senza root.
 - La chiave di cifratura AES-256 non viene mai inclusa nei log di sistema e viene sottoposta a "wiping" (azzeramento in memoria) post-utilizzo.
 - I contenuti dei messaggi, i nomi e i numeri di telefono non vengono loggati in produzione. Tutti i log standard (`Log.d`) vengono estirpati dal bytecode in fase di release tramite ProGuard/R8.
@@ -1043,11 +1056,12 @@ In basso: indicatori dot animati (dot attivo = `width 20 dp`, inattivo = `8 dp`)
 
 ## 16. Roadmap
 
-### Pianificato (non ancora implementato)
+### Pianificato o in sviluppo
 
 - Confronto tra due periodi temporali
 - Supporto WhatsApp Business
 - Backup automatico delle statistiche (non dei messaggi)
+- Archivio ChatStat: export/import Root o Lite, cifratura opzionale, export PC e import PC in streaming implementati. P8 verifica SHA-256 e usa `Range` per riprendere i download. Bundle macOS locale con runtime incluso avviato senza Java di sistema. Test sintetici: media entro 512 KiB sopra lo ZIP finale; core da 16 MiB con picco uguale al finale. Staging del core Root misurato. Restano picco multi-GB, interruzione durante l'export del core, verifica dell'artefatto release macOS e test Windows. SAF e cloud restano sospesi. Dettagli e limiti in [docs/archive_export_plan.md](docs/archive_export_plan.md).
 
 ### Monetizzazione ads — TODO da audit AdMob (non ancora scelti/implementati)
 
@@ -1116,7 +1130,14 @@ Le stringhe coprono navigazione, titoli, pulsanti, dialog, formati data/ora e la
 
 ## 18. Modalità Lite (non-root)
 
-La **Modalità Lite** permette di analizzare le chat WhatsApp senza permessi root. Invece di leggere `msgstore.db` direttamente, l'utente importa uno o più **ZIP di esportazione WhatsApp** (generati da WhatsApp con "Esporta chat → Includi media"). Ogni ZIP aggiunge una chat al database locale, rendendo possibile l'analisi multi-chat anche in Lite Mode.
+La **Modalità Lite** permette di analizzare le chat WhatsApp senza permessi root. L'utente puo' importare uno o piu' **ZIP di esportazione WhatsApp** (generati da WhatsApp con "Esporta chat → Includi media") oppure ripristinare un **Archivio ChatStat** completo. Ogni ZIP aggiunge chat al database locale; l'archivio ripristina dati Root o Lite, media e preferenze.
+
+### Archivio ChatStat: export e ripristino
+
+- **Esporta verso PC**: scegli Root o Lite, chat, tipi media e dimensione volumi. Avvia il ricevitore PC in una cartella privata, collega il telefono via USB con debug ADB autorizzato, poi inserisci porta e codice di pairing.
+- **Ripristina da archivio**: seleziona volumi `.chatstat` dal dispositivo oppure collega il ricevitore PC. Per PC, l'app mostra i gruppi disponibili e scarica ogni volume con `GET`/`Range`; verifica SHA-256 prima di installarlo. Il volume sorgente non viene salvato sul telefono.
+- L'import resta in Lite Mode. `ArchiveStorageGuard` verifica spazio per volume e conserva una riserva di 32 MiB. Con il selettore SAF, invece, i file sorgente restano sul dispositivo finche' l'utente non li elimina.
+- La passphrase cifra l'archivio. Senza passphrase, database, contatti e media sono in chiaro: proteggi la cartella PC e il dispositivo.
 
 Questa sezione descrive l'architettura Lite. Il punto architetturale centrale è che **dopo la migrazione a SQLite, i DAO e `AnalyticsRepository` sono quasi identici** per Root e Lite Mode — il routing verso il database corretto è gestito da `ActiveDatabaseProvider` in modo trasparente.
 

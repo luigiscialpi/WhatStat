@@ -2,8 +2,8 @@
 set -euo pipefail
 
 SERIAL="${ANDROID_SERIAL:-192.168.1.104:36791}"
-TARGET_PACKAGE="com.whatstats"
-TEST_RUNNER="com.whatstats.test/androidx.test.runner.AndroidJUnitRunner"
+TARGET_PACKAGE="it.luigiscialpi.chatstat"
+TEST_RUNNER="it.luigiscialpi.chatstat.test/androidx.test.runner.AndroidJUnitRunner"
 LOG_DIR="tools/perf/logs"
 mkdir -p "$LOG_DIR"
 PERFTRACE_CAPTURE=""
@@ -43,7 +43,7 @@ run_instrumentation() {
 record_metric() {
     local label="$1"
     local metric
-    metric="$(awk -v needle="WhatStatPerf: buildLexicalDeltaStream $label " 'index($0, needle) { last=$0 } END { print last }' "$PERFTRACE_CAPTURE")"
+    metric="$(awk -v needle="ChatStatPerf: buildLexicalDeltaStream $label " 'index($0, needle) { last=$0 } END { print last }' "$PERFTRACE_CAPTURE")"
     if [[ -z "$metric" ]]; then
         printf 'Missing PerfTrace metric for %s\n' "$label" >&2
         exit 1
@@ -116,13 +116,13 @@ for iteration in 1 2 3; do
             adb -s "$SERIAL" shell am force-stop "$TARGET_PACKAGE"
             if [[ "$mode" == "A" ]]; then
                 run_instrumentation -w -r \
-                    -e class com.whatstats.perf.MessageDaoPerfTest#measuresCurrentDaoMethodsOnMediumAndLargeDatabases \
+                    -e class it.luigiscialpi.chatstat.perf.MessageDaoPerfTest#measuresCurrentDaoMethodsOnMediumAndLargeDatabases \
                     -e schema root -e dataset L -e lexicalOnly true -e workerLimit 1 -e runLabel "$run_id" \
                     "$TEST_RUNNER"
                 record_metric "root-L-$run_id"
             else
                 run_instrumentation -w -r \
-                    -e class com.whatstats.perf.MessageDaoPerfTest#measuresLexicalWorkerCountsOnLargeDatabase \
+                    -e class it.luigiscialpi.chatstat.perf.MessageDaoPerfTest#measuresLexicalWorkerCountsOnLargeDatabase \
                     -e workerLimit 1 -e runLabel "$run_id" \
                     "$TEST_RUNNER"
                 record_metric "root-L-workers-1-$run_id"

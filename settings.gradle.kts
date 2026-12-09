@@ -15,5 +15,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "WhatStat"
-include(":app")
+rootProject.name = "ChatStat"
+include(":app", ":pc-receiver")

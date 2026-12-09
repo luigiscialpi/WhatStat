@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ChatStat - Concept archivio</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, -apple-system, sans-serif; background: #0b0f19; color: #e2e8f0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 1440px; margin: auto; padding: 40px 24px 64px; }
+    .intro { max-width: 760px; margin-bottom: 36px; }
+    .eyebrow { color: #00e676; font-size: 13px; font-weight: 650; letter-spacing: .03em; }
+    h1 { font-size: clamp(26px, 4vw, 38px); line-height: 1.15; margin: 12px 0; }
+    .intro p, .note { color: #b7c4d5; line-height: 1.55; }
+    h2 { font-size: 22px; margin: 52px 0 8px; }
+    .note { margin: 0 0 20px; font-size: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 24px; align-items: start; }
+    figure { margin: 0; min-width: 0; }
+    figcaption { margin-bottom: 12px; font-size: 14px; color: #cbd5e1; }
+    figcaption strong { color: #e2e8f0; display: block; font-size: 16px; margin-bottom: 4px; }
+    .phone { width: 100%; max-width: 390px; height: 740px; background: #111827; border: 1px solid #334155; border-radius: 24px; overflow: hidden; display: flex; flex-direction: column; }
+    .status { flex: 0 0 auto; padding: 14px 20px 2px; color: #e2e8f0; font-size: 12px; display: flex; justify-content: space-between; }
+    .header { padding: 18px 20px 16px; display: flex; align-items: center; gap: 16px; font-weight: 650; font-size: 18px; border-bottom: 1px solid #1e293b; }
+    .back { font-size: 24px; font-weight: 400; line-height: 1; }
+    .screen { overflow-y: auto; flex: 1 1 auto; padding: 20px; scrollbar-color: #475569 transparent; }
+    .screen > * + * { margin-top: 16px; }
+    .description { color: #b7c4d5; font-size: 14px; line-height: 1.45; margin: 0; }
+    .section-label { color: #e2e8f0; font-weight: 650; font-size: 15px; margin: 24px 0 8px; }
+    .section-label:first-child { margin-top: 0; }
+    .outline, .primary, .secondary { width: 100%; min-height: 52px; border-radius: 12px; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
+    .outline { border: 1px solid #64748b; background: transparent; color: #e2e8f0; }
+    .primary { border: 0; background: #00e676; color: #003919; }
+    .secondary { border: 1px solid #334155; color: #e2e8f0; background: #1e293b; }
+    .action { display: flex; align-items: center; justify-content: center; gap: 10px; }
+    .icon { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; font-size: 19px; font-weight: 400; }
+    details { border: 1px solid #64748b; border-radius: 12px; overflow: hidden; }
+    details[open] { background: #162032; border-color: #334155; }
+    summary { min-height: 52px; display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer; font-size: 14px; font-weight: 650; list-style: none; }
+    summary::-webkit-details-marker { display: none; }
+    summary .chevron { margin-left: 4px; color: #b7c4d5; }
+    details[open] summary .chevron { transform: rotate(180deg); }
+    .inside { padding: 0 16px 16px; }
+    .inside > * + * { margin-top: 12px; }
+    .small { font-size: 13px; color: #b7c4d5; line-height: 1.45; }
+    .field { display: block; border: 1px solid #64748b; border-radius: 8px; padding: 7px 12px 9px; min-height: 56px; }
+    .field span { display: block; color: #b7c4d5; font-size: 12px; margin-bottom: 3px; }
+    .field input { display: block; padding: 0; width: 100%; color: #e2e8f0; background: transparent; border: 0; outline: 0; font: inherit; font-size: 16px; }
+    .field:focus-within { border: 2px solid #00e676; padding: 6px 11px 8px; }
+    .card { background: #162032; border: 1px solid #1e293b; border-radius: 14px; padding: 16px; }
+    .card > * + * { margin-top: 10px; }
+    .card-title { font-size: 15px; font-weight: 650; }
+    .line { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; line-height: 1.4; }
+    .line + .line { margin-top: 8px; }
+    .muted { color: #b7c4d5; }
+    .green { color: #00e676; }
+    .text-link { color: #5effa0; text-decoration: none; font-weight: 600; font-size: 14px; cursor: pointer; }
+    .footer { padding: 12px 20px 20px; border-top: 1px solid #1e293b; background: #111827; }
+    .footer .hint { margin-bottom: 8px; text-align: center; color: #b7c4d5; font-size: 12px; }
+    .divider { height: 1px; background: #334155; margin: 16px 0; }
+    .subtle-details { border-color: #334155; }
+    .subtle-details summary { justify-content: space-between; padding: 0 16px; }
+    .source-card { background: #162032; border: 1px solid #334155; border-radius: 16px; overflow: hidden; }
+    .source-tabs { display: flex; border-bottom: 1px solid #334155; }
+    .source-tab { flex: 1; min-height: 56px; padding: 8px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #b7c4d5; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+    .source-tab[aria-selected="true"] { border-bottom-color: #00e676; color: #00e676; }
+    .source-panel { padding: 16px; }
+    .source-panel > * + * { margin-top: 12px; }
+    .source-panel[hidden] { display: none; }
+    .toggle { display: inline-block; width: 36px; height: 22px; border-radius: 12px; border: 2px solid #94a3b8; vertical-align: middle; flex: 0 0 auto; }
+    .toggle:before { content: ""; display: block; background: #94a3b8; width: 12px; height: 12px; margin: 3px; border-radius: 50%; }
+    .keyboard { background: #263345; padding: 12px; flex: 0 0 auto; }
+    .keyboard-label { color: #b7c4d5; font-size: 11px; text-align: center; margin-bottom: 8px; }
+    .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .key { text-align: center; border-radius: 6px; background: #3a485a; padding: 8px; font-size: 16px; }
+    .phone.dialog-bg { position: relative; }
+    .scrim { position: absolute; inset: 0; background: rgba(0,0,0,.68); display: flex; align-items: center; justify-content: center; padding: 24px; }
+    .dialog { background: #1a2744; border-radius: 24px; padding: 24px; width: 100%; max-height: 90%; overflow: auto; box-shadow: 0 8px 28px #0006; }
+    .dialog h3 { margin: 0 0 12px; font-size: 20px; }
+    .dialog p { color: #cbd5e1; font-size: 14px; line-height: 1.5; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 12px; align-items: center; margin-top: 24px; font-size: 14px; }
+    .dialog-actions .primary { width: auto; min-height: 44px; padding: 0 20px; }
+    .choice { border: 1px solid #334155; padding: 12px; border-radius: 10px; margin-top: 10px; font-size: 14px; }
+    .choice.selected { border-color: #00e676; }
+    .warning { border-left: 3px solid #f4c96b; padding-left: 12px; color: #f0dfb8; font-size: 13px; line-height: 1.45; }
+    .footnote { max-width: 850px; margin-top: 52px; color: #b7c4d5; font-size: 14px; line-height: 1.6; }
+    @media (max-width: 680px) { main { padding: 24px 16px 48px; } .grid { grid-template-columns: 1fr; } .phone { margin: auto; } }
+  </style>
+</head>
+<body>
+<main>
+  <div class="intro">
+    <div class="eyebrow">CHATSTAT / CONCEPT</div>
+    <h1>Importa ed esporta, senza perdersi</h1>
+    <p>Anteprima di disposizione e contenuti. Le schermate rappresentano stati diversi: numeri e codici sono di esempio. Non modificano dati e non avviano trasferimenti.</p>
+  </div>
+
+  <h2>1. Ripristina archivio</h2>
+  <p class="note">Due schede nella stessa card, come Lite e Root nella schermata iniziale. Tocca una scheda per cambiare sorgente.</p>
+  <div class="grid">
+    <figure>
+      <figcaption><strong>File sul telefono</strong>La selezione multipla e' spiegata prima del pulsante</figcaption>
+      <div class="phone">
+        <div class="status"><span>9:41</span><span>100%</span></div>
+        <div class="header"><span class="back">&#8592;</span> Ripristina archivio</div>
+        <div class="screen">
+          <p class="description">Scegli dove si trovano i file del tuo archivio ChatStat.</p>
+          <div class="source-card">
+            <div class="source-tabs" role="tablist" aria-label="Sorgente archivio">
+              <button class="source-tab" type="button" role="tab" aria-selected="true" data-source="files">File sul telefono</button>
+              <button class="source-tab" type="button" role="tab" aria-selected="false" data-source="pc">Da PC</button>
+            </div>
+            <div class="source-panel" data-panel="files">
+              <p class="small">Per ripristinare tutto, seleziona il file core e tutti i volumi media dell'archivio. Nel selettore usa la selezione multipla: spesso basta tenere premuto un file.</p>
+              <button type="button" class="outline">Seleziona file archivio</button>
+              <p class="small">Puoi importare i volumi mancanti anche in seguito.</p>
+            </div>
+            <div class="source-panel" data-panel="pc" hidden>
+              <p class="small">Collega il telefono al computer e avvia il ricevitore ChatStat.</p>
+              <details class="subtle-details">
+                <summary>Come preparo il PC? <span class="chevron">&#8964;</span></summary>
+                <div class="inside small">1. Scarica e apri il ricevitore ChatStat sul PC.<br><br>2. Collega il telefono via USB, attiva il debug USB e autorizza il computer.<br><br>3. Nel ricevitore scegli la cartella che contiene gia' i file dell'archivio e avvialo.<br><br><span class="text-link">Apri pagina &nbsp; Copia link &nbsp; Condividi</span><br><br>Il ricevitore non e' firmato: consulta la pagina di download per aprirlo.</div>
+              </details>
+              <label class="field"><span>Porta</span><input inputmode="numeric" aria-label="Porta"></label>
+              <label class="field"><span>Codice a 8 cifre</span><input inputmode="numeric" aria-label="Codice a 8 cifre"></label>
+              <button type="button" class="primary">Cerca archivi sul PC</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </figure>
+    <figure>
+      <figcaption><strong>Da PC / archivio trovato</strong>Dimensione dei file sorgente selezionati</figcaption>
+      <div class="phone">
+        <div class="status"><span>9:41</span><span>100%</span></div>
+        <div class="header"><span class="back">&#8592;</span> Ripristina archivio</div>
+        <div class="screen">
+          <p class="description">Scegli dove si trovano i file del tuo archivio ChatStat.</p>
+          <div class="source-card">
+            <div class="source-tabs" role="tablist" aria-label="Sorgente archivio">
+              <button class="source-tab" type="button" role="tab" aria-selected="false" data-source="files">File sul telefono</button>
+              <button class="source-tab" type="button" role="tab" aria-selected="true" data-source="pc">Da PC</button>
+            </div>
+            <div class="source-panel" data-panel="files" hidden>
+              <p class="small">Per ripristinare tutto, seleziona il file core e tutti i volumi media dell'archivio. Nel selettore usa la selezione multipla: spesso basta tenere premuto un file.</p>
+              <button type="button" class="outline">Seleziona file archivio</button>
+              <p class="small">Puoi importare i volumi mancanti anche in seguito.</p>
+            </div>
+            <div class="source-panel" data-panel="pc">
+              <p class="small">Collega il telefono al computer e avvia il ricevitore ChatStat.</p>
+              <details class="subtle-details">
+                <summary>Come preparo il PC? <span class="chevron">&#8964;</span></summary>
+                <div class="inside small">1. Scarica e apri il ricevitore ChatStat sul PC.<br><br>2. Collega il telefono via USB, attiva il debug USB e autorizza il computer.<br><br>3. Nel ricevitore scegli la cartella che contiene gia' i file dell'archivio e avvialo.<br><br><span class="text-link">Apri pagina &nbsp; Copia link &nbsp; Condividi</span><br><br>Il ricevitore non e' firmato: consulta la pagina di download per aprirlo.</div>
+              </details>
+              <label class="field"><span>Porta</span><input inputmode="numeric" value="49152" aria-label="Porta"></label>
+              <label class="field"><span>Codice a 8 cifre</span><input inputmode="numeric" value="12345678" aria-label="Codice a 8 cifre"></label>
+              <button type="button" class="secondary">Cerca archivi sul PC</button>
+            </div>
+          </div>
+          <div class="section-label">Archivi trovati</div>
+          <div class="card">
+            <div class="card-title">Archivio 15a38f70</div>
+            <div class="line"><span class="muted">Dati delle chat</span><span>Inclusi</span></div>
+            <div class="line"><span class="muted">Volumi media</span><span>28</span></div>
+            <div class="line"><span class="muted">Dimensione file selezionati</span><span>14,3 GB</span></div>
+            <button type="button" class="primary">Importa archivio</button>
+          </div>
+        </div>
+      </div>
+    </figure>
+  </div>
+
+  <h2>2. Esporta archivio</h2>
+  <p class="note">Prima scegli cosa salvare, poi collega il PC. Guida e opzioni avanzate si aprono sul posto.</p>
+  <div class="grid">
+    <figure>
+      <figcaption><strong>Preparazione</strong>Contenuto e connessione nella stessa pagina</figcaption>
+      <div class="phone">
+        <div class="status"><span>9:41</span><span>100%</span></div>
+        <div class="header"><span class="back">&#8592;</span> Esporta archivio</div>
+        <div class="screen">
+          <p class="description">Salva chat e media sul computer tramite cavo USB.</p>
+          <div class="section-label">Cosa vuoi esportare</div>
+          <div class="card">
+            <div class="line"><span>Sorgente</span><span class="muted">Root</span></div>
+            <div class="line"><span>Chat</span><span class="muted">Tutte (675)</span></div>
+            <div><a class="text-link">Seleziona chat</a></div>
+          </div>
+          <details class="subtle-details">
+            <summary>Opzioni avanzate <span class="chevron">&#8964;</span></summary>
+            <div class="inside">
+              <div class="small">Periodo</div>
+              <div class="line"><span class="green">Sempre</span><span>Ultimi 30 giorni</span></div>
+              <div class="divider"></div>
+              <div class="small">Media inclusi</div>
+              <div class="line"><span>Immagini, video, audio e altri file</span><span>&#10003;</span></div>
+              <div class="line"><span>Dimensione volume</span><span>1 GB</span></div>
+            </div>
+          </details>
+          <div class="section-label">Collega il computer</div>
+          <details class="subtle-details">
+            <summary>Come preparo il PC? <span class="chevron">&#8964;</span></summary>
+            <div class="inside small">1. Scarica e apri il ricevitore ChatStat sul PC.<br><br>2. Collega il telefono via USB, attiva il debug USB e autorizza il computer.<br><br>3. Scegli una cartella e avvia il ricevitore.<br><br><span class="text-link">Apri pagina &nbsp; Copia link &nbsp; Condividi</span><br><br>Il ricevitore non e' firmato: consulta la pagina di download per aprirlo.</div>
+          </details>
+          <p class="small">Inserisci i dati mostrati dal ricevitore sul PC.</p>
+          <label class="field"><span>Porta</span><input inputmode="numeric" aria-label="Porta"></label>
+          <label class="field"><span>Codice a 8 cifre</span><input inputmode="numeric" aria-label="Codice a 8 cifre"></label>
+          <div class="section-label">Protezione archivio</div>
+          <div class="card">
+            <div class="line"><span>Cifra con passphrase</span><span class="toggle"></span></div>
+            <div class="small">Senza cifratura, l'archivio contiene le chat in chiaro.</div>
+          </div>
+        </div>
+        <div class="footer"><div class="hint">Controlla il riepilogo prima dell'invio</div><button type="button" class="primary">Prepara esportazione</button></div>
+      </div>
+    </figure>
+    <figure>
+      <figcaption><strong>Tastiera aperta</strong>Campi e azione restano raggiungibili</figcaption>
+      <div class="phone">
+        <div class="status"><span>9:41</span><span>100%</span></div>
+        <div class="header"><span class="back">&#8592;</span> Esporta archivio</div>
+        <div class="screen">
+          <div class="section-label">Collega il computer</div>
+          <p class="small">Inserisci i dati mostrati dal ricevitore sul PC.</p>
+          <label class="field"><span>Porta</span><input inputmode="numeric" value="49152" aria-label="Porta"></label>
+          <label class="field" style="border: 2px solid #00e676; padding: 6px 11px 8px"><span>Codice a 8 cifre</span><input inputmode="numeric" value="12345678" aria-label="Codice a 8 cifre"></label>
+          <div class="section-label">Protezione archivio</div>
+          <div class="card">
+            <div class="line"><span>Cifra con passphrase</span><span class="toggle"></span></div>
+            <div class="small">Senza cifratura, l'archivio contiene le chat in chiaro.</div>
+          </div>
+          <p class="small">Quando la tastiera si apre, il contenuto scorre sopra di essa.</p>
+        </div>
+        <div class="footer"><button type="button" class="primary">Prepara esportazione</button></div>
+        <div class="keyboard"><div class="keyboard-label">Tastiera numerica (illustrazione)</div><div class="keys"><div class="key">1</div><div class="key">2</div><div class="key">3</div><div class="key">4</div><div class="key">5</div><div class="key">6</div><div class="key">7</div><div class="key">8</div><div class="key">9</div><div class="key"></div><div class="key">0</div><div class="key">&#9003;</div></div></div>
+      </div>
+    </figure>
+  </div>
+
+  <h2>3. Dialoghi essenziali</h2>
+  <p class="note">Le informazioni importanti compaiono nel momento in cui servono; le azioni distruttive restano esplicite.</p>
+  <div class="grid">
+    <figure>
+      <figcaption><strong>Riepilogo esportazione</strong>Prima della conferma</figcaption>
+      <div class="phone dialog-bg">
+        <div class="status"><span>9:41</span><span>100%</span></div><div class="header"><span class="back">&#8592;</span> Esporta archivio</div>
+        <div class="screen"><div class="card">Preparazione dell'archivio</div></div>
+        <div class="scrim"><div class="dialog">
+          <h3>Controlla l'esportazione</h3>
+          <p>Il computer ricevera' questi dati:</p>
+          <div class="line"><span class="muted">File media</span><strong>34.823</strong></div>
+          <div class="line"><span class="muted">Dimensione stimata</span><strong>14,3 GB</strong></div>
+          <div class="line"><span class="muted">Volumi</span><strong>29</strong></div>
+          <div class="line"><span class="muted">Tempo stimato</span><strong>~ 20 min</strong></div>
+          <div class="line"><span class="muted">Spazio libero sul PC</span><strong>65 GB</strong></div>
+          <div class="divider"></div>
+          <div class="warning">L'archivio non e' cifrato. Conservalo in un luogo sicuro.</div>
+          <div class="dialog-actions"><span class="text-link">Annulla</span><button type="button" class="primary">Invia al PC</button></div>
+        </div></div>
+      </div>
+    </figure>
+    <figure>
+      <figcaption><strong>Chat gia' presenti</strong>Scelte leggibili, senza unire automaticamente</figcaption>
+      <div class="phone dialog-bg">
+        <div class="status"><span>9:41</span><span>100%</span></div><div class="header"><span class="back">&#8592;</span> Ripristina archivio</div>
+        <div class="screen"><div class="card">Preparazione del ripristino</div></div>
+        <div class="scrim"><div class="dialog">
+          <h3>Chat gia' presenti</h3>
+          <p>1 chat dell'archivio corrisponde a una chat sul dispositivo. 3 chat nuove verranno aggiunte.</p>
+          <div class="warning">Unisci solo se le chat appartengono allo stesso account.</div>
+          <div class="divider"></div>
+          <div class="card-title">Chat di esempio</div>
+          <p>Archivio: 120 messaggi<br>Dispositivo: 98 messaggi</p>
+          <div class="choice selected">&#9679; &nbsp;Salta questa chat</div>
+          <div class="choice">&#9675; &nbsp;Unisci alla chat esistente</div>
+          <div class="choice">&#9675; &nbsp;Sostituisci la chat esistente</div>
+          <div class="choice">&#9675; &nbsp;Importa come chat distinta</div>
+          <div class="dialog-actions"><span class="text-link">Annulla</span><button type="button" class="primary">Continua</button></div>
+        </div></div>
+      </div>
+    </figure>
+  </div>
+  <div class="footnote">
+    <strong>Nota dimensione:</strong> indica i file sorgente selezionati, non lo spazio finale o il picco necessario sul telefono. Se un provider non comunica una dimensione, il totale non e' disponibile.
+    <br><br><strong>Da conservare nell'implementazione:</strong> scelta Root/Lite quando entrambe disponibili, passphrase e conferma, ripresa/esclusione dei job interrotti, errori e avanzamento, avvisi su file mancanti e conseguenze della sostituzione. Le schermate sono solo una proposta, non un test di accessibilita' o del comportamento della tastiera.
+  </div>
+</main>
+<script>
+  document.querySelectorAll('.source-card').forEach((card) => {
+    card.querySelectorAll('.source-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        card.querySelectorAll('.source-tab').forEach((item) => item.setAttribute('aria-selected', String(item === tab)));
+        card.querySelectorAll('.source-panel').forEach((panel) => { panel.hidden = panel.dataset.panel !== tab.dataset.source; });
+      });
+    });
+  });
+</script>
+</body>
+</html>
