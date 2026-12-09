@@ -767,7 +767,7 @@ La migrazione `ArchiveMergeSchema`, il pianificatore `ArchiveChatMergePlanner` e
 
 Nati dalle domande del proprietario dopo la consegna di P1-P5. Ordine: prima il test reale F8 (P6), poi P6a, P6b (che e' F6 con le estensioni sopra) e P8. P7 NON va fatta.
 
-**P6 - chiusura F8.** Review del diff F8 prevista dal piano, aggiornamento finale di docs e test, e test reale guidato: importare la chat A su un Samsung vuoto, poi A+B dal Redmi; verificare assenza di duplicati, media conservati, date corrette, spazio liberato. Da fare solo dopo l'applicazione di P3-P5 e dei gate.
+**P6 - chiusura F8.** Review del diff F8 prevista dal piano, aggiornamento finale di docs e test, e test reale guidato: importare la chat A su un Samsung vuoto, poi A+B dal Redmi; verificare assenza di duplicati, media conservati, date corrette, spazio liberato. Da fare solo dopo l'applicazione di P3-P5 e dei gate. Vedi report completo in [archive_f8_device_test_report.md](archive_f8_device_test_report.md).
 
 **P6a - Cancellazione completa di una chat Lite** (decisione "Eliminazione chat Lite").
 - `deleteChat` diventa una cancellazione completa. In una transazione: `message_media`, `addon_message_media`, `message_system*` (per `message_row_id`), `message`, `call_log*` e `lite_call_metadata` della chat, `lite_chat_metadata`, `lite_chat_alias`, `chat`. Poi i JID di `jid`/`jid_map` non piu' referenziati da nessuna chat, messaggio o chiamata, con le relative righe `wa_contacts`; gli avatar dei JID rimossi (mai `me.jpg`); le chiavi `chatId|jid` dei colori mittente; infine la cache (`notifyLiteChatDeleted`). Riusare l'elenco di tabelle di `ArchiveCoreFilter`.
@@ -825,7 +825,7 @@ Da misurare: lo spazio temporaneo del core all'import (copie di staging del DB).
 - [x] Servizi `ArchiveExportService` / `ArchiveImportService` dichiarati nel manifest (`dataSync`).
 - [x] La cancellazione di una chat non ultima conserva `lite_archive_*`; l'eliminazione dell'ultima chat richiama il reset Lite e rimuove `lite_media` (test strumentato isolato).
 - [ ] Avvisi di cancellazione (T12) presenti.
-- [ ] F8: export di una sola chat e import additivo verificati su device; nessuna chat Lite persa; media orfani liberati.
+- [x] F8: export di una sola chat e import additivo verificati su device; nessuna chat Lite persa; media orfani liberati ([archive_f8_device_test_report.md](archive_f8_device_test_report.md)).
 - [ ] README aggiornato: nuova sezione "Archivio ChatStat", sezione 10 (privacy: l'archivio contiene le chat in chiaro se non cifrato), sezione 16 (roadmap), sezione 18 (limitazioni Lite).
 - [ ] Il report finale elenca cosa NON e' stato verificato su device reale.
 - [ ] Test reale F8 guidato: A su Samsung vuoto, poi A+B dal Redmi, senza duplicati, con media e date corrette (P6).
