@@ -10,8 +10,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,11 +20,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +48,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -85,6 +87,7 @@ import it.luigiscialpi.chatstat.ui.component.LoadingSection
 import it.luigiscialpi.chatstat.ui.component.RootFileFetcher
 import it.luigiscialpi.chatstat.ui.component.ScrollToEdgeFab
 import it.luigiscialpi.chatstat.ui.component.ZoomableImageGallery
+import it.luigiscialpi.chatstat.ui.component.horizontalScrollFade
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -95,7 +98,6 @@ import java.util.Locale
 
 private enum class MediaTypeFilter { ALL, IMAGES, VIDEOS, AUDIO }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 @Suppress("FunctionName")
 internal fun MediaGallerySheet(
@@ -127,6 +129,9 @@ internal fun MediaGallerySheet(
     // 0 = Galleria, 1 = Sticker
     var activeTab by remember(showStickerTab) { mutableIntStateOf(0) }
     var mediaTypeFilter by remember { mutableStateOf(MediaTypeFilter.ALL) }
+    val filterListState = rememberLazyListState()
+    val showLeadingFade by remember(filterListState) { derivedStateOf { filterListState.canScrollBackward } }
+    val showTrailingFade by remember(filterListState) { derivedStateOf { filterListState.canScrollForward } }
     val filteredGalleryFiles =
         remember(galleryFiles, mediaTypeFilter) {
             when (mediaTypeFilter) {
@@ -376,33 +381,37 @@ internal fun MediaGallerySheet(
         }
 
         if (activeTab == 0) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
+            LazyRow(
+                state = filterListState,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScrollFade(showLeadingFade, showTrailingFade, MaterialTheme.colorScheme.surface),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                listOf(
-                    Triple(MediaTypeFilter.ALL, stringResource(R.string.media_filter_all), galleryFiles.size),
-                    Triple(MediaTypeFilter.IMAGES, stringResource(R.string.type_images), photoCount),
-                    Triple(MediaTypeFilter.VIDEOS, stringResource(R.string.type_videos), videoCount),
-                    Triple(MediaTypeFilter.AUDIO, stringResource(R.string.type_audio), audioCount),
-                ).forEach { (filter, label, count) ->
+                val filters =
+                    listOf(
+                        Triple(MediaTypeFilter.ALL, R.string.media_filter_all, galleryFiles.size),
+                        Triple(MediaTypeFilter.IMAGES, R.string.type_images, photoCount),
+                        Triple(MediaTypeFilter.VIDEOS, R.string.type_videos, videoCount),
+                        Triple(MediaTypeFilter.AUDIO, R.string.type_audio, audioCount),
+                    )
+                items(filters.size) { index ->
+                    val (filter, label, count) = filters[index]
                     FilterChip(
                         selected = mediaTypeFilter == filter,
                         onClick = { mediaTypeFilter = filter },
-                        label = { Text(stringResource(R.string.media_filter_count, label, count), maxLines = 1) },
-                        leadingIcon =
-                            if (mediaTypeFilter == filter) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            } else {
-                                null
-                            },
+                        label = {
+                            Text(
+                                stringResource(R.string.media_filter_count, stringResource(label), count),
+                                maxLines = 1,
+                            )
+                        },
+                        colors =
+                            FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            ),
                     )
                 }
             }
