@@ -1,7 +1,7 @@
 # WhatStat - Piano di sviluppo: Archivio ChatStat (export/import completo)
 
 Data: 2026-12-07
-Stato: F1-F6, F8, F5, P6a/P6b e P8 implementate. F8 reale e P6a/P6b sono stati verificati dal proprietario; P8 e' stato collaudato su device il 2026-12-09. F4 export PC diretto (R1, R2, R3, R4a-R4e, R6a-R6d) e' verificato su Redmi e Samsung. Il 2026-12-09 export UI completo da 14.317.766.453 byte: 28 volumi media, 1 core, 364 controlli `verify_archive.py` OK. Il tentativo di scollegamento durante il core non e' riuscito: export completato prima della disconnessione. Restano: picco import full-archive multi-GB, scollegamento durante core/interruzione manuale, verifica dell'artefatto release macOS e test Windows (PENDING), R5 da valutare e R6e/F7 opzionali. Il bundle macOS locale con runtime incluso e' stato avviato con `PATH` senza Java di sistema (build JDK 21). SAF/cloud sospesi; P7 non pianificata.
+Stato: F1-F6, F8, P6a/P6b e P8 implementate. Export e import completi sono stati collaudati su Redmi e Samsung il 2026-12-09: 28 volumi media, 1 core, 14.317.766.453 byte sorgente. Restano aperti il problema media su Android 9, la decisione sulla deduplica delle chiamate globali e la verifica del ricevitore distribuito. La disconnessione durante il core, l'interruzione manuale e la misura del picco multi-GB sono opzionali e non verificate. R5 da valutare; R6e/F7 opzionali. SAF/cloud sospesi; P7 non pianificata. Dettagli e limiti nella sezione 7.
 
 Scopo: esportare tutto cio' che ChatStat usa per le statistiche (DB messaggi, contatti, avatar, media, preferenze), in modo che sia importabile su un telefono SENZA root e poi ampliabile con nuovi import ZIP in Lite Mode.
 
@@ -556,7 +556,7 @@ La dimensione volume resta configurabile secondo T14. Il passaggio della passphr
 
 ### F4 - Lavori residui (dopo T7, 2026-12-07)
 
-**Stato (aggiornato 2026-12-07):** R1, R2, R3, R4a-R4e e R6 (a, d, c, b) sono implementati. R7 parzialmente eseguito su Samsung (import T7 completo OK) e Redmi (R3, R1 `core_preparation_ms=50799`, ripresa dopo scollegamento USB in fase media OK). Restano: scollegamento durante core / interruzione manuale, verifica ricevitore su Mac senza Java, Windows (PENDING), R5 (da valutare), R6e (facoltativo).
+**Stato (aggiornato 2026-12-09):** R1, R2, R3, R4a-R4e e R6 (a, d, c, b) sono implementati. R7 parzialmente eseguito su Samsung (import T7 completo OK) e Redmi (R3, R1 `core_preparation_ms=50799`, ripresa dopo scollegamento USB in fase media OK). Scollegamento durante core e interruzione manuale sono opzionali. Restano da verificare l'artefatto release macOS e Windows; R5 e' da valutare, R6e e' facoltativo.
 
 **R1 - Fase "Preparazione dati core" (IMPLEMENTATO).**
 - Problema visto in T7: dopo l'ultimo volume media passano circa 50-60 secondi prima di "Invio dati core...". La stima viene dagli orari annotati dal proprietario, non da una misura. In quel tempo `ArchiveExporter` converte il DB Root in Lite (`createSnapshot`), riscrive i percorsi media (`rewriteMediaPaths`) e rilegge i conteggi. Schermata e notifica restano su "Invio volume media N" al 100% e l'export sembra bloccato (il proprietario stava per scollegare il cavo).
@@ -611,8 +611,8 @@ Voci:
 **R7 - Prove ancora da fare sul device.**
 - [x] Importare su Samsung l'archivio completo di T7 (core + 14 volumi media) e confrontare conteggi e Media Gallery (verificato 2026-12-07).
 - [x] Ripresa dopo scollegamento USB durante i media (verificato 2026-12-07 su Redmi).
-- [ ] Ripresa dopo scollegamento USB durante il core.
-- [ ] Interruzione manuale (chiusura del ricevitore, app in background durante ricezione).
+- [ ] Opzionale: ripresa dopo scollegamento USB durante il core.
+- [ ] Opzionale: interruzione manuale (chiusura del ricevitore, app in background durante ricezione).
 - [x] Tempo reale della preparazione core (R1): misurato `core_preparation_ms=50799` (~50,8 s) su Redmi.
 - [x] App-image macOS locale con runtime incluso, `PATH` senza Java di sistema; build JDK 21, avvio headless e `adb reverse` verificati (2026-12-09).
 - [ ] Verifica artefatto release macOS su Mac senza Java (R4).
@@ -804,7 +804,7 @@ Import PC completo su Samsung: 28 volumi media e 1 core, 14,317,766,453 byte sor
 
 Misura reale del core Root: `msgstore.db` 835,608,576 byte; core `.chatstat` 112,430,840 byte; conversione picco extra 537,112,576 byte; import picco extra 240,640,000 byte. La sorgente SAF era gia' nel cache prima della misura: il picco di import misura staging e installazione, non la copia del volume. Parita' Root/Lite: 22 metriche confrontate, 0 differenze, 262 chat.
 
-Test sintetico media da 32 MiB: picco app-files entro 512 KiB sopra lo ZIP finale. Test core sintetico con avatar da 16 MiB: picco prima 33,742,848 byte; dopo l'ottimizzazione 16,965,632 byte, pari al finale, per un volume da 16,785,565 byte. Picco di import di un archivio multi-GB ancora da misurare.
+Test sintetico media da 32 MiB: picco app-files entro 512 KiB sopra lo ZIP finale. Test core sintetico con avatar da 16 MiB: picco prima 33,742,848 byte; dopo l'ottimizzazione 16,965,632 byte, pari al finale, per un volume da 16,785,565 byte. La misura del picco di import multi-GB e' opzionale e non eseguita.
 
 **Risposte verificate alle domande del 2026-12-08 (riassunto).** Chat con stesso nome: l'abbinamento usa JID e `import_key`, non il nome; con JID diversi nascono chat distinte con lo stesso titolo (per l'import da archivio non c'e' il suffisso "(2)"). Cancellazione chat: oggi non libera i media da archivio (T22, T23). Export per utenti Lite: implementato (`LiteCoreExporter`, sorgenti disponibili nella schermata), non verificato su un telefono Lite reale. Unione in chat esistente: implementata (P1, P2) con il limite T24. Import dal PC: implementato da P8 con streaming e verifica SHA-256.
 
@@ -826,20 +826,39 @@ Test sintetico media da 32 MiB: picco app-files entro 512 KiB sopra lo ZIP final
 
 ## 7. Checklist di chiusura
 
+La checklist separa i risultati confermati dai controlli ancora aperti. Le prove opzionali non bloccano la chiusura.
+
+- [ ] Correggere l'import di volumi con soli media fisici su Android 9 e ripetere il test end-to-end.
+- [ ] Decidere come trattare la possibile duplicazione delle chiamate globali senza `root_call_id` tra export Lite con ID diversi.
 - [ ] F0 compilata (S1-S4) con i risultati reali e i limiti ancora aperti.
 - [ ] Per ogni OS PC dichiarato supportato, testare export USB/ADB diretto o dichiarare la limitazione.
 - [ ] Ricevitore PC distribuito come eseguibile per macOS (e per Windows solo se provato) con istruzioni chiare nell'app e nel ricevitore.
 - [x] Schermata di export con fase "Preparazione dati core" e selezione chat con ricerca (lavori residui F4, R1 e R2).
 - [ ] Tutte le fasi completate hanno i gate di sezione 0 verdi: `ktlintCheck`, `compileDebugKotlin`, `compileReleaseKotlin`, `testDebugUnitTest`.
-- [ ] Test di parita' F2 eseguito e documentato (numeri Root vs archivio).
+- [x] Test di parita' F2 eseguito e documentato: 22 metriche Root/Lite confrontate, 0 differenze, 262 chat.
 - [ ] Nessuna stringa hardcoded; tutte le locale `res/values-*` aggiornate.
 - [x] Servizi `ArchiveExportService` / `ArchiveImportService` dichiarati nel manifest (`dataSync`).
 - [x] La cancellazione di una chat non ultima conserva solo le voci `lite_archive_*` ancora referenziate; l'eliminazione dell'ultima chat richiama il reset Lite e rimuove `lite_media` (test strumentato isolato).
 - [ ] Avvisi di cancellazione (T12) presenti.
 - [x] F8: export di una sola chat e import additivo verificati su device; nessuna chat Lite persa; media orfani liberati ([archive_f8_device_test_report.md](archive_f8_device_test_report.md)).
 - [x] README aggiornato: sezione Archivio ChatStat, privacy, roadmap e Modalita' Lite.
-- [ ] Il report finale elenca cosa NON e' stato verificato su device reale.
+- [x] Il report seguente elenca limiti e prove non eseguite su device reale.
 - [x] Test reale F8 guidato: report e conferma del proprietario (P6).
 - [x] P6a: cancellazione completa di una chat Lite (righe, JID/contatti, voci media orfane anche nei ZIP condivisi).
 - [x] P6b/F6: ZIP additivo, riconoscimento per contenuto, alias e guardia contro la sovrascrittura.
-- [x] P8: streaming PC collaudato; staging del core Root misurato; test sintetici media/core superati; picco multi-GB ancora da misurare.
+- [x] P8: streaming PC collaudato; staging del core Root misurato; test sintetici media/core superati.
+- [ ] Opzionale: misurare il picco di spazio durante un import multi-GB.
+- [ ] Opzionale: verificare disconnessione durante il core e interruzione manuale.
+
+### Report di chiusura: stato e limiti
+
+Il report riassume i risultati disponibili e distingue le verifiche non ancora eseguite.
+
+- Export completo Redmi verso PC: 28 volumi media e 1 core; 364 controlli `verify_archive.py` superati.
+- Import completo PC verso Samsung: database integri e conteggi sorgente/destinazione uguali per chat, messaggi, media e chiamate. Media verificati a campione, come descritto in P8.
+- Merge chiamate: test strumentati su emulatori Android 9 e 16 superati. Non e' stato provato un re-export Lite reale dopo la correzione.
+- Android 9: il test end-to-end di un volume contenente solo audio fallisce con `java.util.zip.ZipException: No entries`; lo stesso errore e' presente prima della correzione del merge.
+- Chiamate globali: senza `root_call_id` affidabile, export Lite con ID archivio diversi possono duplicarle.
+- Ricevitore: bundle macOS locale avviato senza Java di sistema; artefatto release macOS e Windows su PC reale non verificati.
+- Prove opzionali non eseguite: disconnessione durante il core, interruzione manuale e misura del picco di import multi-GB. Il tentativo di disconnessione durante il core non e' riuscito perche' l'export era gia' terminato.
+- Streaming PC: nessun volume sorgente `.chatstat` presente nei file dell'app dopo l'import completo. Il picco multi-GB resta non misurato.
