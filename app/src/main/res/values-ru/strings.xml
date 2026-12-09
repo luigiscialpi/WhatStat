@@ -644,4 +644,16 @@
     <string name="zip_merge_confirm">Объединить</string>
     <string name="merge_zip_into_chat">Объединить ZIP с...</string>
     <string name="chat_actions_menu_desc">Действия с чатом</string>
+    <string name="archive_import_pc_title">Импорт с ПК</string>
+    <string name="archive_import_pc_instructions">Подключите телефон к компьютеру по USB, включите отладку по USB и разрешите доступ. Запустите приёмник ChatStat в папке с файлами .chatstat. Введите порт и код, затем найдите архивы.</string>
+    <string name="archive_import_pc_port">Порт приёмника ПК</string>
+    <string name="archive_import_pc_code">Код сопряжения из 8 цифр</string>
+    <string name="archive_import_pc_connect">Найти архивы на ПК</string>
+    <string name="archive_import_pc_no_archives">В папке приёмника ПК архивы ChatStat не найдены.</string>
+    <string name="archive_import_pc_error_port">Введите корректный порт приёмника ПК.</string>
+    <string name="archive_import_pc_error_code">Введите 8-значный код, показанный приёмником ПК.</string>
+    <string name="archive_import_pc_error_protocol">Версия приёмника ПК не совпадает с приложением. Обновите приёмник.</string>
+    <string name="archive_import_pc_error_blocked">Приёмник ПК заблокировал сеанс после слишком большого числа попыток.</string>
+    <string name="archive_import_pc_error_connection">Не удалось подключиться к приёмнику ПК. Проверьте USB, ADB, порт и код.</string>
+    <string name="archive_import_pc_error_integrity">Проверка SHA-256 тома ПК не пройдена. Проверьте соединение и повторите попытку.</string>
 </resources>

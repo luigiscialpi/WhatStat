@@ -646,4 +646,16 @@
     <string name="zip_merge_confirm">Combinar</string>
     <string name="merge_zip_into_chat">Combinar ZIP en...</string>
     <string name="chat_actions_menu_desc">Acciones del chat</string>
+    <string name="archive_import_pc_title">Importar desde PC</string>
+    <string name="archive_import_pc_instructions">Conecta el teléfono al ordenador por USB, activa la depuración USB y autoriza el ordenador. Inicia el receptor ChatStat en la carpeta con los archivos .chatstat. Introduce el puerto y el código, y busca los archivos.</string>
+    <string name="archive_import_pc_port">Puerto del receptor del PC</string>
+    <string name="archive_import_pc_code">Código de emparejamiento de 8 cifras</string>
+    <string name="archive_import_pc_connect">Buscar archivos en el PC</string>
+    <string name="archive_import_pc_no_archives">No se encontraron archivos ChatStat en la carpeta del receptor del PC.</string>
+    <string name="archive_import_pc_error_port">Introduce un puerto válido del receptor del PC.</string>
+    <string name="archive_import_pc_error_code">Introduce el código de 8 cifras del receptor del PC.</string>
+    <string name="archive_import_pc_error_protocol">La versión del receptor del PC no coincide con la aplicación. Actualiza el receptor.</string>
+    <string name="archive_import_pc_error_blocked">El receptor del PC bloqueó esta sesión tras demasiados intentos.</string>
+    <string name="archive_import_pc_error_connection">No se pudo conectar al receptor del PC. Comprueba USB, ADB, puerto y código.</string>
+    <string name="archive_import_pc_error_integrity">Falló la verificación SHA-256 de un volumen del PC. Comprueba la conexión e inténtalo de nuevo.</string>
 </resources>

@@ -1,6 +1,5 @@
 package it.luigiscialpi.chatstat.data.archive
 
-import android.net.Uri
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -9,7 +8,7 @@ import java.io.IOException
 import java.util.UUID
 
 data class ArchiveVolumeDocument(
-    val uri: Uri,
+    val source: ArchiveVolumeSource,
     val displayName: String,
     val header: ArchiveHeader,
     val sizeBytes: Long?,

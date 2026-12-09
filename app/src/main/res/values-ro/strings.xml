@@ -644,4 +644,16 @@
     <string name="zip_merge_confirm">Îmbină</string>
     <string name="merge_zip_into_chat">Îmbină ZIP în...</string>
     <string name="chat_actions_menu_desc">Acțiuni conversație</string>
+    <string name="archive_import_pc_title">Importa din PC</string>
+    <string name="archive_import_pc_instructions">Conecteaza telefonul la computer prin USB, activeaza depanarea USB si autorizeaza computerul. Porneste receptorul ChatStat in folderul cu fisiere .chatstat. Introdu portul si codul, apoi cauta arhivele.</string>
+    <string name="archive_import_pc_port">Portul receptorului PC</string>
+    <string name="archive_import_pc_code">Cod de asociere din 8 cifre</string>
+    <string name="archive_import_pc_connect">Cauta arhive pe PC</string>
+    <string name="archive_import_pc_no_archives">Nu au fost gasite arhive ChatStat in folderul receptorului PC.</string>
+    <string name="archive_import_pc_error_port">Introdu un port valid al receptorului PC.</string>
+    <string name="archive_import_pc_error_code">Introdu codul din 8 cifre afisat de receptorul PC.</string>
+    <string name="archive_import_pc_error_protocol">Versiunea receptorului PC nu corespunde aplicatiei. Actualizeaza receptorul.</string>
+    <string name="archive_import_pc_error_blocked">Receptorul PC a blocat sesiunea dupa prea multe incercari.</string>
+    <string name="archive_import_pc_error_connection">Conectarea la receptorul PC a esuat. Verifica USB, ADB, portul si codul.</string>
+    <string name="archive_import_pc_error_integrity">Verificarea SHA-256 a unui volum PC a esuat. Verifica conexiunea si incearca din nou.</string>
 </resources>

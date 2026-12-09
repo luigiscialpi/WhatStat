@@ -644,4 +644,16 @@
     <string name="zip_merge_confirm">Zusammenführen</string>
     <string name="merge_zip_into_chat">ZIP zusammenführen in...</string>
     <string name="chat_actions_menu_desc">Chat-Aktionen</string>
+    <string name="archive_import_pc_title">Vom PC importieren</string>
+    <string name="archive_import_pc_instructions">Verbinde das Telefon per USB mit dem Computer, aktiviere USB-Debugging und autorisiere den Computer. Starte den ChatStat-Empfänger im Ordner mit den .chatstat-Dateien. Gib Port und Kopplungscode ein und suche die Archive.</string>
+    <string name="archive_import_pc_port">Port des PC-Empfängers</string>
+    <string name="archive_import_pc_code">8-stelliger Kopplungscode</string>
+    <string name="archive_import_pc_connect">PC-Archive suchen</string>
+    <string name="archive_import_pc_no_archives">Im Ordner des PC-Empfängers wurden keine ChatStat-Archive gefunden.</string>
+    <string name="archive_import_pc_error_port">Gib einen gültigen Port des PC-Empfängers ein.</string>
+    <string name="archive_import_pc_error_code">Gib den 8-stelligen Code des PC-Empfängers ein.</string>
+    <string name="archive_import_pc_error_protocol">Die Version des PC-Empfängers passt nicht zur App. Aktualisiere den Empfänger.</string>
+    <string name="archive_import_pc_error_blocked">Der PC-Empfänger hat die Sitzung nach zu vielen Versuchen gesperrt.</string>
+    <string name="archive_import_pc_error_connection">Verbindung zum PC-Empfänger fehlgeschlagen. Prüfe USB, ADB, Port und Code.</string>
+    <string name="archive_import_pc_error_integrity">Die SHA-256-Prüfung eines PC-Volumes ist fehlgeschlagen. Prüfe die Verbindung und versuche es erneut.</string>
 </resources>

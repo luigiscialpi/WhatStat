@@ -301,8 +301,10 @@ class ArchiveImporterEndToEndTest {
                         badgeUnlockStore = BadgeUnlockStore(targetContext),
                         senderColorOverrideStore = SenderColorOverrideStore(targetContext),
                         streamFactory = PlainArchiveStreamFactory,
+                        pcArchiveTransferClient = PcArchiveTransferClient(),
                     )
-                val mediaInstaller = ArchiveMediaInstaller(targetContext, PlainArchiveStreamFactory)
+                val mediaInstaller =
+                    ArchiveMediaInstaller(targetContext, PlainArchiveStreamFactory, PcArchiveTransferClient())
                 val additiveImporter =
                     ArchiveAdditiveImporter(
                         targetDatabase,
@@ -318,6 +320,7 @@ class ArchiveImporterEndToEndTest {
                         mediaInstaller,
                         targetDatabase,
                         analyticsRepository,
+                        PcArchiveTransferClient(),
                     )
 
                 val incompleteGroup =

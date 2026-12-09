@@ -112,7 +112,10 @@ class PcArchiveTransferClientTest {
 
     @Test
     fun `session check returns the receiver free space`() {
-        withReadinessServer("HTTP/1.1 200 OK\r\nX-ChatStat-Free-Bytes: 4096\r\nX-ChatStat-Receiver-Protocol: 1\r\n") { port ->
+        withReadinessServer(
+            "HTTP/1.1 200 OK\r\nX-ChatStat-Free-Bytes: 4096\r\n" +
+                "X-ChatStat-Receiver-Protocol: ${PcArchiveTransferClient.PROTOCOL_VERSION}\r\n",
+        ) { port ->
             PcArchiveTransferClient().openSession(port, PAIRING_CODE).use { session ->
                 assertEquals(4096L, runBlocking { session.checkReady() })
             }
@@ -130,13 +133,171 @@ class PcArchiveTransferClientTest {
                 assertEquals(null, missing.receiverProtocol)
             }
         }
-        withReadinessServer("HTTP/1.1 200 OK\r\nX-ChatStat-Free-Bytes: 4096\r\nX-ChatStat-Receiver-Protocol: 2\r\n") { port ->
+        withReadinessServer("HTTP/1.1 200 OK\r\nX-ChatStat-Free-Bytes: 4096\r\nX-ChatStat-Receiver-Protocol: 1\r\n") { port ->
             PcArchiveTransferClient().openSession(port, PAIRING_CODE).use { session ->
                 val newer =
                     assertThrows(PcReceiverProtocolException::class.java) {
                         runBlocking { session.checkReady() }
                     }
-                assertEquals(2, newer.receiverProtocol)
+                assertEquals(1, newer.receiverProtocol)
+            }
+        }
+    }
+
+    @Test
+    fun `lists volumes from the paired PC receiver`() {
+        val archiveId = UUID.randomUUID()
+        val header = ArchiveHeader(ArchiveVolumeRole.CORE, 0, archiveId)
+        val volumeBytes = archiveBytes(header, "archive payload".toByteArray())
+        val volume = remoteVolume(archiveId, "core", 0, volumeBytes)
+        val response =
+            buildString {
+                append("{\"volumes\":[{\"archiveId\":\"")
+                append(archiveId)
+                append("\",\"role\":\"core\",\"volumeIndex\":0,\"fileName\":\"")
+                append(volume.fileName)
+                append("\",\"sizeBytes\":")
+                append(volume.sizeBytes)
+                append(",\"sha256\":\"")
+                append(volume.sha256)
+                append("\"}]}")
+            }
+
+        withGetServer(
+            requests = 1,
+            handler = { request, _ ->
+                assertEquals("GET /api/v1/volumes HTTP/1.1", request.line)
+                assertEquals("Bearer $PAIRING_CODE", request.headers["authorization"])
+                GetResponse(
+                    statusLine = "HTTP/1.1 200 OK",
+                    headers =
+                        mapOf(
+                            "Content-Type" to "application/json; charset=utf-8",
+                            PcArchiveTransferClient.PROTOCOL_HEADER to PcArchiveTransferClient.PROTOCOL_VERSION.toString(),
+                        ),
+                    body = response.toByteArray(StandardCharsets.UTF_8),
+                )
+            },
+        ) { port, _ ->
+            PcArchiveTransferClient().openSession(port, PAIRING_CODE).use { session ->
+                val listed = runBlocking { session.listVolumes() }
+
+                assertEquals(listOf(volume), listed)
+            }
+        }
+    }
+
+    @Test
+    fun `reads a remote volume header using a byte range`() {
+        val archiveId = UUID.randomUUID()
+        val header = ArchiveHeader(ArchiveVolumeRole.CORE, 0, archiveId)
+        val volumeBytes = archiveBytes(header, "archive payload".toByteArray())
+        val volume = remoteVolume(archiveId, "core", 0, volumeBytes)
+
+        withGetServer(
+            requests = 1,
+            handler = { request, _ ->
+                assertEquals("GET /api/v1/volumes/$archiveId/core/0 HTTP/1.1", request.line)
+                assertEquals("bytes=0-", request.headers["range"])
+                rangeResponse(volume, volumeBytes, 0L)
+            },
+        ) { port, _ ->
+            PcArchiveTransferClient().openSession(port, PAIRING_CODE).use { session ->
+                val actualHeader = runBlocking { session.readVolumeHeader(volume) }
+
+                assertEquals(header.archiveId, actualHeader.archiveId)
+                assertEquals(header.role, actualHeader.role)
+                assertEquals(header.volumeIndex, actualHeader.volumeIndex)
+            }
+        }
+    }
+
+    @Test
+    fun `streams a remote volume and verifies its SHA-256`() {
+        val archiveId = UUID.randomUUID()
+        val header = ArchiveHeader(ArchiveVolumeRole.CORE, 0, archiveId)
+        val volumeBytes = archiveBytes(header, "archive payload".toByteArray())
+        val volume = remoteVolume(archiveId, "core", 0, volumeBytes)
+
+        withGetServer(
+            requests = 1,
+            handler = { request, _ ->
+                assertEquals("bytes=0-", request.headers["range"])
+                rangeResponse(volume, volumeBytes, 0L)
+            },
+        ) { port, _ ->
+            PcArchiveTransferClient().openSession(port, PAIRING_CODE).use { session ->
+                val downloaded =
+                    session.openVolumeStream(volume).use { input ->
+                        input.readBytes()
+                    }
+
+                assertArrayEquals(volumeBytes, downloaded)
+            }
+        }
+    }
+
+    @Test
+    fun `resumes a disconnected volume with a later byte range`() {
+        val archiveId = UUID.randomUUID()
+        val header = ArchiveHeader(ArchiveVolumeRole.MEDIA, 1, archiveId)
+        val volumeBytes = archiveBytes(header, ByteArray(64) { it.toByte() })
+        val volume = remoteVolume(archiveId, "media", 1, volumeBytes)
+        val observedRanges = mutableListOf<String?>()
+        val truncatedBytes = 48
+
+        withGetServer(
+            requests = 2,
+            handler = { request, index ->
+                val rangeStart =
+                    request.headers["range"]?.removePrefix("bytes=")?.removeSuffix("-")?.toLong()
+                        ?: throw IOException("Missing range request")
+                observedRanges += request.headers["range"]
+                if (index == 0) {
+                    rangeResponse(
+                        volume = volume,
+                        volumeBytes = volumeBytes,
+                        startOffset = rangeStart,
+                        bodyBytes = volumeBytes.copyOfRange(0, truncatedBytes),
+                    )
+                } else {
+                    rangeResponse(volume, volumeBytes, rangeStart)
+                }
+            },
+        ) { port, _ ->
+            PcArchiveTransferClient().openSession(port, PAIRING_CODE).use { session ->
+                val downloaded =
+                    session.openVolumeStream(volume).use { input ->
+                        input.readBytes()
+                    }
+
+                assertArrayEquals(volumeBytes, downloaded)
+                assertEquals("bytes=0-", observedRanges.first())
+                assertTrue(requireNotNull(observedRanges.last()).startsWith("bytes="))
+                assertTrue(observedRanges.last() != "bytes=0-")
+            }
+        }
+    }
+
+    @Test
+    fun `rejects a downloaded volume whose digest differs`() {
+        val archiveId = UUID.randomUUID()
+        val header = ArchiveHeader(ArchiveVolumeRole.CORE, 0, archiveId)
+        val volumeBytes = archiveBytes(header, "archive payload".toByteArray())
+        val volume = remoteVolume(archiveId, "core", 0, volumeBytes).copy(sha256 = "0".repeat(64))
+
+        withGetServer(
+            requests = 1,
+            handler = { _, _ ->
+                rangeResponse(volume, volumeBytes, 0L)
+            },
+        ) { port, _ ->
+            PcArchiveTransferClient().openSession(port, PAIRING_CODE).use { session ->
+                val error =
+                    assertThrows(PcArchiveChecksumException::class.java) {
+                        session.openVolumeStream(volume).use { input -> input.readBytes() }
+                    }
+                assertEquals("PC archive volume SHA-256 verification failed", error.message)
             }
         }
     }
@@ -209,6 +370,109 @@ class PcArchiveTransferClientTest {
                 assertEquals(409, error.statusCode)
                 assertEquals(existingHash, error.existingSha256)
             }
+        }
+    }
+
+    private fun remoteVolume(
+        archiveId: UUID,
+        role: String,
+        volumeIndex: Int,
+        volumeBytes: ByteArray,
+    ): PcArchiveVolumeInfo {
+        val archiveRole =
+            when (role) {
+                "core" -> ArchiveVolumeRole.CORE
+                "media" -> ArchiveVolumeRole.MEDIA
+                else -> throw IllegalArgumentException("Invalid volume role")
+            }
+        val fileName =
+            when (archiveRole) {
+                ArchiveVolumeRole.CORE -> "chatstat-$archiveId-core.chatstat"
+                ArchiveVolumeRole.MEDIA ->
+                    "chatstat-$archiveId-media-${volumeIndex.toString().padStart(3, '0')}.chatstat"
+            }
+        return PcArchiveVolumeInfo(
+            archiveId = archiveId.toString(),
+            role = archiveRole,
+            volumeIndex = volumeIndex,
+            fileName = fileName,
+            sizeBytes = volumeBytes.size.toLong(),
+            sha256 = sha256(volumeBytes),
+        )
+    }
+
+    private fun rangeResponse(
+        volume: PcArchiveVolumeInfo,
+        volumeBytes: ByteArray,
+        startOffset: Long,
+        bodyBytes: ByteArray = volumeBytes.copyOfRange(startOffset.toInt(), volumeBytes.size),
+    ): GetResponse =
+        GetResponse(
+            statusLine = "HTTP/1.1 206 Partial Content",
+            headers =
+                mapOf(
+                    "Accept-Ranges" to "bytes",
+                    "Content-Range" to "bytes $startOffset-${volumeBytes.lastIndex}/${volumeBytes.size}",
+                    PcArchiveTransferClient.PROTOCOL_HEADER to PcArchiveTransferClient.PROTOCOL_VERSION.toString(),
+                    "X-ChatStat-Sha256" to volume.sha256,
+                ),
+            body = bodyBytes,
+            contentLength = volumeBytes.size.toLong() - startOffset,
+        )
+
+    private fun withGetServer(
+        requests: Int,
+        handler: (GetRequest, Int) -> GetResponse,
+        block: (Int, List<GetRequest>) -> Unit,
+    ) {
+        val server = ServerSocket(0, 0, InetAddress.getByName(LOOPBACK_ADDRESS))
+        server.soTimeout = SOCKET_TIMEOUT_MILLIS
+        val receivedRequests = mutableListOf<GetRequest>()
+        val serverFailure = AtomicReference<Throwable?>()
+        val serverThread =
+            thread(start = true, isDaemon = true, name = "pc-download-test-server") {
+                try {
+                    repeat(requests) { index ->
+                        server.accept().use { socket ->
+                            socket.soTimeout = SOCKET_TIMEOUT_MILLIS
+                            val input = socket.getInputStream()
+                            val request =
+                                GetRequest(
+                                    line = readHttpLine(input),
+                                    headers = readHeaders(input),
+                                )
+                            receivedRequests += request
+                            val response = handler(request, index)
+                            val responseHeaders =
+                                buildString {
+                                    append("${response.statusLine}\r\n")
+                                    response.headers.forEach { (name, value) ->
+                                        append("$name: $value\r\n")
+                                    }
+                                    append("Content-Length: ${response.contentLength}\r\n")
+                                    append("Connection: close\r\n\r\n")
+                                }
+                            val output = socket.getOutputStream()
+                            output.write(responseHeaders.toByteArray(StandardCharsets.US_ASCII))
+                            output.write(response.body)
+                            output.flush()
+                            socket.shutdownOutput()
+                        }
+                    }
+                } catch (e: Throwable) {
+                    serverFailure.set(e)
+                }
+            }
+
+        try {
+            block(server.localPort, receivedRequests)
+            serverThread.join(SOCKET_TIMEOUT_MILLIS.toLong())
+            assertFalse("PC download test server did not finish", serverThread.isAlive)
+            serverFailure.get()?.let { throw AssertionError("PC download test server failed", it) }
+        } finally {
+            server.close()
+            serverThread.interrupt()
+            serverThread.join(SHUTDOWN_TIMEOUT_MILLIS)
         }
     }
 
@@ -405,6 +669,18 @@ class PcArchiveTransferClientTest {
         val authorization: String,
         val archiveId: String,
         val role: String,
+    )
+
+    private data class GetRequest(
+        val line: String,
+        val headers: Map<String, String>,
+    )
+
+    private data class GetResponse(
+        val statusLine: String,
+        val headers: Map<String, String>,
+        val body: ByteArray,
+        val contentLength: Long = body.size.toLong(),
     )
 
     private companion object {

@@ -39,6 +39,7 @@ class ArchiveCoreInstallerTest {
                     badgeUnlockStore = BadgeUnlockStore(context),
                     senderColorOverrideStore = SenderColorOverrideStore(context),
                     streamFactory = PlainArchiveStreamFactory,
+                    pcArchiveTransferClient = PcArchiveTransferClient(),
                 )
             try {
                 val volume = volumeDocument(createInvalidCoreVolume(workDirectory, UUID.randomUUID()))
@@ -79,6 +80,7 @@ class ArchiveCoreInstallerTest {
                     badgeUnlockStore = targetBadges,
                     senderColorOverrideStore = targetSenderColors,
                     streamFactory = PlainArchiveStreamFactory,
+                    pcArchiveTransferClient = PcArchiveTransferClient(),
                 )
 
             try {
@@ -256,7 +258,7 @@ class ArchiveCoreInstallerTest {
     private fun volumeDocument(file: File): ArchiveVolumeDocument {
         val header = file.inputStream().use(ArchiveHeader::readFrom)
         return ArchiveVolumeDocument(
-            uri = Uri.fromFile(file),
+            source = ArchiveVolumeSource.Saf(Uri.fromFile(file)),
             displayName = file.name,
             header = header,
             sizeBytes = file.length(),

@@ -725,4 +725,16 @@
     <string name="zip_merge_confirm">Merge</string>
     <string name="merge_zip_into_chat">Merge ZIP into...</string>
     <string name="chat_actions_menu_desc">Chat actions</string>
+    <string name="archive_import_pc_title">Import from PC</string>
+    <string name="archive_import_pc_instructions">Connect the phone to the computer by USB, enable USB debugging and authorize it. Start the ChatStat receiver with the folder containing the .chatstat files. Enter its port and pairing code, then list the archives.</string>
+    <string name="archive_import_pc_port">PC receiver port</string>
+    <string name="archive_import_pc_code">8-digit pairing code</string>
+    <string name="archive_import_pc_connect">Find PC archives</string>
+    <string name="archive_import_pc_no_archives">No ChatStat archives found in the PC receiver folder.</string>
+    <string name="archive_import_pc_error_port">Enter a valid PC receiver port.</string>
+    <string name="archive_import_pc_error_code">Enter the 8-digit pairing code shown by the PC receiver.</string>
+    <string name="archive_import_pc_error_protocol">The PC receiver version does not match this app. Update the receiver and try again.</string>
+    <string name="archive_import_pc_error_blocked">The PC receiver blocked this session after too many pairing attempts.</string>
+    <string name="archive_import_pc_error_connection">Could not connect to the PC receiver. Check USB, ADB, port and pairing code.</string>
+    <string name="archive_import_pc_error_integrity">A PC archive volume failed SHA-256 verification. Check the connection and retry.</string>
 </resources>

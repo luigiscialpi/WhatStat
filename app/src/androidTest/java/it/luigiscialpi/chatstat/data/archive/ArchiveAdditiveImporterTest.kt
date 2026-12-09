@@ -238,6 +238,7 @@ class ArchiveAdditiveImporterTest {
                     badgeUnlockStore = badges,
                     senderColorOverrideStore = senderColors,
                     streamFactory = PlainArchiveStreamFactory,
+                    pcArchiveTransferClient = PcArchiveTransferClient(),
                 )
             val fixture =
                 Fixture(
@@ -323,7 +324,7 @@ class ArchiveAdditiveImporterTest {
     private fun volumeDocument(file: File): ArchiveVolumeDocument {
         val header = file.inputStream().use(ArchiveHeader::readFrom)
         return ArchiveVolumeDocument(
-            uri = Uri.fromFile(file),
+            source = ArchiveVolumeSource.Saf(Uri.fromFile(file)),
             displayName = file.name,
             header = header,
             sizeBytes = file.length(),

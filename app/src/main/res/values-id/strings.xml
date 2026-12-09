@@ -644,4 +644,16 @@
     <string name="zip_merge_confirm">Gabungkan</string>
     <string name="merge_zip_into_chat">Gabungkan ZIP ke...</string>
     <string name="chat_actions_menu_desc">Tindakan chat</string>
+    <string name="archive_import_pc_title">Impor dari PC</string>
+    <string name="archive_import_pc_instructions">Hubungkan ponsel ke komputer melalui USB, aktifkan USB debugging, lalu izinkan komputer. Jalankan penerima ChatStat di folder berisi file .chatstat. Masukkan port dan kode, lalu cari arsip.</string>
+    <string name="archive_import_pc_port">Port penerima PC</string>
+    <string name="archive_import_pc_code">Kode pemasangan 8 digit</string>
+    <string name="archive_import_pc_connect">Cari arsip PC</string>
+    <string name="archive_import_pc_no_archives">Arsip ChatStat tidak ditemukan di folder penerima PC.</string>
+    <string name="archive_import_pc_error_port">Masukkan port penerima PC yang valid.</string>
+    <string name="archive_import_pc_error_code">Masukkan kode 8 digit yang ditampilkan penerima PC.</string>
+    <string name="archive_import_pc_error_protocol">Versi penerima PC tidak cocok dengan aplikasi. Perbarui penerima.</string>
+    <string name="archive_import_pc_error_blocked">Penerima PC memblokir sesi setelah terlalu banyak percobaan.</string>
+    <string name="archive_import_pc_error_connection">Tidak dapat terhubung ke penerima PC. Periksa USB, ADB, port, dan kode.</string>
+    <string name="archive_import_pc_error_integrity">Verifikasi SHA-256 volume PC gagal. Periksa koneksi lalu coba lagi.</string>
 </resources>

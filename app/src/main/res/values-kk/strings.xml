@@ -644,4 +644,16 @@
     <string name="zip_merge_confirm">Біріктіру</string>
     <string name="merge_zip_into_chat">ZIP-ті біріктіру...</string>
     <string name="chat_actions_menu_desc">Чат әрекеттері</string>
+    <string name="archive_import_pc_title">ДК-дан импорттау</string>
+    <string name="archive_import_pc_instructions">Телефонды компьютерге USB арқылы қосып, USB жөндеуді қосыңыз және компьютерге рұқсат беріңіз. .chatstat файлдары бар қалтада ChatStat қабылдағышын іске қосыңыз. Порт пен кодты енгізіп, архивтерді іздеңіз.</string>
+    <string name="archive_import_pc_port">ДК қабылдағышының порты</string>
+    <string name="archive_import_pc_code">8 таңбалы жұптау коды</string>
+    <string name="archive_import_pc_connect">ДК архивтерін іздеу</string>
+    <string name="archive_import_pc_no_archives">ДК қабылдағышының қалтасынан ChatStat архивтері табылмады.</string>
+    <string name="archive_import_pc_error_port">ДК қабылдағышының дұрыс портын енгізіңіз.</string>
+    <string name="archive_import_pc_error_code">ДК қабылдағышы көрсеткен 8 таңбалы кодты енгізіңіз.</string>
+    <string name="archive_import_pc_error_protocol">ДК қабылдағышының нұсқасы қолданбаға сәйкес емес. Қабылдағышты жаңартыңыз.</string>
+    <string name="archive_import_pc_error_blocked">Тым көп әрекеттен кейін ДК қабылдағышы сеансты бұғаттады.</string>
+    <string name="archive_import_pc_error_connection">ДК қабылдағышына қосылмады. USB, ADB, порт пен кодты тексеріңіз.</string>
+    <string name="archive_import_pc_error_integrity">ДК томының SHA-256 тексеруі өтпеді. Қосылымды тексеріп, қайталап көріңіз.</string>
 </resources>

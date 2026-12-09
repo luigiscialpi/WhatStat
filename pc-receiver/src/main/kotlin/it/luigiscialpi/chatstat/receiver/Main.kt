@@ -6,6 +6,8 @@ import java.nio.file.Path
 import javax.swing.SwingUtilities
 
 private const val HEADLESS_FLAG = "--headless"
+private const val MAX_ADB_REVERSE_ATTEMPTS = 5
+private const val ADB_PORT_IN_USE = "Address already in use"
 
 fun main(args: Array<String>) {
     if (args.firstOrNull() == HEADLESS_FLAG) {
@@ -23,7 +25,7 @@ fun main(args: Array<String>) {
 private fun runHeadless(destination: Path) {
     val code = PcTransferReceiver.generatePairingCode()
     val receiver =
-        PcTransferReceiver(
+        startHeadlessReceiver(
             destination = destination,
             pairingCode = code,
             onCompleted = {
@@ -31,22 +33,43 @@ private fun runHeadless(destination: Path) {
             },
             onFailure = { report("ERROR ${it.message}") },
         )
-    receiver.start()
-    try {
-        AdbReverse.add(receiver.port)
-    } catch (e: IOException) {
-        receiver.close()
-        throw e
-    }
+    report("PORT=${receiver.port}")
+    report("CODE=$code")
     Runtime.getRuntime().addShutdownHook(
         Thread {
             runCatching { AdbReverse.remove(receiver.port) }
             receiver.close()
         },
     )
-    report("PORT=${receiver.port}")
-    report("CODE=$code")
     Thread.currentThread().join()
+}
+
+private fun startHeadlessReceiver(
+    destination: Path,
+    pairingCode: String,
+    onCompleted: (ReceivedVolume) -> Unit,
+    onFailure: (IOException) -> Unit,
+): PcTransferReceiver {
+    var lastPortConflict: IOException? = null
+    for (attempt in 0 until MAX_ADB_REVERSE_ATTEMPTS) {
+        val receiver =
+            PcTransferReceiver(
+                destination = destination,
+                pairingCode = pairingCode,
+                onCompleted = onCompleted,
+                onFailure = onFailure,
+            )
+        receiver.start()
+        try {
+            AdbReverse.add(receiver.port)
+            return receiver
+        } catch (e: IOException) {
+            receiver.close()
+            if (e.message?.contains(ADB_PORT_IN_USE) != true) throw e
+            lastPortConflict = e
+        }
+    }
+    throw IOException("Unable to configure ADB reverse after $MAX_ADB_REVERSE_ATTEMPTS attempts", lastPortConflict)
 }
 
 private fun report(line: String) {

@@ -642,4 +642,16 @@
     <string name="zip_merge_confirm">मर्ज करें</string>
     <string name="merge_zip_into_chat">ZIP मर्ज करें...</string>
     <string name="chat_actions_menu_desc">चैट क्रियाएं</string>
+    <string name="archive_import_pc_title">PC से आयात करें</string>
+    <string name="archive_import_pc_instructions">फ़ोन को USB से कंप्यूटर से जोड़ें, USB डीबगिंग चालू करें और कंप्यूटर को अनुमति दें। .chatstat फ़ाइलों वाले फ़ोल्डर में ChatStat रिसीवर शुरू करें। पोर्ट और कोड दर्ज करके संग्रह खोजें।</string>
+    <string name="archive_import_pc_port">PC रिसीवर पोर्ट</string>
+    <string name="archive_import_pc_code">8 अंकों का पेयरिंग कोड</string>
+    <string name="archive_import_pc_connect">PC संग्रह खोजें</string>
+    <string name="archive_import_pc_no_archives">PC रिसीवर फ़ोल्डर में कोई ChatStat संग्रह नहीं मिला।</string>
+    <string name="archive_import_pc_error_port">मान्य PC रिसीवर पोर्ट दर्ज करें।</string>
+    <string name="archive_import_pc_error_code">PC रिसीवर पर दिखाया गया 8 अंकों का कोड दर्ज करें।</string>
+    <string name="archive_import_pc_error_protocol">PC रिसीवर संस्करण ऐप से मेल नहीं खाता। रिसीवर अपडेट करें।</string>
+    <string name="archive_import_pc_error_blocked">कई गलत प्रयासों के बाद PC रिसीवर ने सत्र रोक दिया।</string>
+    <string name="archive_import_pc_error_connection">PC रिसीवर से कनेक्ट नहीं हुआ। USB, ADB, पोर्ट और कोड जाँचें।</string>
+    <string name="archive_import_pc_error_integrity">PC वॉल्यूम का SHA-256 सत्यापन विफल हुआ। कनेक्शन जाँचकर फिर कोशिश करें।</string>
 </resources>

@@ -8,12 +8,16 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.channels.FileChannel
 import java.nio.charset.StandardCharsets
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
+import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
 import java.security.NoSuchAlgorithmException
 import java.security.SecureRandom
@@ -70,27 +74,38 @@ class PcTransferReceiver(
 
     private fun handle(exchange: HttpExchange) {
         try {
-            if (exchange.requestURI.rawPath != ENDPOINT) {
-                respond(exchange, STATUS_NOT_FOUND, "Unknown endpoint")
-                return
-            }
-            if (exchange.requestMethod != "POST") {
-                exchange.responseHeaders.set("Allow", "POST")
-                respond(exchange, STATUS_METHOD_NOT_ALLOWED, "POST required")
-                return
-            }
-            if (!requireAuthorization(exchange)) return
+            val path = exchange.requestURI.rawPath
+            when {
+                path == ENDPOINT && exchange.requestMethod == "POST" -> {
+                    if (!requireAuthorization(exchange)) return
 
-            val request = readRequest(exchange)
-            val target = destinationDirectory.resolve(request.fileName)
-            val received = receiveVolume(exchange, request, target)
-            onCompleted(received)
-            if (received.duplicate) {
-                respond(exchange, STATUS_OK, "Volume already received", received.sha256)
-            } else {
-                respond(exchange, STATUS_CREATED, "Volume received", received.sha256)
+                    val request = readRequest(exchange)
+                    val target = destinationDirectory.resolve(request.fileName)
+                    val received = receiveVolume(exchange, request, target)
+                    onCompleted(received)
+                    if (received.duplicate) {
+                        respond(exchange, STATUS_OK, "Volume already received", received.sha256)
+                    } else {
+                        respond(exchange, STATUS_CREATED, "Volume received", received.sha256)
+                    }
+                }
+                exchange.requestMethod == "GET" &&
+                    (path == ENDPOINT || path.startsWith("$ENDPOINT/")) -> {
+                    if (!requireAuthorization(exchange)) return
+                    if (path == ENDPOINT) {
+                        respondWithVolumes(exchange)
+                    } else {
+                        respondWithVolume(exchange)
+                    }
+                }
+                path == ENDPOINT -> {
+                    exchange.responseHeaders.set("Allow", "GET, POST")
+                    respond(exchange, STATUS_METHOD_NOT_ALLOWED, "GET or POST required")
+                }
+                else -> respond(exchange, STATUS_NOT_FOUND, "Unknown endpoint")
             }
         } catch (e: RejectedRequest) {
+            e.contentRange?.let { exchange.responseHeaders.set(CONTENT_RANGE_HEADER, it) }
             respond(exchange, e.statusCode, e.message ?: "Invalid transfer request", e.existingSha256)
         } catch (e: IOException) {
             onFailure(e)
@@ -127,6 +142,76 @@ class PcTransferReceiver(
             }
         } finally {
             exchange.close()
+        }
+    }
+
+    private fun respondWithVolumes(exchange: HttpExchange) {
+        val volumes = listAvailableVolumes()
+        val body =
+            buildString {
+                append("{\"volumes\":[")
+                volumes.forEachIndexed { index, volume ->
+                    if (index > 0) append(',')
+                    append("{\"archiveId\":\"")
+                    append(volume.request.archiveId)
+                    append("\",\"role\":\"")
+                    append(volume.request.role.toProtocolRole())
+                    append("\",\"volumeIndex\":")
+                    append(volume.request.volumeIndex)
+                    append(",\"fileName\":\"")
+                    append(volume.request.fileName)
+                    append("\",\"sizeBytes\":")
+                    append(volume.sizeBytes)
+                    append(",\"sha256\":\"")
+                    append(volume.sha256)
+                    append("\"}")
+                }
+                append("]}")
+            }
+        respondJson(exchange, STATUS_OK, body)
+    }
+
+    private fun respondWithVolume(exchange: HttpExchange) {
+        val request = readVolumePath(exchange.requestURI.rawPath)
+        val path = destinationDirectory.resolve(request.fileName)
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+            throw RejectedRequest(STATUS_NOT_FOUND, "Archive volume was not found")
+        }
+
+        val volume = readStoredVolume(path, request)
+        val range = readRange(exchange, volume.sizeBytes)
+        val start = range?.start ?: 0L
+        val end = range?.end ?: (volume.sizeBytes - 1L)
+        val length = end - start + 1L
+        val statusCode = if (range == null) STATUS_OK else STATUS_PARTIAL_CONTENT
+        val channel =
+            FileChannel.open(
+                path,
+                StandardOpenOption.READ,
+                LinkOption.NOFOLLOW_LINKS,
+            )
+        try {
+            if (channel.size() != volume.sizeBytes) {
+                throw IOException("Archive volume changed while preparing the download")
+            }
+            exchange.responseHeaders.set(ACCEPT_RANGES_HEADER, BYTES_VALUE)
+            exchange.responseHeaders.set(CACHE_CONTROL_HEADER, NO_STORE_VALUE)
+            exchange.responseHeaders.set(CONTENT_TYPE_HEADER, CONTENT_TYPE_BINARY)
+            exchange.responseHeaders.set(SHA256_HEADER, volume.sha256)
+            exchange.responseHeaders.set(PROTOCOL_HEADER, PROTOCOL_VERSION.toString())
+            if (range != null) {
+                exchange.responseHeaders.set(
+                    CONTENT_RANGE_HEADER,
+                    "bytes $start-$end/${volume.sizeBytes}",
+                )
+            }
+            exchange.sendResponseHeaders(statusCode, length)
+            channel.position(start)
+            exchange.responseBody.use { output ->
+                copyRange(channel, output, length)
+            }
+        } finally {
+            channel.close()
         }
     }
 
@@ -372,10 +457,12 @@ class PcTransferReceiver(
                         existingSha256 = fileSha256OrNull(target),
                     )
                 }
+                val checksum = sha256.toHexString()
+                persistSha256Metadata(target, checksum)
                 return ReceivedVolume(
                     fileName = request.fileName,
                     bytes = receivedBytes,
-                    sha256 = sha256.toHexString(),
+                    sha256 = checksum,
                     duplicate = true,
                 )
             }
@@ -384,10 +471,12 @@ class PcTransferReceiver(
             output?.close()
             output = null
             moveIntoPlace(temporaryFile, target)
+            val checksum = sha256.toHexString()
+            persistSha256Metadata(target, checksum)
             return ReceivedVolume(
                 fileName = request.fileName,
                 bytes = receivedBytes,
-                sha256 = sha256.toHexString(),
+                sha256 = checksum,
                 duplicate = false,
             )
         } finally {
@@ -460,7 +549,7 @@ class PcTransferReceiver(
         runCatching {
             val digest = newSha256Digest()
             val buffer = ByteArray(BUFFER_SIZE)
-            Files.newInputStream(path).use { input ->
+            Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { input ->
                 while (true) {
                     val read = input.read(buffer)
                     if (read < 0) break
@@ -469,6 +558,251 @@ class PcTransferReceiver(
             }
             digest.digest().toHexString()
         }.getOrNull()
+
+    private fun listAvailableVolumes(): List<StoredVolume> {
+        val result = mutableListOf<StoredVolume>()
+        Files.list(destinationDirectory).use { paths ->
+            paths
+                .filter { path ->
+                    val fileName = path.fileName.toString()
+                    fileName.startsWith(ARCHIVE_FILE_PREFIX) && fileName.endsWith(ARCHIVE_FILE_SUFFIX)
+                }
+                .forEach { path ->
+                    val request = parseVolumeFileName(path.fileName.toString()) ?: return@forEach
+                    if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+                        throw IOException("Archive volume is not a regular file")
+                    }
+                    result += readStoredVolume(path, request)
+                }
+        }
+        return result.sortedWith(
+            compareBy(
+                { it.request.archiveId.toString() },
+                { it.request.role.code },
+                { it.request.volumeIndex },
+            ),
+        )
+    }
+
+    private fun readStoredVolume(
+        path: Path,
+        request: IncomingVolume,
+    ): StoredVolume {
+        val sizeBytes = Files.size(path)
+        if (sizeBytes < ARCHIVE_HEADER_SIZE) {
+            throw RejectedRequest(STATUS_UNPROCESSABLE_ENTITY, "Archive volume is incomplete")
+        }
+        validateVolumeHeader(readArchiveHeaderPrefix(path), request)
+        val attributes =
+            Files.readAttributes(
+                path,
+                BasicFileAttributes::class.java,
+                LinkOption.NOFOLLOW_LINKS,
+            )
+        val sha256 =
+            readSha256Metadata(path, attributes.size(), attributes.lastModifiedTime().toMillis())
+                ?: fileSha256(path).also { persistSha256Metadata(path, it) }
+        return StoredVolume(request, attributes.size(), sha256)
+    }
+
+    private fun parseVolumeFileName(fileName: String): IncomingVolume? {
+        val match = ARCHIVE_FILE_PATTERN.matchEntire(fileName) ?: return null
+        val archiveId =
+            try {
+                UUID.fromString(match.groupValues[1])
+            } catch (_: IllegalArgumentException) {
+                return null
+            }
+        val roleAndIndex = match.groupValues[2]
+        val role: VolumeRole
+        val volumeIndex: Int
+        if (roleAndIndex == CORE_ROLE) {
+            role = VolumeRole.CORE
+            volumeIndex = 0
+        } else {
+            val mediaMatch = MEDIA_FILE_PATTERN.matchEntire(roleAndIndex) ?: return null
+            role = VolumeRole.MEDIA
+            volumeIndex = mediaMatch.groupValues[1].toIntOrNull() ?: return null
+        }
+        val expectedName = volumeFileName(archiveId, role, volumeIndex)
+        if (fileName != expectedName) return null
+        return IncomingVolume(archiveId, role, volumeIndex, expectedName)
+    }
+
+    private fun readVolumePath(rawPath: String): IncomingVolume {
+        val parts = rawPath.removePrefix("$ENDPOINT/").split('/')
+        if (parts.size != 3) {
+            throw RejectedRequest(STATUS_NOT_FOUND, "Archive volume was not found")
+        }
+        val archiveId =
+            try {
+                UUID.fromString(parts[0])
+            } catch (e: IllegalArgumentException) {
+                throw RejectedRequest(STATUS_NOT_FOUND, "Archive volume was not found", e)
+            }
+        val role =
+            when (parts[1]) {
+                CORE_ROLE -> VolumeRole.CORE
+                MEDIA_ROLE -> VolumeRole.MEDIA
+                else -> throw RejectedRequest(STATUS_NOT_FOUND, "Archive volume was not found")
+            }
+        val volumeIndex =
+            parts[2].toIntOrNull()
+                ?: throw RejectedRequest(STATUS_NOT_FOUND, "Archive volume was not found")
+        if ((role == VolumeRole.CORE && volumeIndex != 0) ||
+            (role == VolumeRole.MEDIA && volumeIndex <= 0)
+        ) {
+            throw RejectedRequest(STATUS_NOT_FOUND, "Archive volume was not found")
+        }
+        return IncomingVolume(
+            archiveId = archiveId,
+            role = role,
+            volumeIndex = volumeIndex,
+            fileName = volumeFileName(archiveId, role, volumeIndex),
+        )
+    }
+
+    private fun readArchiveHeaderPrefix(path: Path): ByteArray {
+        val prefix = ByteArray(ARCHIVE_HEADER_SIZE)
+        Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { input ->
+            var offset = 0
+            while (offset < prefix.size) {
+                val bytesRead = input.read(prefix, offset, prefix.size - offset)
+                if (bytesRead < 0) {
+                    throw RejectedRequest(STATUS_UNPROCESSABLE_ENTITY, "Archive header is incomplete")
+                }
+                offset += bytesRead
+            }
+        }
+        return prefix
+    }
+
+    private fun readRange(
+        exchange: HttpExchange,
+        sizeBytes: Long,
+    ): ByteRange? {
+        val values = exchange.requestHeaders[RANGE_HEADER] ?: return null
+        if (values.size != 1) {
+            throw RejectedRequest(
+                STATUS_RANGE_NOT_SATISFIABLE,
+                "Invalid byte range",
+                contentRange = "bytes */$sizeBytes",
+            )
+        }
+        val match =
+            RANGE_PATTERN.matchEntire(values.single()) ?: throw RejectedRequest(
+                STATUS_RANGE_NOT_SATISFIABLE,
+                "Invalid byte range",
+                contentRange = "bytes */$sizeBytes",
+            )
+        val start =
+            match.groupValues[1].toLongOrNull()
+                ?: throw RejectedRequest(
+                    STATUS_RANGE_NOT_SATISFIABLE,
+                    "Invalid byte range",
+                    contentRange = "bytes */$sizeBytes",
+                )
+        val requestedEnd = match.groupValues[2].takeIf(String::isNotEmpty)?.toLongOrNull()
+        val end = requestedEnd ?: (sizeBytes - 1L)
+        if (start >= sizeBytes || end < start) {
+            throw RejectedRequest(
+                STATUS_RANGE_NOT_SATISFIABLE,
+                "Byte range is not satisfiable",
+                contentRange = "bytes */$sizeBytes",
+            )
+        }
+        return ByteRange(start, minOf(end, sizeBytes - 1L))
+    }
+
+    private fun copyRange(
+        channel: FileChannel,
+        output: OutputStream,
+        length: Long,
+    ) {
+        val buffer = ByteBuffer.allocate(BUFFER_SIZE)
+        var remaining = length
+        while (remaining > 0L) {
+            buffer.clear()
+            buffer.limit(minOf(buffer.capacity().toLong(), remaining).toInt())
+            val bytesRead = channel.read(buffer)
+            if (bytesRead < 0) {
+                throw IOException("Archive volume ended before the requested byte range")
+            }
+            if (bytesRead == 0) continue
+            output.write(buffer.array(), 0, bytesRead)
+            remaining -= bytesRead
+        }
+    }
+
+    private fun fileSha256(path: Path): String {
+        val digest = newSha256Digest()
+        val buffer = ByteArray(BUFFER_SIZE)
+        Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { input ->
+            while (true) {
+                val bytesRead = input.read(buffer)
+                if (bytesRead < 0) break
+                digest.update(buffer, 0, bytesRead)
+            }
+        }
+        return digest.digest().toHexString()
+    }
+
+    private fun readSha256Metadata(
+        volumePath: Path,
+        sizeBytes: Long,
+        lastModifiedMs: Long,
+    ): String? {
+        val metadataPath = sha256MetadataPath(volumePath)
+        if (!Files.exists(metadataPath, LinkOption.NOFOLLOW_LINKS)) return null
+        if (!Files.isRegularFile(metadataPath, LinkOption.NOFOLLOW_LINKS)) {
+            throw IOException("Archive hash metadata is not a regular file")
+        }
+        if (Files.size(metadataPath) > MAX_HASH_METADATA_BYTES) return null
+        val lines = Files.readAllLines(metadataPath, StandardCharsets.US_ASCII)
+        if (lines.size != 3 ||
+            lines[0].toLongOrNull() != sizeBytes ||
+            lines[1].toLongOrNull() != lastModifiedMs ||
+            !lines[2].matches(SHA256_PATTERN)
+        ) {
+            return null
+        }
+        return lines[2]
+    }
+
+    private fun persistSha256Metadata(
+        volumePath: Path,
+        sha256: String,
+    ) {
+        val attributes =
+            Files.readAttributes(
+                volumePath,
+                BasicFileAttributes::class.java,
+                LinkOption.NOFOLLOW_LINKS,
+            )
+        val metadata =
+            "${attributes.size()}\n${attributes.lastModifiedTime().toMillis()}\n$sha256\n"
+                .toByteArray(StandardCharsets.US_ASCII)
+        val target = sha256MetadataPath(volumePath)
+        val temporary = Files.createTempFile(destinationDirectory, HASH_TEMP_PREFIX, HASH_TEMP_SUFFIX)
+        try {
+            Files.write(temporary, metadata, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)
+            try {
+                Files.move(
+                    temporary,
+                    target,
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally {
+            Files.deleteIfExists(temporary)
+        }
+    }
+
+    private fun sha256MetadataPath(volumePath: Path): Path =
+        destinationDirectory.resolve(".$ARCHIVE_FILE_PREFIX${volumePath.fileName}.sha256")
 
     private fun newSha256Digest(): MessageDigest =
         try {
@@ -491,6 +825,19 @@ class PcTransferReceiver(
         exchange.responseBody.use { it.write(body) }
     }
 
+    private fun respondJson(
+        exchange: HttpExchange,
+        statusCode: Int,
+        body: String,
+    ) {
+        val bytes = body.toByteArray(StandardCharsets.UTF_8)
+        exchange.responseHeaders.set(CONTENT_TYPE_HEADER, CONTENT_TYPE_JSON)
+        exchange.responseHeaders.set(CACHE_CONTROL_HEADER, NO_STORE_VALUE)
+        exchange.responseHeaders.set(PROTOCOL_HEADER, PROTOCOL_VERSION.toString())
+        exchange.sendResponseHeaders(statusCode, bytes.size.toLong())
+        exchange.responseBody.use { it.write(bytes) }
+    }
+
     private fun volumeFileName(
         archiveId: UUID,
         role: VolumeRole,
@@ -499,6 +846,12 @@ class PcTransferReceiver(
         when (role) {
             VolumeRole.CORE -> "chatstat-$archiveId-core.chatstat"
             VolumeRole.MEDIA -> "chatstat-$archiveId-media-${volumeIndex.toString().padStart(3, '0')}.chatstat"
+        }
+
+    private fun VolumeRole.toProtocolRole(): String =
+        when (this) {
+            VolumeRole.CORE -> CORE_ROLE
+            VolumeRole.MEDIA -> MEDIA_ROLE
         }
 
     private fun ByteArray.toHexString(): String =
@@ -524,6 +877,17 @@ class PcTransferReceiver(
         val fileName: String,
     )
 
+    private data class StoredVolume(
+        val request: IncomingVolume,
+        val sizeBytes: Long,
+        val sha256: String,
+    )
+
+    private data class ByteRange(
+        val start: Long,
+        val end: Long,
+    )
+
     private enum class VolumeRole(val code: Int) {
         CORE(0),
         MEDIA(1),
@@ -534,6 +898,7 @@ class PcTransferReceiver(
         message: String,
         cause: Throwable? = null,
         val existingSha256: String? = null,
+        val contentRange: String? = null,
     ) : IOException(message, cause)
 
     companion object {
@@ -541,7 +906,7 @@ class PcTransferReceiver(
         const val SESSION_ENDPOINT = "/api/v1/session"
 
         /** Transfer protocol spoken by this receiver. The app refuses a receiver with a different value. */
-        const val PROTOCOL_VERSION = 1
+        const val PROTOCOL_VERSION = 2
         const val PROTOCOL_HEADER = "X-ChatStat-Receiver-Protocol"
 
         private const val AUTHORIZATION_HEADER = "Authorization"
@@ -549,6 +914,12 @@ class PcTransferReceiver(
         private const val CACHE_CONTROL_HEADER = "Cache-Control"
         private const val CONTENT_TYPE_HEADER = "Content-Type"
         private const val CONTENT_TYPE_TEXT = "text/plain; charset=utf-8"
+        private const val CONTENT_TYPE_JSON = "application/json; charset=utf-8"
+        private const val CONTENT_TYPE_BINARY = "application/octet-stream"
+        private const val ACCEPT_RANGES_HEADER = "Accept-Ranges"
+        private const val CONTENT_RANGE_HEADER = "Content-Range"
+        private const val RANGE_HEADER = "Range"
+        private const val BYTES_VALUE = "bytes"
 
         /**
          * The receiver only moves bytes: it checks the frozen 33-byte header prefix (magic, version,
@@ -565,6 +936,10 @@ class PcTransferReceiver(
         private const val SHA256_ALGORITHM = "SHA-256"
         private const val TEMP_FILE_PREFIX = ".chatstat-"
         private const val TEMP_FILE_SUFFIX = ".part"
+        private const val HASH_TEMP_PREFIX = ".chatstat-hash-"
+        private const val HASH_TEMP_SUFFIX = ".part"
+        private const val ARCHIVE_FILE_PREFIX = "chatstat-"
+        private const val ARCHIVE_FILE_SUFFIX = ".chatstat"
         private const val VOLUME_INDEX_HEADER = "X-ChatStat-Volume-Index"
         private const val VOLUME_ROLE_HEADER = "X-ChatStat-Volume-Role"
         private const val ARCHIVE_ID_HEADER = "X-ChatStat-Archive-Id"
@@ -584,14 +959,25 @@ class PcTransferReceiver(
         private const val STATUS_NOT_FOUND = 404
         private const val STATUS_METHOD_NOT_ALLOWED = 405
         private const val STATUS_CONFLICT = 409
+        private const val STATUS_PARTIAL_CONTENT = 206
+        private const val STATUS_RANGE_NOT_SATISFIABLE = 416
         private const val STATUS_PAYLOAD_TOO_LARGE = 413
         private const val STATUS_UNPROCESSABLE_ENTITY = 422
         private const val STATUS_TOO_MANY_REQUESTS = 429
         private const val STATUS_INSUFFICIENT_STORAGE = 507
         private const val STATUS_INTERNAL_SERVER_ERROR = 500
+        private const val MAX_HASH_METADATA_BYTES = 128L
         private const val UNSIGNED_BYTE_MASK = 0xff
         private const val UNSIGNED_SHORT_MASK = 0xffff
         private val PAIRING_CODE_PATTERN = Regex("\\d{8}")
+        private val RANGE_PATTERN = Regex("bytes=([0-9]+)-([0-9]*)")
+        private val ARCHIVE_FILE_PATTERN =
+            Regex(
+                "^chatstat-([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})-" +
+                    "(core|media-[0-9]{3,})\\.chatstat$",
+            )
+        private val MEDIA_FILE_PATTERN = Regex("media-([0-9]{3,})")
+        private val SHA256_PATTERN = Regex("[0-9a-f]{64}")
         private val ARCHIVE_MAGIC = "CHATSTAT".toByteArray(StandardCharsets.US_ASCII)
         private val HEX_DIGITS = "0123456789abcdef"
 

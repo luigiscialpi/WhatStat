@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
 import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
@@ -29,6 +30,7 @@ class ArchiveImporter
         private val mediaInstaller: ArchiveMediaInstaller,
         private val liteDatabase: LiteDatabase,
         private val analyticsRepository: AnalyticsRepository,
+        private val pcArchiveTransferClient: PcArchiveTransferClient,
     ) {
         private val mediaCleaner = ArchiveMediaCleaner(liteDatabase)
 
@@ -45,19 +47,62 @@ class ArchiveImporter
                             context.contentResolver.openInputStream(uri)?.use(ArchiveHeader::readFrom)
                                 ?: throw IOException("Unable to open selected archive file")
                         ArchiveVolumeDocument(
-                            uri = uri,
+                            source = ArchiveVolumeSource.Saf(uri),
                             displayName = display.first,
                             header = header,
                             sizeBytes = display.second,
                         )
                     }
 
-                documents
-                    .groupBy { it.header.archiveId }
-                    .map { (archiveId, volumes) ->
-                        validateGroup(archiveId, volumes)
-                        ArchiveImportGroup(archiveId, volumes.sortedWith(VOLUME_ORDER))
-                    }.sortedBy { it.archiveId.toString() }
+                groupDocuments(documents)
+            }
+
+        suspend fun scanPc(
+            port: Int,
+            pairingCode: String,
+        ): List<ArchiveImportGroup> =
+            withContext(Dispatchers.IO) {
+                val coroutineContext = currentCoroutineContext()
+                try {
+                    pcArchiveTransferClient.openSession(port, pairingCode).use { session ->
+                        session.checkReady()
+                        val volumes =
+                            try {
+                                session.listVolumes()
+                            } catch (e: SerializationException) {
+                                throw InvalidArchiveFile("PC receiver returned an invalid volume list", e)
+                            }
+                        val documents =
+                            volumes.map { volume ->
+                                coroutineContext.ensureActive()
+                                val header = session.readVolumeHeader(volume)
+                                ArchiveVolumeDocument(
+                                    source =
+                                        ArchiveVolumeSource.Pc(
+                                            port = port,
+                                            pairingCode = pairingCode,
+                                            volume = volume,
+                                        ),
+                                    displayName = volume.fileName,
+                                    header = header,
+                                    sizeBytes = volume.sizeBytes,
+                                )
+                            }
+                        groupDocuments(documents)
+                    }
+                } catch (e: PcReceiverProtocolException) {
+                    throw e
+                } catch (e: PcReceiverRejectedException) {
+                    throw e
+                } catch (e: PcArchiveChecksumException) {
+                    throw e
+                } catch (e: UnsupportedArchiveVersion) {
+                    throw e
+                } catch (e: InvalidArchiveFile) {
+                    throw e
+                } catch (e: IOException) {
+                    throw PcArchiveConnectionException(e)
+                }
             }
 
         suspend fun importGroup(
@@ -221,6 +266,14 @@ class ArchiveImporter
                 throw InvalidArchiveFile("Selected archive volumes use incompatible formats")
             }
         }
+
+        private fun groupDocuments(documents: List<ArchiveVolumeDocument>): List<ArchiveImportGroup> =
+            documents
+                .groupBy { it.header.archiveId }
+                .map { (archiveId, volumes) ->
+                    validateGroup(archiveId, volumes)
+                    ArchiveImportGroup(archiveId, volumes.sortedWith(VOLUME_ORDER))
+                }.sortedBy { it.archiveId.toString() }
 
         private fun readDocumentMetadata(
             resolver: ContentResolver,

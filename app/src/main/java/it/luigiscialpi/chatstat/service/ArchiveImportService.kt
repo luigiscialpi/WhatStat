@@ -48,6 +48,9 @@ class ArchiveImportService : Service() {
         const val EXTRA_URIS = "archive_import_uris"
         const val EXTRA_ARCHIVE_ID = "archive_import_id"
         const val EXTRA_REPLACE_LITE = "archive_import_replace_lite"
+        const val EXTRA_TOTAL_VOLUMES = "archive_import_total_volumes"
+        const val EXTRA_PC_PORT = "archive_import_pc_port"
+        const val EXTRA_PC_PAIRING_CODE = "archive_import_pc_pairing_code"
 
         private const val CHANNEL_ID = SetupService.CHANNEL_ID
         private const val NOTIFICATION_ID = 1004
@@ -81,7 +84,15 @@ class ArchiveImportService : Service() {
 
         val uriStrings = intent.getStringArrayListExtra(EXTRA_URIS)
         val archiveIdValue = intent.getStringExtra(EXTRA_ARCHIVE_ID)
-        if (uriStrings.isNullOrEmpty() || archiveIdValue.isNullOrBlank()) {
+        val pcPort = intent.getIntExtra(EXTRA_PC_PORT, 0)
+        val pcPairingCode = intent.getStringExtra(EXTRA_PC_PAIRING_CODE)
+        val hasUris = !uriStrings.isNullOrEmpty()
+        val hasPcExtras = intent.hasExtra(EXTRA_PC_PORT) || intent.hasExtra(EXTRA_PC_PAIRING_CODE)
+        val validPcSession = pcPort in 1..65535 && pcPairingCode?.matches(Regex("\\d{8}")) == true
+        if (archiveIdValue.isNullOrBlank() ||
+            hasUris == validPcSession ||
+            (hasPcExtras && !validPcSession)
+        ) {
             ArchiveImportStatus.publish(
                 ArchiveImportJobState.Failed(InvalidArchiveFile("Archive import request is incomplete")),
             )
@@ -100,13 +111,16 @@ class ArchiveImportService : Service() {
             }
 
         val replaceExistingLite = intent.getBooleanExtra(EXTRA_REPLACE_LITE, false)
+        val totalVolumes =
+            intent.getIntExtra(EXTRA_TOTAL_VOLUMES, uriStrings?.size ?: 0)
+                .coerceAtLeast(0)
         startForeground(
             NOTIFICATION_ID,
             buildNotification(
                 ArchiveImportProgress(
                     percent = null,
                     stage = ArchiveImportStage.SCANNING,
-                    totalVolumes = uriStrings.size,
+                    totalVolumes = totalVolumes,
                 ),
             ),
         )
@@ -117,7 +131,7 @@ class ArchiveImportService : Service() {
                     ArchiveImportProgress(
                         percent = null,
                         stage = ArchiveImportStage.SCANNING,
-                        totalVolumes = uriStrings.size,
+                        totalVolumes = totalVolumes,
                     ),
             ),
         )
@@ -125,7 +139,12 @@ class ArchiveImportService : Service() {
             serviceScope.launch {
                 val passphrase = ArchivePassphraseHolder.takeImport(archiveId.toString())
                 try {
-                    val groups = archiveImporter.scan(uriStrings.map(Uri::parse))
+                    val groups =
+                        if (hasUris) {
+                            archiveImporter.scan(requireNotNull(uriStrings).map(Uri::parse))
+                        } else {
+                            archiveImporter.scanPc(pcPort, requireNotNull(pcPairingCode))
+                        }
                     val group =
                         groups.singleOrNull { it.archiveId == archiveId }
                             ?: throw InvalidArchiveFile("Selected archive group was not found")

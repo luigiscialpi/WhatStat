@@ -727,4 +727,16 @@
     <string name="zip_merge_confirm">Unisci</string>
     <string name="merge_zip_into_chat">Unisci in...</string>
     <string name="chat_actions_menu_desc">Azioni chat</string>
+    <string name="archive_import_pc_title">Importa da PC</string>
+    <string name="archive_import_pc_instructions">Collega il telefono al computer via USB, attiva il debug USB e autorizza il computer. Avvia il ricevitore ChatStat nella cartella che contiene i file .chatstat. Inserisci porta e codice, poi cerca gli archivi.</string>
+    <string name="archive_import_pc_port">Porta ricevitore PC</string>
+    <string name="archive_import_pc_code">Codice di accoppiamento a 8 cifre</string>
+    <string name="archive_import_pc_connect">Cerca archivi sul PC</string>
+    <string name="archive_import_pc_no_archives">Nessun archivio ChatStat trovato nella cartella del ricevitore PC.</string>
+    <string name="archive_import_pc_error_port">Inserisci una porta valida del ricevitore PC.</string>
+    <string name="archive_import_pc_error_code">Inserisci il codice a 8 cifre mostrato dal ricevitore PC.</string>
+    <string name="archive_import_pc_error_protocol">La versione del ricevitore PC non corrisponde all\'app. Aggiorna il ricevitore e riprova.</string>
+    <string name="archive_import_pc_error_blocked">Il ricevitore PC ha bloccato la sessione dopo troppi tentativi.</string>
+    <string name="archive_import_pc_error_connection">Connessione al ricevitore PC non riuscita. Controlla USB, ADB, porta e codice.</string>
+    <string name="archive_import_pc_error_integrity">Verifica SHA-256 del volume PC non riuscita. Controlla la connessione e riprova.</string>
 </resources>

@@ -50,6 +50,7 @@ class ArchiveCoreInstaller
         private val badgeUnlockStore: BadgeUnlockStore,
         private val senderColorOverrideStore: SenderColorOverrideStore,
         private val streamFactory: ArchiveStreamFactory,
+        private val pcArchiveTransferClient: PcArchiveTransferClient,
     ) {
         private val storageGuard = ArchiveStorageGuard(context.filesDir)
 
@@ -158,65 +159,75 @@ class ArchiveCoreInstaller
             val seenEntries = mutableSetOf<String>()
 
             try {
-                context.contentResolver.openInputStream(volume.uri)?.use { source ->
-                    val progressSource = ArchiveProgressInputStream(source, volume.sizeBytes, onProgress)
+                volume.source.openInput(context, pcArchiveTransferClient)?.use { source ->
+                    val progressSource = ArchiveProgressInputStream(source.stream, volume.sizeBytes, onProgress)
                     val actualHeader = ArchiveHeader.readFrom(progressSource)
                     requireMatchingHeader(volume, actualHeader)
-                    val payload = streamFactory.wrapInput(progressSource, actualHeader, passphrase)
+                    val payload =
+                        streamFactory.wrapInput(
+                            NonClosingInputStream(progressSource),
+                            actualHeader,
+                            passphrase,
+                        )
 
-                    ZipInputStream(payload, Charsets.UTF_8).use { archiveZip ->
-                        while (true) {
-                            coroutineContext.ensureActive()
-                            val entry = archiveZip.nextEntry ?: break
-                            val entryName = normalizedEntryName(entry)
-                            validateCorePath(entryName)
-                            entryCount++
-                            if (entryCount > MAX_CORE_ENTRIES) {
-                                throw InvalidArchiveFile("Core volume contains too many entries")
-                            }
-                            if (entry.isDirectory) {
+                    try {
+                        ZipInputStream(NonClosingInputStream(payload), Charsets.UTF_8).use { archiveZip ->
+                            while (true) {
+                                coroutineContext.ensureActive()
+                                val entry = archiveZip.nextEntry ?: break
+                                val entryName = normalizedEntryName(entry)
+                                validateCorePath(entryName)
+                                entryCount++
+                                if (entryCount > MAX_CORE_ENTRIES) {
+                                    throw InvalidArchiveFile("Core volume contains too many entries")
+                                }
+                                if (entry.isDirectory) {
+                                    archiveZip.closeEntry()
+                                    continue
+                                }
+                                if (!seenEntries.add(entryName)) {
+                                    throw InvalidArchiveFile("Core volume contains a duplicate entry")
+                                }
+
+                                when {
+                                    entryName == MANIFEST_ENTRY -> {
+                                        manifestBytes = readSmallEntry(archiveZip)
+                                    }
+                                    entryName == MSGSTORE_ENTRY -> {
+                                        writeEntry(archiveZip, File(payloadDirectory, MSGSTORE_ENTRY))
+                                        hasMsgstore = true
+                                    }
+                                    entryName == WA_DB_ENTRY -> {
+                                        writeEntry(archiveZip, File(payloadDirectory, WA_DB_ENTRY))
+                                        hasWaDb = true
+                                    }
+                                    entryName == BADGES_ENTRY -> {
+                                        badgeBytes = readSmallEntry(archiveZip)
+                                    }
+                                    entryName == SENDER_COLORS_ENTRY -> {
+                                        senderColorBytes = readSmallEntry(archiveZip)
+                                    }
+                                    entryName.startsWith(AVATARS_PREFIX) -> {
+                                        val relativePath = entryName.removePrefix(AVATARS_PREFIX)
+                                        val target = resolveInside(stagedAvatars, relativePath)
+                                        ensureDirectory(requireNotNull(target.parentFile))
+                                        writeEntry(archiveZip, target)
+                                    }
+                                    else -> throw InvalidArchiveFile("Core volume contains an unsupported entry")
+                                }
+
                                 archiveZip.closeEntry()
-                                continue
-                            }
-                            if (!seenEntries.add(entryName)) {
-                                throw InvalidArchiveFile("Core volume contains a duplicate entry")
-                            }
-
-                            when {
-                                entryName == MANIFEST_ENTRY -> {
-                                    manifestBytes = readSmallEntry(archiveZip)
-                                }
-                                entryName == MSGSTORE_ENTRY -> {
-                                    writeEntry(archiveZip, File(payloadDirectory, MSGSTORE_ENTRY))
-                                    hasMsgstore = true
-                                }
-                                entryName == WA_DB_ENTRY -> {
-                                    writeEntry(archiveZip, File(payloadDirectory, WA_DB_ENTRY))
-                                    hasWaDb = true
-                                }
-                                entryName == BADGES_ENTRY -> {
-                                    badgeBytes = readSmallEntry(archiveZip)
-                                }
-                                entryName == SENDER_COLORS_ENTRY -> {
-                                    senderColorBytes = readSmallEntry(archiveZip)
-                                }
-                                entryName.startsWith(AVATARS_PREFIX) -> {
-                                    val relativePath = entryName.removePrefix(AVATARS_PREFIX)
-                                    val target = resolveInside(stagedAvatars, relativePath)
-                                    ensureDirectory(requireNotNull(target.parentFile))
-                                    writeEntry(archiveZip, target)
-                                }
-                                else -> throw InvalidArchiveFile("Core volume contains an unsupported entry")
-                            }
-
-                            archiveZip.closeEntry()
-                            if (entry.size >= 0L && entryName in setOf(MSGSTORE_ENTRY, WA_DB_ENTRY)) {
-                                val file = File(payloadDirectory, entryName)
-                                if (file.length() != entry.size) {
-                                    throw InvalidArchiveFile("Core database size does not match its ZIP metadata")
+                                if (entry.size >= 0L && entryName in setOf(MSGSTORE_ENTRY, WA_DB_ENTRY)) {
+                                    val file = File(payloadDirectory, entryName)
+                                    if (file.length() != entry.size) {
+                                        throw InvalidArchiveFile("Core database size does not match its ZIP metadata")
+                                    }
                                 }
                             }
                         }
+                        drainArchivePayload(payload)
+                    } finally {
+                        payload.close()
                     }
                 } ?: throw IOException("Unable to open selected core volume")
 

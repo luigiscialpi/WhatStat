@@ -643,4 +643,16 @@
     <string name="zip_merge_confirm">Fusionner</string>
     <string name="merge_zip_into_chat">Fusionner le ZIP dans...</string>
     <string name="chat_actions_menu_desc">Actions de discussion</string>
+    <string name="archive_import_pc_title">Importer depuis un PC</string>
+    <string name="archive_import_pc_instructions">Reliez le téléphone à l’ordinateur par USB, activez le débogage USB et autorisez l’ordinateur. Lancez le récepteur ChatStat dans le dossier contenant les fichiers .chatstat. Saisissez le port et le code, puis recherchez les archives.</string>
+    <string name="archive_import_pc_port">Port du récepteur PC</string>
+    <string name="archive_import_pc_code">Code d’association à 8 chiffres</string>
+    <string name="archive_import_pc_connect">Rechercher les archives PC</string>
+    <string name="archive_import_pc_no_archives">Aucune archive ChatStat trouvée dans le dossier du récepteur PC.</string>
+    <string name="archive_import_pc_error_port">Saisissez un port valide du récepteur PC.</string>
+    <string name="archive_import_pc_error_code">Saisissez le code à 8 chiffres affiché par le récepteur PC.</string>
+    <string name="archive_import_pc_error_protocol">La version du récepteur PC ne correspond pas à l’application. Mettez-le à jour.</string>
+    <string name="archive_import_pc_error_blocked">Le récepteur PC a bloqué cette session après trop de tentatives.</string>
+    <string name="archive_import_pc_error_connection">Connexion au récepteur PC impossible. Vérifiez USB, ADB, port et code.</string>
+    <string name="archive_import_pc_error_integrity">La vérification SHA-256 d’un volume PC a échoué. Vérifiez la connexion et réessayez.</string>
 </resources>

@@ -24,6 +24,7 @@ class ArchiveMediaInstaller
     constructor(
         @ApplicationContext private val context: Context,
         private val streamFactory: ArchiveStreamFactory,
+        private val pcArchiveTransferClient: PcArchiveTransferClient,
     ) {
         private val storageGuard = ArchiveStorageGuard(context.filesDir)
 
@@ -58,63 +59,73 @@ class ArchiveMediaInstaller
                 val seenEntries = mutableSetOf<String>()
                 var entryCount = 0
 
-                context.contentResolver.openInputStream(volume.uri)?.use { source ->
-                    val progressSource = ArchiveProgressInputStream(source, volume.sizeBytes, onProgress)
+                volume.source.openInput(context, pcArchiveTransferClient)?.use { source ->
+                    val progressSource = ArchiveProgressInputStream(source.stream, volume.sizeBytes, onProgress)
                     val actualHeader = ArchiveHeader.readFrom(progressSource)
                     requireMatchingHeader(volume, actualHeader)
-                    val payload = streamFactory.wrapInput(progressSource, actualHeader, passphrase)
+                    val payload =
+                        streamFactory.wrapInput(
+                            NonClosingInputStream(progressSource),
+                            actualHeader,
+                            passphrase,
+                        )
 
-                    ZipInputStream(payload, Charsets.UTF_8).use { archiveZip ->
-                        ZipOutputStream(FileOutputStream(stagedZip), Charsets.UTF_8).use { mediaZip ->
-                            mediaZip.setLevel(0)
-                            while (true) {
-                                coroutineContext.ensureActive()
-                                val entry = archiveZip.nextEntry ?: break
-                                val entryName = normalizedEntryName(entry)
-                                validateEntryPath(header, entryName)
-                                entryCount++
-                                if (entryCount > VolumePlanner.DEFAULT_MAX_ENTRIES) {
-                                    throw InvalidArchiveFile("Media volume contains too many entries")
-                                }
-                                if (!seenEntries.add(entryName)) {
-                                    throw InvalidArchiveFile("Media volume contains a duplicate entry")
-                                }
-                                if (entry.isDirectory) {
-                                    archiveZip.closeEntry()
-                                    continue
-                                }
-
-                                val bytesWritten =
-                                    if (ArchivePaths.isPhysicalMedia(entryName)) {
-                                        val target = resolveInside(stagingFiles, entryName)
-                                        ensureDirectory(requireNotNull(target.parentFile))
-                                        val copied =
-                                            target.outputStream().use { output ->
-                                                copyEntry(archiveZip, output)
-                                            }
-                                        if (entry.time >= 0L) {
-                                            if (!target.setLastModified(entry.time)) {
-                                                throw IOException("Unable to preserve imported media timestamp")
-                                            }
-                                        }
-                                        copied
-                                    } else {
-                                        mediaZip.putNextEntry(
-                                            ZipEntry(entryName).apply {
-                                                if (entry.time >= 0L) time = entry.time
-                                            },
-                                        )
-                                        val copied = copyEntry(archiveZip, mediaZip)
-                                        mediaZip.closeEntry()
-                                        copied
+                    try {
+                        ZipInputStream(NonClosingInputStream(payload), Charsets.UTF_8).use { archiveZip ->
+                            ZipOutputStream(FileOutputStream(stagedZip), Charsets.UTF_8).use { mediaZip ->
+                                mediaZip.setLevel(0)
+                                while (true) {
+                                    coroutineContext.ensureActive()
+                                    val entry = archiveZip.nextEntry ?: break
+                                    val entryName = normalizedEntryName(entry)
+                                    validateEntryPath(header, entryName)
+                                    entryCount++
+                                    if (entryCount > VolumePlanner.DEFAULT_MAX_ENTRIES) {
+                                        throw InvalidArchiveFile("Media volume contains too many entries")
+                                    }
+                                    if (!seenEntries.add(entryName)) {
+                                        throw InvalidArchiveFile("Media volume contains a duplicate entry")
+                                    }
+                                    if (entry.isDirectory) {
+                                        archiveZip.closeEntry()
+                                        continue
                                     }
 
-                                archiveZip.closeEntry()
-                                if (entry.size >= 0L && bytesWritten != entry.size) {
-                                    throw InvalidArchiveFile("Media entry size does not match its ZIP metadata")
+                                    val bytesWritten =
+                                        if (ArchivePaths.isPhysicalMedia(entryName)) {
+                                            val target = resolveInside(stagingFiles, entryName)
+                                            ensureDirectory(requireNotNull(target.parentFile))
+                                            val copied =
+                                                target.outputStream().use { output ->
+                                                    copyEntry(archiveZip, output)
+                                                }
+                                            if (entry.time >= 0L) {
+                                                if (!target.setLastModified(entry.time)) {
+                                                    throw IOException("Unable to preserve imported media timestamp")
+                                                }
+                                            }
+                                            copied
+                                        } else {
+                                            mediaZip.putNextEntry(
+                                                ZipEntry(entryName).apply {
+                                                    if (entry.time >= 0L) time = entry.time
+                                                },
+                                            )
+                                            val copied = copyEntry(archiveZip, mediaZip)
+                                            mediaZip.closeEntry()
+                                            copied
+                                        }
+
+                                    archiveZip.closeEntry()
+                                    if (entry.size >= 0L && bytesWritten != entry.size) {
+                                        throw InvalidArchiveFile("Media entry size does not match its ZIP metadata")
+                                    }
                                 }
                             }
                         }
+                        drainArchivePayload(payload)
+                    } finally {
+                        payload.close()
                     }
                 } ?: throw IOException("Unable to open selected archive volume")
 

@@ -642,4 +642,16 @@
     <string name="zip_merge_confirm">Birleştir</string>
     <string name="merge_zip_into_chat">ZIP\'i şununla birleştir...</string>
     <string name="chat_actions_menu_desc">Sohbet işlemleri</string>
+    <string name="archive_import_pc_title">PC\'den içe aktar</string>
+    <string name="archive_import_pc_instructions">Telefonu USB ile bilgisayara bağlayın, USB hata ayıklamayı açın ve bilgisayara izin verin. ChatStat alıcısını .chatstat dosyalarının bulunduğu klasörde başlatın. Bağlantı noktasını ve kodu girip arşivleri bulun.</string>
+    <string name="archive_import_pc_port">PC alıcısı bağlantı noktası</string>
+    <string name="archive_import_pc_code">8 haneli eşleştirme kodu</string>
+    <string name="archive_import_pc_connect">PC arşivlerini bul</string>
+    <string name="archive_import_pc_no_archives">PC alıcısı klasöründe ChatStat arşivi bulunamadı.</string>
+    <string name="archive_import_pc_error_port">Geçerli bir PC alıcısı bağlantı noktası girin.</string>
+    <string name="archive_import_pc_error_code">PC alıcısında gösterilen 8 haneli kodu girin.</string>
+    <string name="archive_import_pc_error_protocol">PC alıcısı sürümü uygulamayla eşleşmiyor. Alıcıyı güncelleyin.</string>
+    <string name="archive_import_pc_error_blocked">Çok fazla denemeden sonra PC alıcısı bu oturumu engelledi.</string>
+    <string name="archive_import_pc_error_connection">PC alıcısına bağlanılamadı. USB, ADB, bağlantı noktası ve kodu kontrol edin.</string>
+    <string name="archive_import_pc_error_integrity">PC biriminin SHA-256 doğrulaması başarısız oldu. Bağlantıyı kontrol edip yeniden deneyin.</string>
 </resources>

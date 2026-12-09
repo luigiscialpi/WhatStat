@@ -241,6 +241,89 @@ class PcTransferReceiverTest {
     }
 
     @Test
+    fun `paired phone can list archive volumes and their SHA-256`() {
+        val archiveId = UUID.randomUUID()
+        val payload = "archive payload".toByteArray()
+        val expectedVolume = buildVolume(payload, archiveId, "core", 0)
+
+        withReceiver { receiver, _ ->
+            assertEquals(201, upload(receiver, payload, archiveId = archiveId).statusCode)
+            val response = listVolumes(receiver)
+
+            assertEquals(200, response.statusCode)
+            assertTrue(response.body.contains("\"archiveId\":\"$archiveId\""))
+            assertTrue(response.body.contains("\"role\":\"core\""))
+            assertTrue(response.body.contains("\"fileName\":\"chatstat-$archiveId-core.chatstat\""))
+            assertTrue(response.body.contains("\"sizeBytes\":${expectedVolume.size}"))
+            assertTrue(response.body.contains("\"sha256\":\"${sha256(expectedVolume)}\""))
+        }
+    }
+
+    @Test
+    fun `single byte range streams requested archive bytes`() {
+        val archiveId = UUID.randomUUID()
+        val payload = "archive payload".toByteArray()
+        val expectedVolume = buildVolume(payload, archiveId, "core", 0)
+
+        withReceiver { receiver, _ ->
+            upload(receiver, payload, archiveId = archiveId)
+            val response = downloadVolume(receiver, archiveId, "core", 0, "bytes=10-19")
+
+            assertEquals(206, response.statusCode)
+            assertEquals("bytes 10-19/${expectedVolume.size}", response.contentRange)
+            assertEquals(sha256(expectedVolume), response.sha256)
+            assertArrayEquals(expectedVolume.copyOfRange(10, 20), response.body)
+        }
+    }
+
+    @Test
+    fun `open ended byte range supports stream resumption`() {
+        val archiveId = UUID.randomUUID()
+        val payload = "archive payload".toByteArray()
+        val expectedVolume = buildVolume(payload, archiveId, "core", 0)
+        val rangeStart = 12
+
+        withReceiver { receiver, _ ->
+            upload(receiver, payload, archiveId = archiveId)
+            val response = downloadVolume(receiver, archiveId, "core", 0, "bytes=$rangeStart-")
+
+            assertEquals(206, response.statusCode)
+            assertEquals("bytes $rangeStart-${expectedVolume.lastIndex}/${expectedVolume.size}", response.contentRange)
+            assertArrayEquals(expectedVolume.copyOfRange(rangeStart, expectedVolume.size), response.body)
+        }
+    }
+
+    @Test
+    fun `unsatisfiable byte range returns total size`() {
+        val archiveId = UUID.randomUUID()
+        val expectedVolume = buildVolume("payload".toByteArray(), archiveId, "core", 0)
+
+        withReceiver { receiver, _ ->
+            upload(receiver, "payload".toByteArray(), archiveId = archiveId)
+            val response = downloadVolume(receiver, archiveId, "core", 0, "bytes=${expectedVolume.size}-")
+
+            assertEquals(416, response.statusCode)
+            assertEquals("bytes */${expectedVolume.size}", response.contentRange)
+        }
+    }
+
+    @Test
+    fun `volume list and download require pairing code`() {
+        val archiveId = UUID.randomUUID()
+        val payload = "archive payload".toByteArray()
+
+        withReceiver { receiver, _ ->
+            upload(receiver, payload, archiveId = archiveId)
+
+            assertEquals(401, listVolumes(receiver, "00000000").statusCode)
+            assertEquals(
+                401,
+                downloadVolume(receiver, archiveId, "core", 0, pairingCode = "00000000").statusCode,
+            )
+        }
+    }
+
+    @Test
     fun `failed session checks count towards the pairing lock`() {
         withReceiver { receiver, _ ->
             repeat(9) {
@@ -264,6 +347,46 @@ class PcTransferReceiverTest {
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun listVolumes(
+        receiver: PcTransferReceiver,
+        pairingCode: String = PAIRING_CODE,
+    ): HttpResponse {
+        val connection =
+            URL("http://127.0.0.1:${receiver.port}${PcTransferReceiver.ENDPOINT}")
+                .openConnection() as HttpURLConnection
+        connection.requestMethod = "GET"
+        connection.setRequestProperty("Authorization", "Bearer $pairingCode")
+        val responseCode = connection.responseCode
+        val responseStream = if (responseCode >= 400) connection.errorStream else connection.inputStream
+        val responseBody = responseStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        val responseSha256 = connection.getHeaderField("X-ChatStat-Sha256").orEmpty()
+        connection.disconnect()
+        return HttpResponse(responseCode, responseBody, responseSha256)
+    }
+
+    private fun downloadVolume(
+        receiver: PcTransferReceiver,
+        archiveId: UUID,
+        role: String,
+        volumeIndex: Int,
+        range: String? = null,
+        pairingCode: String = PAIRING_CODE,
+    ): DownloadResponse {
+        val connection =
+            URL("http://127.0.0.1:${receiver.port}${PcTransferReceiver.ENDPOINT}/$archiveId/$role/$volumeIndex")
+                .openConnection() as HttpURLConnection
+        connection.requestMethod = "GET"
+        connection.setRequestProperty("Authorization", "Bearer $pairingCode")
+        range?.let { connection.setRequestProperty("Range", it) }
+        val responseCode = connection.responseCode
+        val responseStream = if (responseCode >= 400) connection.errorStream else connection.inputStream
+        val responseBody = responseStream?.use { it.readBytes() } ?: byteArrayOf()
+        val responseSha256 = connection.getHeaderField("X-ChatStat-Sha256").orEmpty()
+        val contentRange = connection.getHeaderField("Content-Range")
+        connection.disconnect()
+        return DownloadResponse(responseCode, responseBody, responseSha256, contentRange)
     }
 
     private fun withReceiver(block: (PcTransferReceiver, Path) -> Unit) {
@@ -357,6 +480,13 @@ class PcTransferReceiverTest {
         val statusCode: Int,
         val body: String,
         val sha256: String,
+    )
+
+    private data class DownloadResponse(
+        val statusCode: Int,
+        val body: ByteArray,
+        val sha256: String,
+        val contentRange: String?,
     )
 
     private companion object {

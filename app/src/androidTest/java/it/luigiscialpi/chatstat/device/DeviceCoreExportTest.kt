@@ -13,6 +13,7 @@ import it.luigiscialpi.chatstat.data.archive.ArchiveExporter
 import it.luigiscialpi.chatstat.data.archive.ArchiveHeader
 import it.luigiscialpi.chatstat.data.archive.ArchiveSource
 import it.luigiscialpi.chatstat.data.archive.ArchiveVolumeDocument
+import it.luigiscialpi.chatstat.data.archive.ArchiveVolumeSource
 import it.luigiscialpi.chatstat.data.archive.LiteCoreExporter
 import it.luigiscialpi.chatstat.data.archive.PcArchiveTransferClient
 import it.luigiscialpi.chatstat.data.archive.PcReceiverRejectedException
@@ -110,12 +111,24 @@ class DeviceCoreExportTest {
                     report.line("core byte: ${volume.length()}")
 
                     val installer =
-                        ArchiveCoreInstaller(sandboxContext, liteDatabase, badgeStore, colorStore, PlainArchiveStreamFactory)
+                        ArchiveCoreInstaller(
+                            sandboxContext,
+                            liteDatabase,
+                            badgeStore,
+                            colorStore,
+                            PlainArchiveStreamFactory,
+                            PcArchiveTransferClient(),
+                        )
                     val header = volume.inputStream().use { input -> ArchiveHeader.readFrom(input) }
                     started = SystemClock.elapsedRealtime()
                     val imported =
                         installer.importCore(
-                            ArchiveVolumeDocument(Uri.fromFile(volume), volume.name, header, volume.length()),
+                            ArchiveVolumeDocument(
+                                ArchiveVolumeSource.Saf(Uri.fromFile(volume)),
+                                volume.name,
+                                header,
+                                volume.length(),
+                            ),
                             replaceExistingLite = false,
                         )
                     liteDatabase.close()

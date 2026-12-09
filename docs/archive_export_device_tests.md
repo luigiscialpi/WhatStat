@@ -6,7 +6,8 @@ I passi segnati `[PROPRIETARIO]` richiedono la persona: chiedi e aspetta la risp
 
 ## 1. Regole di sicurezza (valgono sempre)
 
-- MAI `adb uninstall`, `pm clear`, `./gradlew connected...AndroidTest`, `uninstallAll`, `uninstall...`: cancellano i dati dell'app.
+- Prima di ogni comando distruttivo (`pm clear`, `connectedDebugAndroidTest`, `uninstallAll`, `uninstall...`), chiedi un `ok` esplicito. `connectedDebugAndroidTest` puo' cancellare i dati dell'app.
+- MAI `adb uninstall`, salvo richiesta esplicita del proprietario.
 - MAI toccare l'app release `it.luigiscialpi.chatstat` ne' `com.whatsapp`. I test usano solo l'app debug `it.luigiscialpi.chatstat.debug`.
 - MAI `adb shell su`. I test usano root dall'app.
 - MAI stampare, copiare o riassumere testi di messaggi, nomi di contatti, numeri di telefono o nomi di file media. Nei report solo numeri.
@@ -313,6 +314,30 @@ python3 tools/archive/verify_archive.py CARTELLA
 ```
 
 Non usare `--quick`. La verifica CRC di 14 GB richiede alcuni minuti. Risultato atteso: `RISULTATO: OK`.
+
+## T8 - Import PC in streaming (P8)
+
+Prerequisiti: gate build/unit verdi; F8 reale concluso; Redmi Root (`d511899c`) e Samsung Lite (`RFCY81GL5CW`) collegati. Usare solo `it.luigiscialpi.chatstat.debug`. Non toccare release o WhatsApp.
+
+1. Chiedi e attendi un `ok` esplicito prima del test strumentato, che puo' cancellare i dati Debug:
+
+   ```shell
+   ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=it.luigiscialpi.chatstat.data.archive.ArchiveMediaInstallerTest
+   ```
+
+2. Installa Debug e prepara il ricevitore:
+
+   ```shell
+   ./gradlew :app:installDebug
+   ./gradlew :pc-receiver:installDist
+   ```
+
+3. Sul Redmi esporta un archivio verso una cartella PC. Avvia il ricevitore con `ANDROID_SERIAL=d511899c`, poi esegui l'export dalla UI Debug.
+4. Ferma e riavvia il ricevitore sulla stessa cartella con `ANDROID_SERIAL=RFCY81GL5CW`. Questo rimappa `adb reverse` sul Samsung.
+5. Sul Samsung apri "Ripristina da archivio", inserisci porta e codice, cerca gli archivi sul PC e importa il gruppo. Procedi un passo alla volta; attendi "fatto" tra i passi.
+6. Verifica spazio, database e media del solo pacchetto Debug. Usa `adb -s RFCY81GL5CW exec-out run-as it.luigiscialpi.chatstat.debug cat files/...` e controlla su PC con `sqlite3`, `zipfile` e `shasum`. Includi `-wal` e `-shm` nei controlli SQLite. Filtra `adb logcat -d` sui tag pertinenti.
+
+Nei log/report stampa solo ID numerici, conteggi, dimensioni, SHA-256 e ultime 4 cifre dei JID. Non stampare nomi, numeri o testi.
 
 ## 6. Chiusura
 

@@ -64,6 +64,8 @@ fun ArchiveImportScreen(
     val context = LocalContext.current
     var passphrasePromptGroup by remember { mutableStateOf<ArchiveImportGroup?>(null) }
     var passphraseInput by remember { mutableStateOf("") }
+    var pcPort by remember { mutableStateOf("") }
+    var pcPairingCode by remember { mutableStateOf("") }
     val picker =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.OpenMultipleDocuments(),
@@ -135,6 +137,51 @@ fun ArchiveImportScreen(
                 )
                 Spacer(Modifier.size(8.dp))
                 Text(stringResource(R.string.archive_import_select_files))
+            }
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.archive_import_pc_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.archive_import_pc_instructions),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = pcPort,
+                        onValueChange = { pcPort = it.filter(Char::isDigit).take(5) },
+                        label = { Text(stringResource(R.string.archive_import_pc_port)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        enabled = !state.isScanning && !jobBusy,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = pcPairingCode,
+                        onValueChange = { pcPairingCode = it.filter(Char::isDigit).take(8) },
+                        label = { Text(stringResource(R.string.archive_import_pc_code)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        enabled = !state.isScanning && !jobBusy,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        onClick = { viewModel.onPcReceiverSelected(pcPort, pcPairingCode) },
+                        enabled = !state.isScanning && !jobBusy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.archive_import_pc_connect))
+                    }
+                }
             }
 
             if (state.isScanning) {

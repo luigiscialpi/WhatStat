@@ -20,12 +20,18 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.util.Random
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipEntry
 import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import kotlin.concurrent.thread
 
 @RunWith(AndroidJUnit4::class)
 class ArchiveMediaInstallerTest {
@@ -62,7 +68,7 @@ class ArchiveMediaInstallerTest {
                             "WhatsApp Documents/readme.txt" to byteArrayOf(7, 8, 9),
                         ),
                 )
-            val installer = ArchiveMediaInstaller(context, PlainArchiveStreamFactory)
+            val installer = ArchiveMediaInstaller(context, PlainArchiveStreamFactory, PcArchiveTransferClient())
 
             try {
                 val progress = mutableListOf<Float?>()
@@ -109,6 +115,121 @@ class ArchiveMediaInstallerTest {
         }
 
     @Test
+    fun streamsPcMediaVolumeWithoutSavingTheSourceArchiveLocally() =
+        runBlocking {
+            val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
+            val workDirectory = File(baseContext.cacheDir, "archive_pc_media_import_${UUID.randomUUID()}")
+            assertTrue(workDirectory.mkdirs())
+            val filesDirectory = File(workDirectory, "app-files")
+            assertTrue(filesDirectory.mkdirs())
+            val context =
+                object : ContextWrapper(baseContext) {
+                    override fun getApplicationContext(): Context = this
+
+                    override fun getFilesDir(): File = filesDirectory
+                }
+            val archiveId = UUID.randomUUID()
+            val volumeFile =
+                createMediaVolume(
+                    workDirectory = workDirectory,
+                    archiveId = archiveId,
+                    index = 1,
+                    entries = mapOf("WhatsApp Images/photo.jpg" to byteArrayOf(1, 2, 3)),
+                )
+            val volumeBytes = volumeFile.readBytes()
+            val header = volumeFile.inputStream().use(ArchiveHeader::readFrom)
+            val remoteVolume = remoteVolumeInfo(archiveId, 1, volumeBytes, sha256(volumeBytes))
+            val server = PcMediaRangeServer(volumeBytes, remoteVolume.sha256)
+            val installer = ArchiveMediaInstaller(context, PlainArchiveStreamFactory, PcArchiveTransferClient())
+
+            try {
+                installer.importVolume(
+                    ArchiveVolumeDocument(
+                        source =
+                            ArchiveVolumeSource.Pc(
+                                port = server.port,
+                                pairingCode = PAIRING_CODE,
+                                volume = remoteVolume,
+                            ),
+                        displayName = remoteVolume.fileName,
+                        header = header,
+                        sizeBytes = remoteVolume.sizeBytes,
+                    ),
+                )
+                server.awaitRequest()
+
+                val archiveRoot = File(filesDirectory, "lite_media/lite_archive_$archiveId")
+                assertEquals(
+                    listOf("WhatsApp Images/photo.jpg"),
+                    zipEntryNames(File(archiveRoot, "media/1.zip")),
+                )
+                assertFalse(filesDirectory.walkTopDown().any { it.name.endsWith(".chatstat") })
+            } finally {
+                server.close()
+                workDirectory.deleteRecursively()
+            }
+        }
+
+    @Test
+    fun doesNotInstallPcMediaWhenDownloadedHashDoesNotMatch() =
+        runBlocking {
+            val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
+            val workDirectory = File(baseContext.cacheDir, "archive_pc_media_hash_${UUID.randomUUID()}")
+            assertTrue(workDirectory.mkdirs())
+            val filesDirectory = File(workDirectory, "app-files")
+            assertTrue(filesDirectory.mkdirs())
+            val context =
+                object : ContextWrapper(baseContext) {
+                    override fun getApplicationContext(): Context = this
+
+                    override fun getFilesDir(): File = filesDirectory
+                }
+            val archiveId = UUID.randomUUID()
+            val volumeFile =
+                createMediaVolume(
+                    workDirectory = workDirectory,
+                    archiveId = archiveId,
+                    index = 1,
+                    entries = mapOf("WhatsApp Images/photo.jpg" to byteArrayOf(4, 5, 6)),
+                )
+            val expectedBytes = volumeFile.readBytes()
+            val downloadedBytes = expectedBytes + byteArrayOf(7)
+            val header = volumeFile.inputStream().use(ArchiveHeader::readFrom)
+            val remoteVolume =
+                remoteVolumeInfo(archiveId, 1, downloadedBytes, sha256(expectedBytes))
+            val server = PcMediaRangeServer(downloadedBytes, remoteVolume.sha256)
+            val installer = ArchiveMediaInstaller(context, PlainArchiveStreamFactory, PcArchiveTransferClient())
+
+            try {
+                try {
+                    installer.importVolume(
+                        ArchiveVolumeDocument(
+                            source =
+                                ArchiveVolumeSource.Pc(
+                                    port = server.port,
+                                    pairingCode = PAIRING_CODE,
+                                    volume = remoteVolume,
+                                ),
+                            displayName = remoteVolume.fileName,
+                            header = header,
+                            sizeBytes = remoteVolume.sizeBytes,
+                        ),
+                    )
+                    throw AssertionError("Expected PC volume SHA-256 verification failure")
+                } catch (_: PcArchiveChecksumException) {
+                }
+                server.awaitRequest()
+
+                val archiveRoot = File(filesDirectory, "lite_media/lite_archive_$archiveId")
+                assertFalse(File(archiveRoot, "media/1.zip").exists())
+                assertFalse(File(archiveRoot, "files/WhatsApp Images/photo.jpg").exists())
+            } finally {
+                server.close()
+                workDirectory.deleteRecursively()
+            }
+        }
+
+    @Test
     fun rejectsPathTraversalBeforeInstallingMedia() =
         runBlocking {
             val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
@@ -130,7 +251,7 @@ class ArchiveMediaInstallerTest {
                     index = 1,
                     entries = mapOf("../outside.mp4" to byteArrayOf(1, 2, 3)),
                 )
-            val installer = ArchiveMediaInstaller(context, PlainArchiveStreamFactory)
+            val installer = ArchiveMediaInstaller(context, PlainArchiveStreamFactory, PcArchiveTransferClient())
 
             try {
                 try {
@@ -171,7 +292,7 @@ class ArchiveMediaInstallerTest {
                     index = 1,
                     entries = mapOf("WhatsApp Video/clip.mp4" to contents),
                 )
-            val installer = ArchiveMediaInstaller(context, PlainArchiveStreamFactory)
+            val installer = ArchiveMediaInstaller(context, PlainArchiveStreamFactory, PcArchiveTransferClient())
             val job =
                 launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
                     val importJob = currentCoroutineContext()[Job]
@@ -225,12 +346,33 @@ class ArchiveMediaInstallerTest {
     private fun volumeDocument(file: File): ArchiveVolumeDocument {
         val header = FileInputStream(file).use(ArchiveHeader::readFrom)
         return ArchiveVolumeDocument(
-            uri = Uri.fromFile(file),
+            source = ArchiveVolumeSource.Saf(Uri.fromFile(file)),
             displayName = file.name,
             header = header,
             sizeBytes = file.length(),
         )
     }
+
+    private fun remoteVolumeInfo(
+        archiveId: UUID,
+        volumeIndex: Int,
+        bytes: ByteArray,
+        sha256: String,
+    ): PcArchiveVolumeInfo =
+        PcArchiveVolumeInfo(
+            archiveId = archiveId.toString(),
+            role = ArchiveVolumeRole.MEDIA,
+            volumeIndex = volumeIndex,
+            fileName = "chatstat-$archiveId-media-${volumeIndex.toString().padStart(3, '0')}.chatstat",
+            sizeBytes = bytes.size.toLong(),
+            sha256 = sha256,
+        )
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest
+            .getInstance("SHA-256")
+            .digest(bytes)
+            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
 
     private fun zipEntryNames(file: File): List<String> =
         ZipInputStream(FileInputStream(file)).use { zip ->
@@ -242,4 +384,72 @@ class ArchiveMediaInstallerTest {
                 }
             }
         }
+
+    private companion object {
+        const val PAIRING_CODE = "12345678"
+    }
+
+    private class PcMediaRangeServer(
+        private val volumeBytes: ByteArray,
+        private val sha256: String,
+    ) : AutoCloseable {
+        private val server = ServerSocket(0, 0, InetAddress.getByName(LOOPBACK_ADDRESS))
+        private val failure = AtomicReference<Throwable?>()
+        private val worker =
+            thread(start = true, isDaemon = true) {
+                try {
+                    server.accept().use { socket ->
+                        socket.soTimeout = SOCKET_TIMEOUT_MILLIS
+                        val reader = socket.getInputStream().bufferedReader(StandardCharsets.US_ASCII)
+                        val requestLine = reader.readLine()
+                        check(requestLine?.startsWith("GET ") == true)
+                        var rangeHeader: String? = null
+                        while (true) {
+                            val line = reader.readLine() ?: break
+                            if (line.isEmpty()) break
+                            if (line.startsWith("Range:", ignoreCase = true)) {
+                                rangeHeader = line.substringAfter(':').trim()
+                            }
+                        }
+                        val start = requireNotNull(rangeHeader).removePrefix("bytes=").removeSuffix("-").toInt()
+                        val response =
+                            (
+                                "HTTP/1.1 206 Partial Content\r\n" +
+                                    "Accept-Ranges: bytes\r\n" +
+                                    "Content-Range: bytes $start-${volumeBytes.lastIndex}/${volumeBytes.size}\r\n" +
+                                    "Content-Length: ${volumeBytes.size - start}\r\n" +
+                                    "X-ChatStat-Sha256: $sha256\r\n" +
+                                    "X-ChatStat-Receiver-Protocol: ${PcArchiveTransferClient.PROTOCOL_VERSION}\r\n" +
+                                    "Connection: close\r\n\r\n"
+                            ).toByteArray(StandardCharsets.US_ASCII)
+                        val output = socket.getOutputStream()
+                        output.write(response)
+                        output.write(volumeBytes, start, volumeBytes.size - start)
+                        output.flush()
+                    }
+                } catch (e: Throwable) {
+                    failure.set(e)
+                }
+            }
+
+        val port: Int
+            get() = server.localPort
+
+        fun awaitRequest() {
+            worker.join(SOCKET_TIMEOUT_MILLIS.toLong())
+            check(!worker.isAlive) { "PC range server did not finish" }
+            failure.get()?.let { throw AssertionError("PC range server failed", it) }
+        }
+
+        override fun close() {
+            server.close()
+            worker.join(SOCKET_TIMEOUT_MILLIS.toLong())
+            failure.get()?.let { throw AssertionError("PC range server failed", it) }
+        }
+
+        private companion object {
+            const val LOOPBACK_ADDRESS = "127.0.0.1"
+            const val SOCKET_TIMEOUT_MILLIS = 5_000
+        }
+    }
 }

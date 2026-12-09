@@ -20,7 +20,12 @@ import it.luigiscialpi.chatstat.data.archive.ArchiveImporter
 import it.luigiscialpi.chatstat.data.archive.ArchiveInsufficientStorageException
 import it.luigiscialpi.chatstat.data.archive.ArchiveLiteChangedException
 import it.luigiscialpi.chatstat.data.archive.ArchivePassphraseHolder
+import it.luigiscialpi.chatstat.data.archive.ArchiveVolumeSource
 import it.luigiscialpi.chatstat.data.archive.InvalidArchiveFile
+import it.luigiscialpi.chatstat.data.archive.PcArchiveChecksumException
+import it.luigiscialpi.chatstat.data.archive.PcArchiveConnectionException
+import it.luigiscialpi.chatstat.data.archive.PcReceiverProtocolException
+import it.luigiscialpi.chatstat.data.archive.PcReceiverRejectedException
 import it.luigiscialpi.chatstat.data.archive.UnsupportedArchiveVersion
 import it.luigiscialpi.chatstat.service.ArchiveImportService
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -79,6 +84,46 @@ class ArchiveImportViewModel
                     if (groups.isEmpty()) {
                         mutableState.update {
                             it.copy(error = ArchiveImportUiError(R.string.archive_import_error_no_files))
+                        }
+                    }
+                } catch (e: Exception) {
+                    mutableState.update {
+                        it.copy(isScanning = false, error = e.toUiError())
+                    }
+                }
+            }
+        }
+
+        fun onPcReceiverSelected(
+            port: String,
+            pairingCode: String,
+        ) {
+            val portNumber = port.toIntOrNull()
+            if (portNumber == null || portNumber !in 1..65535) {
+                mutableState.update { it.copy(error = ArchiveImportUiError(R.string.archive_import_pc_error_port)) }
+                return
+            }
+            if (!pairingCode.matches(Regex("\\d{8}"))) {
+                mutableState.update { it.copy(error = ArchiveImportUiError(R.string.archive_import_pc_error_code)) }
+                return
+            }
+
+            ArchiveImportStatus.reset()
+            mutableState.update {
+                it.copy(
+                    isScanning = true,
+                    groups = emptyList(),
+                    jobState = ArchiveImportJobState.Idle,
+                    error = null,
+                )
+            }
+            viewModelScope.launch {
+                try {
+                    val groups = archiveImporter.scanPc(portNumber, pairingCode)
+                    mutableState.update { it.copy(isScanning = false, groups = groups) }
+                    if (groups.isEmpty()) {
+                        mutableState.update {
+                            it.copy(error = ArchiveImportUiError(R.string.archive_import_pc_no_archives))
                         }
                     }
                 } catch (e: Exception) {
@@ -154,12 +199,34 @@ class ArchiveImportViewModel
                 val intent =
                     Intent(context, ArchiveImportService::class.java)
                         .setAction(ArchiveImportService.ACTION_START)
-                        .putStringArrayListExtra(
-                            ArchiveImportService.EXTRA_URIS,
-                            ArrayList(group.volumes.map { it.uri.toString() }),
-                        )
                         .putExtra(ArchiveImportService.EXTRA_ARCHIVE_ID, group.archiveId.toString())
+                        .putExtra(ArchiveImportService.EXTRA_TOTAL_VOLUMES, group.volumes.size)
                         .putExtra(ArchiveImportService.EXTRA_REPLACE_LITE, replaceExistingLite)
+                when (val source = group.volumes.firstOrNull()?.source) {
+                    is ArchiveVolumeSource.Saf -> {
+                        val uris =
+                            group.volumes.map { volume ->
+                                (volume.source as? ArchiveVolumeSource.Saf)?.uri?.toString()
+                                    ?: throw InvalidArchiveFile("Archive group contains mixed source types")
+                            }
+                        intent.putStringArrayListExtra(ArchiveImportService.EXTRA_URIS, ArrayList(uris))
+                    }
+                    is ArchiveVolumeSource.Pc -> {
+                        if (group.volumes.any { volume ->
+                                val pcSource = volume.source as? ArchiveVolumeSource.Pc
+                                pcSource == null ||
+                                    pcSource.port != source.port ||
+                                    pcSource.pairingCode != source.pairingCode
+                            }
+                        ) {
+                            throw InvalidArchiveFile("Archive group contains mixed PC receiver sessions")
+                        }
+                        intent
+                            .putExtra(ArchiveImportService.EXTRA_PC_PORT, source.port)
+                            .putExtra(ArchiveImportService.EXTRA_PC_PAIRING_CODE, source.pairingCode)
+                    }
+                    null -> throw InvalidArchiveFile("Archive group is empty")
+                }
                 context.startForegroundService(intent)
             } catch (e: Exception) {
                 ArchiveImportStatus.publish(ArchiveImportJobState.Failed(e))
@@ -178,6 +245,18 @@ class ArchiveImportViewModel
                     ArchiveImportUiError(R.string.archive_import_error_lite_changed)
                 is ArchiveDecryptionException ->
                     ArchiveImportUiError(R.string.archive_import_error_decryption)
+                is PcReceiverProtocolException ->
+                    ArchiveImportUiError(R.string.archive_import_pc_error_protocol)
+                is PcReceiverRejectedException ->
+                    when (this.statusCode) {
+                        401 -> ArchiveImportUiError(R.string.archive_import_pc_error_code)
+                        429 -> ArchiveImportUiError(R.string.archive_import_pc_error_blocked)
+                        else -> ArchiveImportUiError(R.string.archive_import_pc_error_connection)
+                    }
+                is PcArchiveChecksumException ->
+                    ArchiveImportUiError(R.string.archive_import_pc_error_integrity)
+                is PcArchiveConnectionException ->
+                    ArchiveImportUiError(R.string.archive_import_pc_error_connection)
                 is ArchiveEncryptionUnavailableException ->
                     ArchiveImportUiError(R.string.archive_import_error_encrypted)
                 is UnsupportedArchiveVersion ->
