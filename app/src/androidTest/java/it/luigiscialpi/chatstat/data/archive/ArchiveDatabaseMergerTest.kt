@@ -74,7 +74,7 @@ class ArchiveDatabaseMergerTest {
     }
 
     @Test
-    fun keepsUnownedCallsGlobalAndDeduplicatesOnRepeatedArchiveMerge() {
+    fun fullRootImportSkipsOwnedCallsOfSkippedChatsAndKeepsUnownedCallsOnce() {
         val source = createSource(includeB = true)
         try {
             SQLiteDatabase.openDatabase(source.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { database ->
@@ -87,32 +87,16 @@ class ArchiveDatabaseMergerTest {
                 val decisions =
                     listOf(
                         ArchiveChatDecision(10, ArchiveChatAction.ADD),
-                        ArchiveChatDecision(20, ArchiveChatAction.ADD),
+                        ArchiveChatDecision(20, ArchiveChatAction.SKIP),
                     )
-                database.beginTransaction()
-                try {
-                    ArchiveDatabaseMerger.merge(
-                        database,
-                        ArchiveSource.ROOT,
-                        decisions,
-                        createdAtMs = 100,
-                        archiveId = "archive-id",
-                        includeUnownedCalls = true,
-                    )
-                    database.setTransactionSuccessful()
-                } finally {
-                    database.endTransaction()
-                }
-                database.execSQL("CREATE TEMP TABLE archive_source_call_owner (call_id INTEGER PRIMARY KEY, chat_id INTEGER NOT NULL)")
-                database.beginTransaction()
-                try {
-                    ArchiveCallMerger.mergeUnownedCalls(database, "archive-id", ArchiveSource.ROOT)
-                    database.setTransactionSuccessful()
-                } finally {
-                    database.endTransaction()
-                }
-                assertEquals(3L, scalar(database, "SELECT COUNT(*) FROM call_log"))
-                assertEquals(1L, scalar(database, "SELECT COUNT(*) FROM lite_unowned_call_metadata"))
+                merge(database, decisions, 100, fullArchiveId = "root-a")
+                val skipAll = decisions.map { ArchiveChatDecision(it.incomingChatId, ArchiveChatAction.SKIP) }
+                merge(database, skipAll, 200, fullArchiveId = "root-a")
+                assertEquals(2L, scalar(database, "SELECT COUNT(*) FROM call_log"))
+                assertEquals(1L, scalar(database, "SELECT COUNT(*) FROM lite_call_metadata WHERE root_call_id = 9"))
+                assertEquals(1L, scalar(database, "SELECT COUNT(*) FROM lite_unowned_call_metadata WHERE root_call_id = 29"))
+                assertEquals(1L, scalar(database, "SELECT COUNT(*) FROM call_log_participant_v3"))
+                assertEquals(0L, scalar(database, "SELECT COUNT(*) FROM jid WHERE raw_string = 'bob@s.whatsapp.net'"))
                 assertEquals(
                     1L,
                     scalar(
@@ -121,6 +105,39 @@ class ArchiveDatabaseMergerTest {
                             "(SELECT _id FROM jid WHERE raw_string = 'unmatched@s.whatsapp.net')",
                     ),
                 )
+            }
+        } finally {
+            source.delete()
+        }
+    }
+
+    @Test
+    fun fullLiteImportKeepsOwnedAndGlobalCallsSeparateAcrossExports() {
+        val source = createSource(includeB = true)
+        try {
+            SQLiteDatabase.openDatabase(source.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { database ->
+                ArchiveMergeSchema.migrate(database)
+                // The global call shares a JID with a chat, but the explicit marker takes precedence.
+                database.execSQL("INSERT INTO call_log (_id, jid_row_id) VALUES (29, 7)")
+                database.execSQL(
+                    "INSERT INTO lite_unowned_call_metadata (call_id, archive_id, source_call_id, root_call_id) " +
+                        "VALUES (29, 'origin', 129, 129)",
+                )
+            }
+            SQLiteDatabase.create(null).use { database ->
+                createTarget(database)
+                attach(database, source)
+                val decisions = listOf(ArchiveChatDecision(10, ArchiveChatAction.ADD), ArchiveChatDecision(20, ArchiveChatAction.ADD))
+                merge(database, decisions, 100, ArchiveSource.LITE, fullArchiveId = "lite-a")
+                assertEquals(3L, scalar(database, "SELECT COUNT(*) FROM call_log"))
+                assertEquals(2L, scalar(database, "SELECT COUNT(*) FROM lite_call_metadata"))
+                val globalCall = scalar(database, "SELECT call_id FROM lite_unowned_call_metadata WHERE root_call_id = 129")
+
+                val skipAll = decisions.map { ArchiveChatDecision(it.incomingChatId, ArchiveChatAction.SKIP) }
+                merge(database, skipAll, 200, ArchiveSource.LITE, fullArchiveId = "lite-b")
+                assertEquals(3L, scalar(database, "SELECT COUNT(*) FROM call_log"))
+                assertEquals(2L, scalar(database, "SELECT COUNT(*) FROM call_log_participant_v3"))
+                assertEquals(1L, scalar(database, "SELECT COUNT(*) FROM lite_unowned_call_metadata WHERE call_id = $globalCall"))
             }
         } finally {
             source.delete()
@@ -330,10 +347,18 @@ class ArchiveDatabaseMergerTest {
         decisions: List<ArchiveChatDecision>,
         createdAtMs: Long,
         source: ArchiveSource = ArchiveSource.ROOT,
+        fullArchiveId: String? = null,
     ) {
         database.beginTransaction()
         try {
-            ArchiveDatabaseMerger.merge(database, source, decisions, createdAtMs)
+            ArchiveDatabaseMerger.merge(
+                database,
+                source,
+                decisions,
+                createdAtMs,
+                fullArchiveId.orEmpty(),
+                includeUnownedCalls = fullArchiveId != null,
+            )
             database.setTransactionSuccessful()
         } finally {
             database.endTransaction()

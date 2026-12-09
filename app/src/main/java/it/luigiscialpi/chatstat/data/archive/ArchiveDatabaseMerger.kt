@@ -166,6 +166,10 @@ internal object ArchiveDatabaseMerger {
         includeUnownedCalls: Boolean,
     ) {
         database.execSQL("CREATE TEMP TABLE archive_merge_jid (id INTEGER PRIMARY KEY)")
+        val includedCalls =
+            "FROM archive_source.call_log AS call LEFT JOIN archive_source_call_owner AS owner ON owner.call_id = call._id " +
+                "WHERE owner.chat_id IN (SELECT id FROM archive_accepted_chat)" +
+                if (includeUnownedCalls) " OR owner.call_id IS NULL" else ""
         val selections =
             listOf(
                 "SELECT chat.jid_row_id AS id FROM archive_source.chat AS chat " +
@@ -175,33 +179,11 @@ internal object ArchiveDatabaseMerger {
                 "SELECT participant.user_jid_row_id AS id FROM archive_source.message_system_chat_participant AS participant " +
                     "JOIN archive_source.message AS message ON message._id = participant.message_row_id " +
                     "JOIN archive_accepted_chat AS accepted ON accepted.id = message.chat_row_id",
-                "SELECT call.jid_row_id AS id FROM archive_source.call_log AS call " +
-                    "JOIN archive_source_call_owner AS owner ON owner.call_id = call._id " +
-                    "JOIN archive_accepted_chat AS accepted ON accepted.id = owner.chat_id",
-                "SELECT call.group_jid_row_id AS id FROM archive_source.call_log AS call " +
-                    "JOIN archive_source_call_owner AS owner ON owner.call_id = call._id " +
-                    "JOIN archive_accepted_chat AS accepted ON accepted.id = owner.chat_id",
+                "SELECT call.jid_row_id AS id $includedCalls",
+                "SELECT call.group_jid_row_id AS id $includedCalls",
                 "SELECT participant.jid_row_id AS id FROM archive_source.call_log_participant_v3 AS participant " +
-                    "JOIN archive_source_call_owner AS owner ON owner.call_id = participant.call_log_row_id " +
-                    "JOIN archive_accepted_chat AS accepted ON accepted.id = owner.chat_id",
-                if (includeUnownedCalls) {
-                    "SELECT call.jid_row_id AS id FROM archive_source.call_log AS call"
-                } else {
-                    null
-                },
-                if (includeUnownedCalls) {
-                    "SELECT call.group_jid_row_id AS id FROM archive_source.call_log AS call"
-                } else {
-                    null
-                },
-                if (includeUnownedCalls) {
-                    "SELECT participant.jid_row_id AS id FROM archive_source.call_log_participant_v3 AS participant " +
-                        "JOIN archive_source.call_log AS call ON call._id = participant.call_log_row_id"
-                } else {
-                    null
-                },
+                    "WHERE participant.call_log_row_id IN (SELECT call._id $includedCalls)",
             )
-                .filterNotNull()
         selections.forEach { selection ->
             database.execSQL("INSERT OR IGNORE INTO archive_merge_jid (id) SELECT id FROM ($selection) WHERE id > 0")
         }

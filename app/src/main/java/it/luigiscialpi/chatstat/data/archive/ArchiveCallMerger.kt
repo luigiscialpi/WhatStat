@@ -33,8 +33,11 @@ internal object ArchiveCallMerger {
             } else {
                 ""
             }
+        val unownedCalls =
+            "FROM archive_source.call_log AS call " +
+                "WHERE NOT EXISTS (SELECT 1 FROM archive_source_call_owner AS owner WHERE owner.call_id = call._id)"
         val offset = scalar(database, "SELECT COALESCE(MAX(_id), 0) FROM main.call_log")
-        val maxSourceId = scalar(database, "SELECT COALESCE(MAX(_id), 0) FROM archive_source.call_log")
+        val maxSourceId = scalar(database, "SELECT COALESCE(MAX(call._id), 0) $unownedCalls")
         if (maxSourceId > Long.MAX_VALUE - offset) throw IOException("Archive call IDs cannot be remapped safely")
         database.execSQL(
             "CREATE TEMP TABLE archive_call_merge_map (old_id INTEGER PRIMARY KEY, new_id INTEGER NOT NULL, root_id INTEGER)",
@@ -44,8 +47,8 @@ internal object ArchiveCallMerger {
                 """
                 INSERT INTO archive_call_merge_map (old_id, new_id, root_id)
                 SELECT call._id, ? + call._id, $rootId
-                FROM archive_source.call_log AS call
-                WHERE NOT EXISTS (
+                $unownedCalls
+                AND NOT EXISTS (
                     SELECT 1 FROM main.lite_unowned_call_metadata AS metadata
                     WHERE metadata.archive_id = ? AND metadata.source_call_id = call._id
                 )
