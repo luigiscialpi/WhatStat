@@ -632,4 +632,5 @@
     <string name="archive_export_error_passphrase_mismatch">दोनों पासफ़्रेज़ मेल नहीं खाते।</string>
     <string name="archive_import_passphrase_title">संग्रह पासफ़्रेज़ दर्ज करें</string>
     <string name="archive_import_error_decryption">गलत पासफ़्रेज़ या दूषित एन्क्रिप्टेड संग्रह।</string>
+    <string name="archive_export_chats_partial_note">आर्काइव में केवल चुनी गई चैट जाएँगी। बाकी चैट, उनके अवतार और रंग शामिल नहीं होंगे।</string>
 </resources>

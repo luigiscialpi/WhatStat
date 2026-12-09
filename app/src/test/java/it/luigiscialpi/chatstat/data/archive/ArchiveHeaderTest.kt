@@ -84,14 +84,34 @@ class ArchiveHeaderTest {
                     archiveId = UUID.fromString(ARCHIVE_ID),
                 ).writeTo(this)
             }.toByteArray()
-        bytes[9] = 2
+        bytes[9] = (ArchiveHeader.CURRENT_FORMAT_VERSION + 1).toByte()
 
         val error =
             assertThrows(UnsupportedArchiveVersion::class.java) {
                 ArchiveHeader.readFrom(ByteArrayInputStream(bytes))
             }
 
-        assertEquals(2, error.version)
+        assertEquals(ArchiveHeader.CURRENT_FORMAT_VERSION + 1, error.version)
+    }
+
+    @Test
+    fun newHeadersUseFormatV2AndV1HeadersStayReadable() {
+        assertEquals(2, ArchiveHeader.CURRENT_FORMAT_VERSION)
+        val v1 =
+            ByteArrayOutputStream().apply {
+                ArchiveHeader(
+                    role = ArchiveVolumeRole.CORE,
+                    volumeIndex = 0,
+                    archiveId = UUID.fromString(ARCHIVE_ID),
+                    formatVersion = 1,
+                ).writeTo(this)
+            }.toByteArray()
+
+        assertEquals(1, ArchiveHeader.readFrom(ByteArrayInputStream(v1)).formatVersion)
+        v1[9] = 0
+        assertThrows(UnsupportedArchiveVersion::class.java) {
+            ArchiveHeader.readFrom(ByteArrayInputStream(v1))
+        }
     }
 
     @Test

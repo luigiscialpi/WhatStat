@@ -29,6 +29,8 @@ data class ArchiveExportJob(
     val missingMediaCount: Int = 0,
     val corePrepared: Boolean = false,
     val completedVolumes: List<ArchiveCompletedVolume> = emptyList(),
+    /** I job salvati prima di F8 non hanno il campo: il loro core contiene tutte le chat. */
+    val coreScope: ArchiveScope = ArchiveScope.ALL,
 )
 
 @Serializable
@@ -63,6 +65,7 @@ class ArchiveJobStore(
         endTimeMs: Long?,
         maxVolumeBytes: Long,
         encrypted: Boolean = false,
+        coreScope: ArchiveScope = ArchiveScope.ALL,
         archiveId: UUID = UUID.randomUUID(),
         createdAtMs: Long = System.currentTimeMillis(),
     ): ArchiveExportJob {
@@ -81,6 +84,7 @@ class ArchiveJobStore(
                 maxVolumeBytes = maxVolumeBytes,
                 createdAtMs = createdAtMs,
                 encrypted = encrypted,
+                coreScope = coreScope,
             )
         val directory = jobDirectory(job.archiveId)
         if (!directory.exists() && !directory.mkdirs()) {

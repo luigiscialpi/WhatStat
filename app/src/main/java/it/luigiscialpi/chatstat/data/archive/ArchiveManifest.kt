@@ -22,6 +22,16 @@ enum class ArchiveVolumeRole(val code: Int) {
     MEDIA(1),
 }
 
+/** Contenuto del core: tutte le chat dell'origine oppure solo le chat scelte (formato v2). */
+@Serializable
+enum class ArchiveScope {
+    @SerialName("all")
+    ALL,
+
+    @SerialName("chats")
+    CHATS,
+}
+
 @Serializable
 data class ArchiveCounts(
     val chats: Long,
@@ -50,6 +60,15 @@ data class ArchiveManifest(
     val counts: ArchiveCounts,
     val volumes: List<ArchiveVolumeInfo>,
     val warnings: List<String> = emptyList(),
+    /** Assente nei manifest v1: equivale a [ArchiveScope.ALL]. */
+    val scope: ArchiveScope = ArchiveScope.ALL,
+    /** `import_key` delle chat contenute quando [scope] e' [ArchiveScope.CHATS]. */
+    val importKeys: List<String> = emptyList(),
+    /**
+     * Identita' verificata dell'account sorgente. Oggi non esiste un modo affidabile di
+     * verificarla, quindi resta null e l'import non la usa per unire in automatico.
+     */
+    val accountKey: String? = null,
 )
 
 internal fun ArchiveManifest.missingMediaVolumeIndices(importedIndices: Collection<Int>): List<Int> {

@@ -94,6 +94,10 @@ class ArchiveCoreInstaller
             var operationFailure: Exception? = null
             try {
                 currentCoroutineContext().ensureActive()
+                if (prepared.manifest.scope == ArchiveScope.CHATS) {
+                    // Sostituire l'intero Lite con un archivio parziale cancellerebbe le altre chat.
+                    throw IOException("A partial archive cannot replace the whole Lite database")
+                }
                 val stagedAvatarInstall =
                     prepared.stagedAvatars?.let {
                         buildMergedAvatarDirectory(prepared.stagingRoot, it, overwriteExisting = true)

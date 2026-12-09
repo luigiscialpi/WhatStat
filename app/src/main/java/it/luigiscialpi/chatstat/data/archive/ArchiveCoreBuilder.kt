@@ -50,13 +50,24 @@ class ArchiveCoreBuilder
                     root = rootBadges.toArchiveState(),
                     lite = liteBadges.toArchiveState(),
                 )
-            val colors = ArchivedSenderColorOverrides(senderColorOverrideStore.snapshot())
+            // In un archivio parziale non devono finire avatar ne' colori di chat escluse.
+            val partial = manifest.scope == ArchiveScope.CHATS
+            val allColors = senderColorOverrideStore.snapshot()
+            val colors =
+                ArchivedSenderColorOverrides(
+                    if (partial) {
+                        val chatIds = chatIdsForSnapshot(snapshot.msgstoreDb)
+                        allColors.filterKeys { it.substringBefore('|').toLongOrNull() in chatIds }
+                    } else {
+                        allColors
+                    },
+                )
             val archiveManifest =
                 manifest.copy(
                     counts = snapshot.counts,
                     warnings = (manifest.warnings + snapshot.warnings).distinct(),
                 )
-            val avatarNames = if (filterAvatars) avatarNamesForSnapshot(snapshot.msgstoreDb) else null
+            val avatarNames = if (filterAvatars || partial) avatarNamesForSnapshot(snapshot.msgstoreDb) else null
 
             header.writeTo(output)
             val payload = streamFactory.wrapOutput(output, header, passphrase)
@@ -93,6 +104,19 @@ class ArchiveCoreBuilder
                 initialized = initialized,
                 unlockedIds = unlockedIds,
             )
+
+        private fun chatIdsForSnapshot(msgstore: File): Set<Long> =
+            SQLiteDatabase.openDatabase(
+                msgstore.absolutePath,
+                null,
+                SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+            ).use { database ->
+                database.rawQuery("SELECT _id FROM chat", null).use { cursor ->
+                    buildSet {
+                        while (cursor.moveToNext()) add(cursor.getLong(0))
+                    }
+                }
+            }
 
         private fun avatarNamesForSnapshot(msgstore: File): Set<String> =
             SQLiteDatabase.openDatabase(

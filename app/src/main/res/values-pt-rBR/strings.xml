@@ -632,4 +632,5 @@
     <string name="archive_export_error_passphrase_mismatch">As duas frases-senha não coincidem.</string>
     <string name="archive_import_passphrase_title">Digite a frase-senha do arquivo</string>
     <string name="archive_import_error_decryption">Frase-senha incorreta ou arquivo criptografado corrompido.</string>
+    <string name="archive_export_chats_partial_note">Apenas as conversas selecionadas entram no arquivo. As outras conversas, seus avatares e cores ficam de fora.</string>
 </resources>

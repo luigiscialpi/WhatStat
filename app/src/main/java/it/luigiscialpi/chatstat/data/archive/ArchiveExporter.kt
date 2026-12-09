@@ -206,7 +206,14 @@ class ArchiveExporter
                         if (!coreDirectory.mkdirs()) {
                             throw IOException("Unable to create archive core snapshot")
                         }
-                        val snapshot = createSnapshot(job.source, coreDirectory, job.createdAtMs)
+                        val partialSelection = job.coreScope == ArchiveScope.CHATS
+                        val snapshot =
+                            createSnapshot(
+                                job.source,
+                                coreDirectory,
+                                job.createdAtMs,
+                                selectedChatIds = job.selectedChatIds.toSet().takeIf { partialSelection },
+                            )
                         rewriteMediaPaths(snapshot.msgstoreDb, plan, packedNames, archiveId)
                         SQLiteDatabase.openDatabase(
                             snapshot.msgstoreDb.absolutePath,
@@ -251,6 +258,7 @@ class ArchiveExporter
                         snapshot = snapshot,
                         mediaVolumes = mediaVolumes,
                         warnings = warnings,
+                        scope = job.coreScope,
                     )
                 val prepared =
                     PreparedCoreArchive(
@@ -446,6 +454,7 @@ class ArchiveExporter
             source: ArchiveSource,
             workDirectory: File,
             createdAtMs: Long,
+            selectedChatIds: Set<Long>? = null,
         ): ArchiveCoreSnapshot =
             when (source) {
                 ArchiveSource.ROOT ->
@@ -454,8 +463,9 @@ class ArchiveExporter
                         sourceWaDb = File(context.filesDir, ROOT_WA_DB).takeIf { it.isFile && it.length() > 0L },
                         outputDirectory = workDirectory,
                         exportTimestampMs = createdAtMs,
+                        selectedChatIds = selectedChatIds,
                     )
-                ArchiveSource.LITE -> liteCoreExporter.export(workDirectory)
+                ArchiveSource.LITE -> liteCoreExporter.export(workDirectory, selectedChatIds)
             }
 
         private fun createManifest(
@@ -465,6 +475,7 @@ class ArchiveExporter
             snapshot: ArchiveCoreSnapshot,
             mediaVolumes: List<ArchiveVolumeInfo> = emptyList(),
             warnings: List<String>? = null,
+            scope: ArchiveScope = ArchiveScope.ALL,
         ): ArchiveManifest {
             val volumeInfos =
                 buildList {
@@ -493,8 +504,26 @@ class ArchiveExporter
                         warnings
                             ?: (snapshot.warnings + WARNING_MEDIA_NOT_INCLUDED).distinct()
                     ).distinct(),
+                scope = scope,
+                importKeys = if (scope == ArchiveScope.CHATS) readImportKeys(snapshot.msgstoreDb) else emptyList(),
             )
         }
+
+        private fun readImportKeys(msgstoreDb: File): List<String> =
+            SQLiteDatabase.openDatabase(
+                msgstoreDb.absolutePath,
+                null,
+                SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+            ).use { database ->
+                database.rawQuery(
+                    "SELECT DISTINCT import_key FROM chat WHERE import_key IS NOT NULL AND import_key != '' ORDER BY import_key",
+                    null,
+                ).use { cursor ->
+                    buildList {
+                        while (cursor.moveToNext()) add(cursor.getString(0))
+                    }
+                }
+            }
 
         private fun loadCoreSnapshot(directory: File): ArchiveCoreSnapshot {
             val msgstoreDb = File(directory, "lite_msgstore.db")

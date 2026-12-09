@@ -632,4 +632,5 @@
     <string name="archive_export_error_passphrase_mismatch">İki parola ifadesi eşleşmiyor.</string>
     <string name="archive_import_passphrase_title">Arşiv parola ifadesini girin</string>
     <string name="archive_import_error_decryption">Yanlış parola ifadesi veya bozuk şifreli arşiv.</string>
+    <string name="archive_export_chats_partial_note">Arsive yalnizca secilen sohbetler girer. Diger sohbetler, avatarlari ve renkleri disarida kalir.</string>
 </resources>

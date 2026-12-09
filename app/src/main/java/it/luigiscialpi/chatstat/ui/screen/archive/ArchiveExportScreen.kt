@@ -298,6 +298,13 @@ fun ArchiveExportScreen(
                             },
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                    if (state.selectedChatIds.size < state.chats.size) {
+                        Text(
+                            text = stringResource(R.string.archive_export_chats_partial_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     OutlinedButton(
                         onClick = { showChatPicker = true },
                         enabled = !isBusy && state.chats.isNotEmpty(),

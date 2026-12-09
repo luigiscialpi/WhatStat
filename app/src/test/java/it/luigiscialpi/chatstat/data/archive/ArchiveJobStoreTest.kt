@@ -13,6 +13,40 @@ class ArchiveJobStoreTest {
     val temporaryFolder = TemporaryFolder()
 
     @Test
+    fun coreScopeIsPersistedAndMissingScopeMeansAllChats() {
+        val store = ArchiveJobStore(temporaryFolder.newFolder("archive_jobs_scope"))
+        val partial =
+            store.create(
+                source = ArchiveSource.LITE,
+                selectedChatIds = listOf(1L),
+                mediaTypes = listOf(ArchiveMediaType.IMAGE),
+                startTimeMs = null,
+                endTimeMs = null,
+                maxVolumeBytes = 1024L,
+                coreScope = ArchiveScope.CHATS,
+            )
+        val full =
+            store.create(
+                source = ArchiveSource.LITE,
+                selectedChatIds = listOf(1L),
+                mediaTypes = listOf(ArchiveMediaType.IMAGE),
+                startTimeMs = null,
+                endTimeMs = null,
+                maxVolumeBytes = 1024L,
+            )
+
+        assertEquals(ArchiveScope.CHATS, store.load(partial.archiveId).coreScope)
+        assertEquals(ArchiveScope.ALL, store.load(full.archiveId).coreScope)
+        // Job salvato prima di F8: nessun campo, quindi nessun filtro.
+        val legacyJson = ArchiveJobStore.archiveJobJson.encodeToString(ArchiveExportJob.serializer(), full)
+        assertTrue("coreScope" !in legacyJson)
+        assertEquals(
+            ArchiveScope.ALL,
+            ArchiveJobStore.archiveJobJson.decodeFromString(ArchiveExportJob.serializer(), legacyJson).coreScope,
+        )
+    }
+
+    @Test
     fun createsWritesAndResumesJobPlan() {
         val store = ArchiveJobStore(temporaryFolder.newFolder("archive_jobs"))
         val archiveId = UUID.randomUUID()

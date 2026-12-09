@@ -17,6 +17,7 @@ import it.luigiscialpi.chatstat.data.archive.ArchiveExportStatus
 import it.luigiscialpi.chatstat.data.archive.ArchiveJobStore
 import it.luigiscialpi.chatstat.data.archive.ArchiveMediaPlanner
 import it.luigiscialpi.chatstat.data.archive.ArchiveMediaType
+import it.luigiscialpi.chatstat.data.archive.ArchiveScope
 import it.luigiscialpi.chatstat.data.archive.ArchivePassphraseHolder
 import it.luigiscialpi.chatstat.data.archive.ArchiveSource
 import it.luigiscialpi.chatstat.data.archive.PcReceiverProtocolException
@@ -200,6 +201,13 @@ class ArchiveExportViewModel
                                 endTimeMs = null,
                                 maxVolumeBytes = current.maxVolumeBytes,
                                 encrypted = current.encryptArchive,
+                                // Selezione parziale: nel core finiscono solo queste chat.
+                                coreScope =
+                                    if (current.selectedChatIds.size < current.chats.size) {
+                                        ArchiveScope.CHATS
+                                    } else {
+                                        ArchiveScope.ALL
+                                    },
                             )
                         if (passphraseCopy != null) {
                             ArchivePassphraseHolder.putExport(job.archiveId, passphraseCopy)

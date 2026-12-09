@@ -210,7 +210,7 @@ Ogni file e' una sequenza di byte: HEADER in chiaro, poi PAYLOAD. Il payload e' 
 | Offset | Campo | Dimensione |
 |---|---|---|
 | 0 | magic ASCII `CHATSTAT` | 8 byte |
-| 8 | `formatVersion` (v1 = 1) | 2 byte |
+| 8 | `formatVersion` (v1 = 1, v2 = 2 dalla F8) | 2 byte |
 | 10 | `flags`: bit0 = cifrato | 2 byte |
 | 12 | `role`: 0 = core, 1 = media | 1 byte |
 | 13 | `volumeIndex` (core = 0, media da 1) | 4 byte |
@@ -637,7 +637,9 @@ La migrazione `ArchiveMergeSchema`, il pianificatore `ArchiveChatMergePlanner` e
 
 **Identita' per id chat (P3, non verificato su device):** con due chat sullo stesso JID le statistiche non le fondono piu' e non ne scelgono una a caso. `LinkStat` ha un `chatId` (nullo solo nelle cache precedenti), `getLinkStats` raggruppa per chat, e la lista Media passa il `chatId` della riga a breakdown, domini e galleria. `getChatIdByJid` ritorna null se il JID appartiene a piu' chat; `getLinkTexts` e `getMediaFiles` chiamati solo con il JID (senza `chatId`) ritornano una lista vuota in quel caso. Con `chatId` presente, `jid` resta un filtro sul mittente e non cambia. Il ramo chiamate senza `lite_call_metadata` (Root o Lite mai importato da archivio) non puo' avere JID duplicati, quindi resta invariato. Test: `ChatIdentityByIdTest` (strumentato).
 
-La pulizia media resta da completare. Il filtro delle statistiche chiamate usa `lite_call_metadata` quando disponibile. La sostituzione atomica deve proteggere le modifiche concorrenti al Lite durante la preparazione. L'export parziale (P4) non e' ancora attivo: il test reale A seguito da A+B non va eseguito prima di P4 e P5.
+**Export parziale (P4, non verificato su device):** il job di export salva `coreScope` (`all` se sono selezionate tutte le chat, `chats` altrimenti; i job precedenti senza campo restano `all`). Con `chats`, `ArchiveExporter` passa `selectedChatIds` a `RootToLiteConverter`/`LiteCoreExporter`, il manifest riporta `scope = chats` e gli `import_key`, e `ArchiveCoreBuilder` scrive solo gli avatar dei JID presenti nel database dell'archivio e i colori delle chat incluse. La schermata export mostra la nota "Nell'archivio finiscono solo le chat selezionate" (tutte le locale). Header e manifest passano a v2; i v1 restano importabili.
+
+La pulizia media resta da completare. Il filtro delle statistiche chiamate usa `lite_call_metadata` quando disponibile. La sostituzione atomica deve proteggere le modifiche concorrenti al Lite durante la preparazione. Il test reale A seguito da A+B non va eseguito prima di P5.
 
 **Problema (T7 importato, 2026-12-07):** selezionando 1 chat su 675, il `core` conteneva comunque tutto il DB (la selezione filtrava solo i media) e l'import sostituiva tutto il Lite. Conseguenze: data di import uguale per tutte le chat; impossibile portare chat da piu' archivi; i media del vecchio archivio (14,2 GB) restavano orfani.
 
@@ -653,8 +655,9 @@ La pulizia media resta da completare. Il filtro delle statistiche chiamate usa `
 **F8.2 - Export filtrato.**
 - `RootToLiteConverter.convert` e `LiteCoreExporter` ricevono `selectedChatIds: Set<Long>?` (`null` = tutte). Gli snapshot filtrano chat, messaggi, tabelle correlate, chiamate e JID; i contatti seguono i JID mantenuti. Le chiamate di gruppo seguono il JID del gruppo, non quello del singolo partecipante. Il converter conserva solo i messaggi delle chat Root selezionate anche se piu' chat condividono lo stesso JID.
 - Contatti (`wa_contacts`) e avatar: solo JID presenti nel `jid` di output. Nessuna perdita: servono solo a dare nomi alle chat esportate.
-- Preferenze: esportate intere (`badge_unlocks`, `override_map_v1`).
+- Preferenze: `badge_unlocks` esportato intero. Nei core parziali `sender_colors` contiene solo le chiavi `chatId|jid` delle chat incluse (nota: con sorgente Root gli id chat dell'archivio sono rimappati, quindi i colori Root delle chat selezionate possono non ritrovare la chiave; comportamento preesistente).
 - Manifest `formatVersion: 2`: aggiunge `accountKey` e `scope` (`"all"` oppure `"chats"`, con elenco degli `import_key`). L'importer accetta ancora v1 (scope `all`, account `null`).
+- Decisione versione (P4): tutti i volumi nuovi scrivono `formatVersion = 2` nell'header e nel manifest (l'installer richiede che coincidano). Le app precedenti rifiutano i v2 con "archivio creato da una versione piu' recente", che e' voluto: un'app v1 sostituirebbe l'intero Lite con un archivio parziale. `accountKey` resta riservato e null finche' l'identita' dell'account non e' verificabile; l'importer non lo usa per unire in automatico. Il percorso di sostituzione completa rifiuta comunque gli archivi con `scope = chats`.
 - UI export: sotto il contatore, testo "Nell'archivio finiscono solo le chat selezionate" (tutte le locale).
 
 **F8.3 - Import con unione.**

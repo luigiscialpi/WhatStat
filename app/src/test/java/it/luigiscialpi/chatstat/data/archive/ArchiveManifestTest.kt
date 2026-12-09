@@ -16,6 +16,33 @@ class ArchiveManifestTest {
     }
 
     @Test
+    fun v1ManifestWithoutScopeReadsAsFullArchive() {
+        val v1Json = archiveManifestJson.encodeToString(testManifest())
+
+        val restored = archiveManifestJson.decodeFromString<ArchiveManifest>(v1Json)
+
+        assertEquals(ArchiveScope.ALL, restored.scope)
+        assertEquals(emptyList<String>(), restored.importKeys)
+        assertEquals(null, restored.accountKey)
+    }
+
+    @Test
+    fun v2PartialManifestRoundTripsScopeAndImportKeys() {
+        val manifest =
+            testManifest().copy(
+                formatVersion = 2,
+                scope = ArchiveScope.CHATS,
+                importKeys = listOf("rootjid:alice", "rootjid:bob"),
+            )
+
+        val json = archiveManifestJson.encodeToString(manifest)
+        val restored = archiveManifestJson.decodeFromString<ArchiveManifest>(json)
+
+        assertEquals(true, json.contains("\"scope\":\"chats\""))
+        assertEquals(manifest, restored)
+    }
+
+    @Test
     fun ignoresUnknownManifestFields() {
         val json = archiveManifestJson.encodeToString(testManifest())
         val jsonWithUnknownField = json.dropLast(1) + ",\"futureField\":true}"

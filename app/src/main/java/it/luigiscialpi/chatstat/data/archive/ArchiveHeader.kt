@@ -43,7 +43,7 @@ class ArchiveHeader(
     }
 
     fun writeTo(output: OutputStream) {
-        if (formatVersion != CURRENT_FORMAT_VERSION) {
+        if (formatVersion !in MIN_SUPPORTED_FORMAT_VERSION..CURRENT_FORMAT_VERSION) {
             throw UnsupportedArchiveVersion(formatVersion)
         }
 
@@ -64,7 +64,9 @@ class ArchiveHeader(
     }
 
     companion object {
-        const val CURRENT_FORMAT_VERSION = 1
+        /** v2: il manifest dichiara `scope` (all/chats), `importKeys` e `accountKey`. Le v1 restano leggibili. */
+        const val CURRENT_FORMAT_VERSION = 2
+        const val MIN_SUPPORTED_FORMAT_VERSION = 1
         const val PBKDF2_HMAC_SHA256 = 1
         const val MIN_PBKDF2_ITERATIONS = 600_000
         const val SALT_SIZE_BYTES = 16
@@ -84,7 +86,7 @@ class ArchiveHeader(
                 }
 
                 val version = data.readUnsignedShort()
-                if (version != CURRENT_FORMAT_VERSION) {
+                if (version !in MIN_SUPPORTED_FORMAT_VERSION..CURRENT_FORMAT_VERSION) {
                     throw UnsupportedArchiveVersion(version)
                 }
 
