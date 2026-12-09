@@ -46,6 +46,8 @@ data class ArchiveImportResult(
     val importedMediaVolumeIndices: List<Int>,
     val missingMediaVolumeIndices: List<Int>,
     val liteModeReady: Boolean,
+    /** Spazio liberato eliminando media di archivi non piu' referenziati (0 se nessuno). */
+    val freedMediaBytes: Long = 0L,
 )
 
 class ArchiveReplacementConfirmationRequired :

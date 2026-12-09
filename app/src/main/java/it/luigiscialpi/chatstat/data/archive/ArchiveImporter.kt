@@ -5,9 +5,11 @@ import android.content.Context
 import android.database.Cursor
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import it.luigiscialpi.chatstat.data.lite.LiteDatabase
 import it.luigiscialpi.chatstat.data.repository.AnalyticsRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -28,6 +30,8 @@ class ArchiveImporter
         private val liteDatabase: LiteDatabase,
         private val analyticsRepository: AnalyticsRepository,
     ) {
+        private val mediaCleaner = ArchiveMediaCleaner(liteDatabase)
+
         suspend fun scan(uris: List<Uri>): List<ArchiveImportGroup> =
             withContext(Dispatchers.IO) {
                 if (uris.isEmpty()) return@withContext emptyList()
@@ -146,6 +150,21 @@ class ArchiveImporter
                     }
 
                     coroutineContext.ensureActive()
+                    // Dopo un core importato, libera i media di archivi che nessuna chat referenzia piu'
+                    // (ad esempio dopo Sostituisci). L'archivio di questo job non viene mai toccato.
+                    val cleanup =
+                        if (coreImported) {
+                            try {
+                                mediaCleaner.cleanup(excludeArchiveId = group.archiveId)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Log.w(TAG, "media_cleanup_failed", e)
+                                ArchiveMediaCleanupResult.NONE
+                            }
+                        } else {
+                            ArchiveMediaCleanupResult.NONE
+                        }
                     val liteModeReady = coreImported || liteDatabase.hasChatData()
                     if (dataChanged && liteModeReady) {
                         analyticsRepository.notifyLiteImportDone()
@@ -166,6 +185,7 @@ class ArchiveImporter
                         importedMediaVolumeIndices = importedMediaIndices,
                         missingMediaVolumeIndices = manifest?.missingMediaVolumeIndices(importedMediaIndices).orEmpty(),
                         liteModeReady = liteModeReady,
+                        freedMediaBytes = cleanup.freedBytes,
                     )
                 } catch (e: Exception) {
                     operationFailure = e
@@ -236,6 +256,7 @@ class ArchiveImporter
         }
 
         private companion object {
+            const val TAG = "ArchiveImporter"
             val VOLUME_ORDER =
                 compareBy<ArchiveVolumeDocument>(
                     { it.header.role.code },

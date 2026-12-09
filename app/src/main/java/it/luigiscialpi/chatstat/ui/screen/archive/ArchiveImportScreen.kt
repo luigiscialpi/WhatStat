@@ -1,5 +1,6 @@
 package it.luigiscialpi.chatstat.ui.screen.archive
 
+import android.text.format.Formatter
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -76,7 +77,14 @@ fun ArchiveImportScreen(
         if (completedResult?.liteModeReady == true) {
             val message =
                 if (completedResult.missingMediaVolumeIndices.isEmpty()) {
-                    context.getString(R.string.archive_import_success)
+                    if (completedResult.freedMediaBytes > 0L) {
+                        context.getString(
+                            R.string.archive_import_success_freed,
+                            Formatter.formatFileSize(context, completedResult.freedMediaBytes),
+                        )
+                    } else {
+                        context.getString(R.string.archive_import_success)
+                    }
                 } else {
                     context.getString(
                         R.string.archive_import_missing_media,

@@ -635,4 +635,5 @@
     <string name="archive_import_passphrase_title">Введите парольную фразу архива</string>
     <string name="archive_import_error_decryption">Неверная парольная фраза или повреждённый зашифрованный архив.</string>
     <string name="archive_export_chats_partial_note">В архив попадут только выбранные чаты. Остальные чаты, их аватары и цвета не включаются.</string>
+    <string name="archive_import_success_freed">Архив восстановлен. Освобождено %1$s неиспользуемых медиафайлов.</string>
 </resources>

@@ -635,4 +635,5 @@
     <string name="archive_import_passphrase_title">Masukkan frasa sandi arsip</string>
     <string name="archive_import_error_decryption">Frasa sandi salah atau arsip terenkripsi rusak.</string>
     <string name="archive_export_chats_partial_note">Hanya obrolan yang dipilih yang masuk ke arsip. Obrolan lain, avatar, dan warnanya tidak disertakan.</string>
+    <string name="archive_import_success_freed">Arsip dipulihkan. %1$s media yang tidak lagi dipakai dibebaskan.</string>
 </resources>

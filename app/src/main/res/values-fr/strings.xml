@@ -634,4 +634,5 @@
     <string name="archive_import_passphrase_title">Saisir la phrase secrète de l\'archive</string>
     <string name="archive_import_error_decryption">Phrase secrète incorrecte ou archive chiffrée corrompue.</string>
     <string name="archive_export_chats_partial_note">Seules les conversations selectionnees vont dans l\'archive. Les autres, leurs avatars et leurs couleurs restent exclus.</string>
+    <string name="archive_import_success_freed">Archive restauree. %1$s de medias inutilises ont ete liberes.</string>
 </resources>
