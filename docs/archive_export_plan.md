@@ -16,7 +16,7 @@ Questo documento e' scritto per un esecutore che NON conosce il codice. Ogni fas
 2. Fatti verificati / trappole
 3. F0 - Spike su device (verifiche per il rilascio F4)
 4. Specifica del formato archivio
-5. Fasi di sviluppo (F1-F8; ordine di esecuzione: F8 prima di F6 e F7)
+5. Fasi di sviluppo (F1-F8; ordine di esecuzione: F8 prima di F6 e F7; follow-up P6a, P6b, P8 decisi il 2026-12-09; P7 ragionata e NON pianificata)
 6. Fuori scope
 7. Checklist di chiusura
 
@@ -62,6 +62,10 @@ Il proprietario puo' cambiarle; chi esegue NON deve cambiarle di sua iniziativa.
 | Import | Sempre in Lite Mode. (2026-12-07, F8) L'import AGGIUNGE chat al Lite esistente: non sostituisce mai l'intero DB, nemmeno con un `core` completo. Per ogni chat gia' presente l'utente sceglie Unisci, Sostituisci questa chat o Salta. Unisci e' il default solo se l'account coincide; altrimenti serve conferma esplicita, con Salta come default. Nessun dato Lite si perde senza conferma. Comportamento attuale (F3, sostituzione totale) valido fino a F8 |
 | Account sorgente | (2026-12-07, F8) Una stessa persona in due account WhatsApp diversi = due conversazioni distinte. L'identita' di una chat e' `(account, JID)`, non solo il JID. Archivi di account diversi non si uniscono mai in automatico |
 | Ampliamento | Merge guidato di un ZIP WhatsApp dentro una chat gia' presente (F6). Sempre confermato dall'utente |
+| Eliminazione chat Lite | (2026-12-09) Eliminare una chat Lite elimina TUTTI i suoi dati, qualunque sia l'origine (ZIP WhatsApp o archivio): righe del DB, JID/contatti/avatar/colori non piu' usati e media. Nei volumi condivisi si eliminano le singole voci non piu' referenziate (P6a) |
+| ZIP su chat esistente | (2026-12-09) Il ZIP della stessa conversazione deve AGGIUNGERSI alla chat gia' presente, anche se questa arriva da un archivio (es. chat esportata da un telefono Root, poi ZIP esportato dal nuovo telefono Lite). Il riconoscimento usa anche un campione di messaggi (F6 esteso, P6b). L'unione resta sempre confermata dall'utente. Un re-import ZIP non cancella mai una chat con dati da archivio |
+| Merge di chat da ChatList | (2026-12-09) P7: ragionata, NON DA FARE per ora. Non iniziare senza una nuova decisione del proprietario. Note di progetto nella sezione "Follow-up" |
+| Spazio durante l'import | (2026-12-09) Il picco di spazio all'import (oggi circa 2x la dimensione dell'archivio) va ridotto. Strada scelta come obiettivo: streaming dal PC (P8) e, prima, cancellazione guidata delle sorgenti gia' importate. Da eseguire dopo il test reale F8 |
 | Feature solo-Root | Restano nascoste in Lite anche dopo il restore (v1). Riattivarle per capability e' fuori scope |
 | Cache | Non esportate (CacheManager, indici parole, indice media): si rigenerano |
 | Preferenze esportate | `badge_unlocks` (`BadgeUnlockStore`) e `override_map_v1` (`SenderColorOverrideStore`). Le rinomine chat sono gia' nel DB |
@@ -124,6 +128,18 @@ T17. `ownerName` NON e' persistito globalmente: si sceglie a ogni import ZIP (pi
 T18. In Lite i timestamp del `.txt` hanno risoluzione al minuto; nel DB Root sono in millisecondi UTC. Il dedup del merge deve lavorare al minuto.
 
 T19. Gli sticker Root (`message_type = 20`) sono esclusi dalle query media Root perche' mancano di `mime_type`; in Lite le query li includono (`includeStickers = isLiteMode`). Dopo il restore in Lite gli sticker Root verrebbero contati come media: nella conversione imposta `mime_type = 'image/webp'` se NULL per `message_type = 20`, e nel packing includi anche i file sticker. Differenze nel conteggio media rispetto a Root sono attese e documentate nel test di parita' (F2).
+
+T20. (verificato 2026-12-08) Import ZIP, `LiteModeManager.resolveChatDescriptor` e `LiteDbWriter.writeChat`: il JID della chat e' `<nome chat>@s.whatsapp.net` (o `@g.us`), non un JID reale; `import_key = <dm|group>:<slug del nome>:<impronta dei primi timestamp>`. Le chat che arrivano da un archivio hanno JID reali e chiavi di altro formato (`rootjid:...` per la sorgente Root). Un ZIP non coincide quindi mai con una chat da archivio, e oggi nasce una chat omonima con suffisso "(2)" (`disambiguateDisplayName`).
+
+T21. `LiteDbWriter.insertOrUpdateChat`: con la stessa `import_key` (o chat legacy senza chiave e stesso JID) cancella messaggi e righe media della chat e li riscrive. Va bene per i ZIP; sarebbe distruttivo se una chat con dati da archivio ottenesse la stessa chiave (per esempio tramite alias). Serve una guardia (P6b).
+
+T22. `LiteDbWriter.deleteChat` cancella solo `message_media`, `message` e `chat`, piu' le cartelle `lite_chat_*`. Restano: `addon_message_media`, `message_system*`, `call_log*`, `lite_call_metadata`, `lite_chat_metadata`, `jid`/`jid_map`, `wa_contacts`, avatar, colori mittente e i media in `lite_archive_*`. `ArchiveCoreFilter` conosce gia' l'elenco delle tabelle per chat.
+
+T23. I volumi media dell'archivio contengono i media di piu' chat dentro lo stesso ZIP (`zip://lite_archive_<id>/media/N.zip|<voce>`). Una cartella `lite_archive_<id>` e' referenziata finche' una sola voce lo e': senza compattazione per voce, cancellare una chat non libera i suoi byte (P5 libera solo cartelle intere non piu' referenziate, e solo durante un import).
+
+T24. (verificato 2026-12-08) Il dedup per id dell'Unisci vale solo per messaggi con `root_id_reliable = 1` (archivi Root importati dal percorso additivo). `ArchiveChatMatcher` conta fino a 5 messaggi con `(key_id, from_me, timestamp)` solo su quelli. Per chat da ZIP, archivi con sorgente Lite e import precedenti alla F8 non c'e' dedup per id e non c'e' un blocco: i messaggi sovrapposti verrebbero aggiunti due volte.
+
+T25. (verificato 2026-12-08) Spazio e trasferimento all'import: `ArchiveStorageGuard.requireSpace` controlla lo spazio per volume piu' una riserva. I file sorgente scelti col selettore restano sul telefono finche' l'utente non li elimina, quindi il picco pratico e' circa 2x. Il ricevitore PC e' a senso unico (telefono verso PC): server HTTP su `127.0.0.1` con `adb reverse`, il telefono e' il client. I volumi si leggono con `contentResolver.openInputStream` in tre punti: `ArchiveImporter`, `ArchiveCoreInstaller`, `ArchiveMediaInstaller`. Non esiste import dal PC.
 
 ---
 
@@ -627,7 +643,7 @@ Visto sul T7 importato con 1 chat selezionata: placeholder in Media Gallery e st
 
 **Prerequisito:** F3, F4. Da eseguire PRIMA di F6: F6 riusa la rimappatura id e l'append qui definiti. E' una fase delicata: review del diff prima di chiuderla.
 
-**Stato:** IN CORSO. `RootToLiteConverter` e `LiteCoreExporter` producono snapshot filtrati quando ricevono gli ID selezionati. `ArchiveCoreBuilder` puo' limitare gli avatar ai JID dello snapshot. Il flusso di export non usa ancora queste opzioni.
+**Stato:** IN CORSO. `RootToLiteConverter` e `LiteCoreExporter` producono snapshot filtrati quando ricevono gli ID selezionati. `ArchiveCoreBuilder` puo' limitare gli avatar ai JID dello snapshot. Da P4 il flusso di export le usa (vedi sotto).
 
 La migrazione `ArchiveMergeSchema`, il pianificatore `ArchiveChatMergePlanner` e i componenti `ArchiveDatabaseMerger`, `ArchiveMessageMerger` e `ArchiveCallMerger` sono isolati dal flusso di import. Il pianificatore propone Salta per account non verificati, anche con messaggi comuni. L'unione transazionale rimappa chat, messaggi, chiamate e riferimenti, conserva i media esistenti e rifiuta ID Root ambigui. `lite_call_metadata` associa le chiamate alle chat; le chiamate legacy senza proprietario univoco bloccano l'unione invece di essere attribuite arbitrariamente. Su Redmi e Samsung sono passati 22 test sintetici mirati ciascuno.
 
@@ -639,7 +655,7 @@ La migrazione `ArchiveMergeSchema`, il pianificatore `ArchiveChatMergePlanner` e
 
 **Export parziale (P4, non verificato su device):** il job di export salva `coreScope` (`all` se sono selezionate tutte le chat, `chats` altrimenti; i job precedenti senza campo restano `all`). Con `chats`, `ArchiveExporter` passa `selectedChatIds` a `RootToLiteConverter`/`LiteCoreExporter`, il manifest riporta `scope = chats` e gli `import_key`, e `ArchiveCoreBuilder` scrive solo gli avatar dei JID presenti nel database dell'archivio e i colori delle chat incluse. La schermata export mostra la nota "Nell'archivio finiscono solo le chat selezionate" (tutte le locale). Header e manifest passano a v2; i v1 restano importabili.
 
-**Pulizia media (P5, non verificata su device):** dopo un import con core, `ArchiveImporter` chiama `ArchiveMediaCleaner` (vedi F8.4) e riporta `freedMediaBytes` nel risultato; il messaggio finale mostra lo spazio liberato. Test strumentato: `ArchiveMediaCleanerTest`. Il filtro delle statistiche chiamate usa `lite_call_metadata` quando disponibile. La sostituzione atomica deve proteggere le modifiche concorrenti al Lite durante la preparazione. Il test reale A seguito da A+B non va eseguito prima di P5.
+**Pulizia media (P5, non verificata su device):** dopo un import con core, `ArchiveImporter` chiama `ArchiveMediaCleaner` (vedi F8.4) e riporta `freedMediaBytes` nel risultato; il messaggio finale mostra lo spazio liberato. Test strumentato: `ArchiveMediaCleanerTest`. Il filtro delle statistiche chiamate usa `lite_call_metadata` quando disponibile. La sostituzione atomica deve proteggere le modifiche concorrenti al Lite durante la preparazione. Il test reale A seguito da A+B puo' essere eseguito dopo l'applicazione di P3-P5 e dei relativi gate; regge perche' gli archivi Root producono messaggi con id affidabili (T24).
 
 **Problema (T7 importato, 2026-12-07):** selezionando 1 chat su 675, il `core` conteneva comunque tutto il DB (la selezione filtrava solo i media) e l'import sostituiva tutto il Lite. Conseguenze: data di import uguale per tutte le chat; impossibile portare chat da piu' archivi; i media del vecchio archivio (14,2 GB) restavano orfani.
 
@@ -665,6 +681,7 @@ La migrazione `ArchiveMergeSchema`, il pianificatore `ArchiveChatMergePlanner` e
 - Corrispondenza chat: usare `import_key` e `account_key` quando disponibili. Per account non verificati, confrontare i messaggi delle chat candidate per proporre una corrispondenza, senza unire automaticamente. Per messaggi Root, confrontare `key_id`, `from_me` e timestamp; il confronto non deve registrare testo o identificativi personali.
 - La sovrapposizione di messaggi non prova l'identita' dell'account: due account dello stesso gruppo possono condividere messaggi. Se l'account non e' verificato, mostrare la candidata e richiedere conferma esplicita per Unisci o Sostituisci; il default e' Salta. Consentire anche l'import come chat distinta, per archivi di account diversi.
 - Non usare `key_id` degli ZIP WhatsApp come ID messaggio: contiene il nome del mittente. Il merge degli ZIP WhatsApp resta in F6. L'assenza di messaggi sovrapposti non dimostra che le chat siano diverse.
+- Limite noto (2026-12-09): Unisci non deduplica i messaggi senza id affidabile (T24). Estensione proposta in P6b: stessa chiave a contenuto del riconoscimento chat. Da confermare.
 - Chat nuova: copia con rimappatura di TUTTI gli id (`chat._id`, `message._id`, `jid._id`) e dei riferimenti (`message_media.message_row_id`, `addon_message_media`, `message_system*`, `chat.last_message_row_id`, `chat.display_message_row_id`, `jid_map`, `call_log*`). `jid` deduplicato per `raw_string`. Logica di rimappatura in una classe pura testabile.
 - Unisci: dedup esatto su `(key_id, from_me)` dentro la chat per messaggi con ID Root affidabili. Un ID assente o non affidabile non autorizza la deduplica. Preservare i media esistenti dei messaggi duplicati e aggiungere i media nuovi quando mancano. Aggiornare `sort_timestamp`, `last_message_row_id`, `display_message_row_id`.
 - Sostituisci questa chat: cancella messaggi e righe correlate di quella sola chat, poi inserisci. Non toccare `lite_archive_*` (ci pensa F8.4).
@@ -709,6 +726,15 @@ La migrazione `ArchiveMergeSchema`, il pianificatore `ArchiveChatMergePlanner` e
 5. Media del ZIP: pipeline Lite esistente (`LiteMediaManager.extractMediaFromFolder`) in una nuova cartella `lite_chat_<ts>`; la mappa timestamp -> `message_row_id` si costruisce SOLO sui messaggi appena aggiunti, cosi' non si agganciano media a messaggi vecchi.
 6. Aggiorna `chat.sort_timestamp`, `last_message_row_id`, `display_message_row_id`; poi `notifyLiteImportDone()`.
 
+**Estensioni decise il 2026-12-09 (= P6b).** Scenario di riferimento: la chat "Matilde" viene esportata da un telefono Root (a) e importata su un telefono Lite (b) con un archivio; poi WhatsApp viene trasferito su (b) e da (b) si esporta il ZIP della chat. Il ZIP deve aggiungersi alla chat gia' presente e non creare "Matilde (2)" (T20: oggi succede).
+- Riconoscimento a contenuto (`ChatContentMatcher`, classe pura, riusata da import archivio, import ZIP e dedup): campione deterministico di circa 12 messaggi di testo (lunghezza minima, esclusi i messaggi brevi come "ok"), distribuiti nell'intervallo di tempo in cui le due chat si sovrappongono. Chiave del messaggio: `(minuto del timestamp, from_me, testo normalizzato)`. Se coincide almeno circa l'80% del campione la chat e' candidata, anche con nome o JID diversi, e il dialogo mostra l'evidenza ("11 su 12 messaggi coincidono"). Parametri (12, 80%, lunghezza minima) da tarare con dati reali.
+- Con evidenza alta "Unisci" e' preselezionato ma richiede sempre conferma: nessuna unione silenziosa. `from_me` nella chiave evita di scambiare due account che vedono lo stesso gruppo (i loro `from_me` sono opposti). Duplicati reali nello stesso minuto: confronto come multi-insieme, si aggiunge solo l'eccedenza. Limite: fuso orario o ora legale diversi tra export e telefono possono sfasare i minuti (T18), da qui il campione con soglia.
+- Ricerca candidati: nome normalizzato (come sopra) OPPURE evidenza a contenuto, con indice temporaneo su `message(timestamp)`. Nessun testo o identificativo nei log.
+- Tabella `lite_chat_alias (import_key TEXT PRIMARY KEY, chat_id INTEGER NOT NULL)`: dopo l'unione la `import_key` del ZIP punta alla chat unita, cosi' i ZIP successivi della stessa chat si riconoscono e vengono AGGIUNTI.
+- Guardia (T21): un import ZIP che arriva a una chat con dati da archivio (messaggi con `root_id_reliable = 1` o media in `lite_archive_*`) non usa MAI il percorso di sovrascrittura di `insertOrUpdateChat`: passa dall'append di F6 o chiede all'utente.
+- Dedup dell'Unisci da archivio per messaggi senza id affidabile (T24): usare la stessa chiave a contenuto al posto di `key_id`. Proposta, da confermare.
+- Test: ZIP dopo archivio Root della stessa chat = solo i messaggi nuovi; stesso ZIP importato due volte = 0 nuovi; ZIP successivo riconosciuto tramite alias; la guardia non cancella i messaggi da archivio; chat omonime ma contenuti diversi non vengono unite; due account con lo stesso gruppo non vengono unite per errore.
+
 **Test JVM su `ChatMergeMatcher`:** nessuna sovrapposizione; sovrapposizione completa (0 aggiunti); sovrapposizione parziale; minuto di confine con messaggi identici duplicati (due "ok" nello stesso minuto, uno gia' presente: se ne aggiunge uno); nomi con diacritici e `U+200E`; piu' candidati; chat vuota.
 
 **Accettazione F6:** gate verdi; test sopra verdi; prova manuale: importa un archivio, poi un ZIP con messaggi piu' recenti dello stesso contatto: la chat si estende senza duplicati, il conteggio messaggi cresce del numero atteso, le statistiche si aggiornano.
@@ -724,6 +750,41 @@ La migrazione `ArchiveMergeSchema`, il pianificatore `ArchiveChatMergePlanner` e
 - Il nuovo `core` referenzia sia i vecchi che i nuovi volumi.
 - Dettagli da definire quando si arriva qui: dopo F6 i media nuovi vivono in cartelle `lite_chat_<ts>` e non in `lite_archive_*`.
 
+
+### Follow-up decisi dopo P5 (2026-12-09)
+
+Nati dalle domande del proprietario dopo la consegna di P1-P5. Ordine: prima il test reale F8 (P6), poi P6a, P6b (che e' F6 con le estensioni sopra) e P8. P7 NON va fatta.
+
+**P6 - chiusura F8.** Review del diff F8 prevista dal piano, aggiornamento finale di docs e test, e test reale guidato: importare la chat A su un Samsung vuoto, poi A+B dal Redmi; verificare assenza di duplicati, media conservati, date corrette, spazio liberato. Da fare solo dopo l'applicazione di P3-P5 e dei gate.
+
+**P6a - Cancellazione completa di una chat Lite** (decisione "Eliminazione chat Lite").
+- `deleteChat` diventa una cancellazione completa. In una transazione: `message_media`, `addon_message_media`, `message_system*` (per `message_row_id`), `message`, `call_log*` e `lite_call_metadata` della chat, `lite_chat_metadata`, `lite_chat_alias`, `chat`. Poi i JID di `jid`/`jid_map` non piu' referenziati da nessuna chat, messaggio o chiamata, con le relative righe `wa_contacts`; gli avatar dei JID rimossi (mai `me.jpg`); le chiavi `chatId|jid` dei colori mittente; infine la cache (`notifyLiteChatDeleted`). Riusare l'elenco di tabelle di `ArchiveCoreFilter`.
+- Media: cartelle `lite_chat_*` come oggi. Per `lite_archive_*`, dopo la transazione e per ogni archivio toccato, calcolare l'insieme delle voci ancora referenziate (`file_path` di `message_media` e `addon_message_media`). File fisici non referenziati: cancellati. ZIP `media/N.zip` con voci non referenziate: riscritto senza quelle voci in un file temporaneo nella stessa cartella (stessa compressione), poi rinomina atomica; spazio temporaneo pari a un volume. ZIP senza voci referenziate: cancellato. Cartella senza file: cancellata insieme alla riga `lite_archive` (P5 diventa un caso particolare). Una voce usata da piu' messaggi o chat resta finche' e' referenziata.
+- Sicurezza: DB prima, file dopo. Se la compattazione fallisce il DB resta coerente e le voci inutilizzate vengono riprovate alla cancellazione o all'import successivo. Stesse guardie di `ArchiveMediaCleaner` (link simbolici, percorso sotto `lite_media`).
+- Da verificare prima di implementare: se `ZipFileFetcher` mantiene handle o cache sui ZIP riscritti (la rinomina atomica non deve rompere letture in corso).
+- Checklist: la riga "La cancellazione di una chat non ultima conserva `lite_archive_*`" diventa "conserva solo le voci ancora referenziate".
+- Test strumentati: chat da ZIP e chat da archivio; chat che condividono volume e voce; nessuna riga residua nelle tabelle elencate; volume compattato ancora leggibile.
+
+**P6b - Riconoscimento per contenuto, alias, ZIP additivo.** E' l'implementazione di F6 con le "Estensioni decise il 2026-12-09". Non duplicare il lavoro.
+
+**P7 - Merge di chat esistenti da ChatList. RAGIONATA, NON DA FARE per ora.** Decisione del proprietario (2026-12-09): non implementare senza una nuova decisione. Note conservate per quando servira':
+- Idea: selezione multipla in ChatList, azione "Unisci chat", scelta della chat di destinazione (conserva JID e nome), anteprima (messaggi unici, duplicati scartati, media), scelta tra "tutto" e "senza allegati". La ricerca globale non deve restituire risultati doppi.
+- Solo modalita' Lite: il DB Root e' di WhatsApp e non si scrive.
+- Merge fisico e non "virtuale": tutti i DAO ragionano per `chat_row_id` (P3 lo ha reso piu' stretto); un merge solo di visualizzazione obbligherebbe a eliminare i duplicati in ogni query (statistiche, galleria, ricerca). Con merge fisico e duplicati scartati la ricerca globale non puo' dare doppioni.
+- Dedup: chiave per id quando affidabile, altrimenti la chiave a contenuto di P6b (multi-insieme per minuto, `from_me`, testo). Messaggi senza testo: tipo, minuto, `from_me` e, se disponibile, `file_hash`. Duplicato con media da una parte sola: si tiene quello con media.
+- "Senza allegati": ipotesi = sposta i messaggi e stacca i media (restano come messaggi multimediali nelle statistiche, spariscono dalla galleria, i file si liberano con P6a). Significato NON confermato (alternativa: lasciare fuori i messaggi multimediali).
+- Da gestire: chiamate (`lite_call_metadata.chat_id`), alias delle chiavi di import, mittenti (nei 1-a-1 si unificano automaticamente; nei gruppi i JID da ZIP sono nomi e quelli Root sono JID veri: abbinamento per nome, il resto resta separato), avvisi per gruppo + 1-a-1 o JID diversi. Nessun annullamento nella prima versione: anteprima, conferma e consiglio di fare prima un export.
+- Dipendenze: P6a e P6b. F6 ha gia' la voce "Unisci in..." per i ZIP: P7 e' un'altra operazione (chat gia' presenti tra loro).
+
+**P8 - Import dal PC in streaming e riduzione del picco di spazio.** Prerequisito: test reale F8 concluso. Problema (T25): con 14,2 GB di archivio servono circa 28 GB, perche' le sorgenti restano sul telefono. Opzioni in ordine di costo:
+1. Senza codice: importare il core, poi i volumi media uno alla volta, cancellando ogni sorgente dopo l'import. Picco = totale + un volume. Aggiungere un testo di guida nella schermata di import.
+2. Cancellazione guidata della sorgente dopo l'import riuscito di ogni volume, con conferma, se il provider concede la scrittura (`FLAG_GRANT_WRITE_URI_PERMISSION`, `FLAG_SUPPORTS_DELETE`). NON verificato: va provato su device col selettore attuale.
+3. Streaming dal PC: il ricevitore espone i volumi con `GET` e `Range` sulla stessa sessione e sullo stesso `adb reverse` (loopback, codice di sessione gia' esistente); il telefono scarica direttamente nella destinazione finale. Serve un'astrazione `ArchiveVolumeSource` (Uri o PC) nei tre punti di lettura (T25), l'elenco degli archivi presenti sul PC, verifica SHA-256 (il PC lo calcola gia' in ricezione), ripresa con `Range` e controllo dello spazio. Picco circa 1x. Stessi prerequisiti `adb` dell'export su macOS e Windows.
+4. Trasferimento via rete locale: fuori scope in v1 (richiede TLS e abbinamento).
+Da misurare: lo spazio temporaneo del core all'import (copie di staging del DB).
+
+**Risposte verificate alle domande del 2026-12-08 (riassunto).** Chat con stesso nome: l'abbinamento usa JID e `import_key`, non il nome; con JID diversi nascono chat distinte con lo stesso titolo (per l'import da archivio non c'e' il suffisso "(2)"). Cancellazione chat: oggi non libera i media da archivio (T22, T23). Export per utenti Lite: implementato (`LiteCoreExporter`, sorgenti disponibili nella schermata), non verificato su un telefono Lite reale. Unione in chat esistente: implementata (P1, P2) con il limite T24. Import dal PC: non esiste (T25).
+
 ---
 
 ## 6. Fuori scope
@@ -736,6 +797,7 @@ La migrazione `ArchiveMergeSchema`, il pianificatore `ArchiveChatMergePlanner` e
 - Esportazione delle impostazioni generali (AppPreferencesStore, ads, consensi).
 - Chat cancellate o messaggi non presenti nel DB sorgente.
 - Compatibilita' con formati di altre app.
+- Merge di chat gia' presenti da ChatList (P7): ragionato il 2026-12-09, non pianificato. Note nella sezione "Follow-up".
 
 ---
 
@@ -754,3 +816,7 @@ La migrazione `ArchiveMergeSchema`, il pianificatore `ArchiveChatMergePlanner` e
 - [ ] F8: export di una sola chat e import additivo verificati su device; nessuna chat Lite persa; media orfani liberati.
 - [ ] README aggiornato: nuova sezione "Archivio ChatStat", sezione 10 (privacy: l'archivio contiene le chat in chiaro se non cifrato), sezione 16 (roadmap), sezione 18 (limitazioni Lite).
 - [ ] Il report finale elenca cosa NON e' stato verificato su device reale.
+- [ ] Test reale F8 guidato: A su Samsung vuoto, poi A+B dal Redmi, senza duplicati, con media e date corrette (P6).
+- [ ] P6a: cancellazione completa di una chat Lite (righe, JID/contatti, voci media orfane anche nei ZIP condivisi).
+- [ ] P6b/F6: ZIP che si aggiunge a una chat esistente da archivio, con riconoscimento per contenuto, alias e guardia contro la sovrascrittura.
+- [ ] P8: riduzione del picco di spazio all'import (guida, cancellazione sorgente, streaming dal PC).
