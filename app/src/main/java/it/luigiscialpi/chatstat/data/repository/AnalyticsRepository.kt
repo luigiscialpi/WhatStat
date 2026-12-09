@@ -1463,9 +1463,11 @@ class AnalyticsRepository
                     }
                 }
                 val escapedProbe = probeFile.absolutePath.replace("'", "'\\''")
+                // Ciclo shell con soli builtin: printf e' un processo esterno (un fork per ogni file trovato), echo no.
+                // I path iniziano con "/" e i nomi dei file WhatsApp non contengono backslash.
                 val result =
                     Shell.cmd(
-                        "while IFS= read -r p; do [ -f \"\$p\" ] && printf '%s\\n' \"\$p\"; done < '$escapedProbe'",
+                        "while IFS= read -r p; do [ -f \"\$p\" ] && echo \"\$p\"; done < '$escapedProbe'",
                     ).exec()
                 result.out.filter { it.startsWith("/") }.toHashSet()
             } finally {
