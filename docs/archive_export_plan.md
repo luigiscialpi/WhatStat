@@ -238,6 +238,18 @@ Ogni file e' una sequenza di byte: HEADER in chiaro, poi PAYLOAD. Il payload e' 
 
 `PBKDF2` con almeno 600000 iterazioni (SHA-256), chiave da 32 byte. Header troppo corto o magic errato: errore "file non valido". `formatVersion` maggiore del supportato: errore "archivio creato da una versione piu' recente di ChatStat".
 
+### 4.2.1 Compatibilita' tra versioni (decisa il 2026-12-09)
+
+Il primo collaudo reale e' stato bloccato perche' il ricevitore PC rifiutava i volumi v2 (controllava `formatVersion == 1`) e gli script `verify_*` facevano lo stesso. Da qui in poi i contratti sono tre, separati, e ognuno ha la sua regola.
+
+1. **File `.chatstat` (`formatVersion`).** Ogni app legge tutte le versioni da `MIN_SUPPORTED_FORMAT_VERSION` a `CURRENT_FORMAT_VERSION`: un backup vecchio resta sempre importabile. Una versione piu' nuova viene rifiutata con "archivio creato da una versione piu' recente di ChatStat": e' voluto, leggere male un backup e' peggio che rifiutarlo. `MIN_SUPPORTED_FORMAT_VERSION` non si alza senza una decisione esplicita. `CURRENT_FORMAT_VERSION` si alza solo per un cambiamento che un'app vecchia leggerebbe in modo sbagliato o pericoloso (come lo scope parziale della v2). Un campo nuovo e opzionale del manifest non richiede il bump: il manifest ignora i campi sconosciuti (`ignoreUnknownKeys`).
+2. **Trasferimento app/PC (`PROTOCOL_VERSION`).** L'app rifiuta un ricevitore con protocollo diverso e lo dice. Il ricevitore non controlla la versione del formato: accetta qualsiasi `formatVersion >= 1` e verifica solo il prefisso di 33 byte (firma, versione, flags, ruolo, indice, `archiveId`) e lo SHA-256. Quel prefisso e' congelato per tutte le versioni (lo blocca `ArchiveHeaderTest.clearHeaderPrefixLayoutIsFrozenForThePcReceiver`); se dovesse cambiare serve un nuovo `PROTOCOL_VERSION`. Lo stesso vale per i flags: un flag nuovo, oltre a "cifrato", richiede un ricevitore aggiornato e quindi un nuovo `PROTOCOL_VERSION`.
+3. **Database dentro il core (`liteSchemaVersion`).** Il manifest dichiara lo schema del Lite; l'installer rifiuta uno schema piu' nuovo del supportato. Un cambio di schema del Lite richiede la migrazione nell'installer/merger e un test con l'archivio della versione precedente.
+
+Gli script in `tools/archive/` accettano tutte le versioni leggibili dall'app e, per la v2, controllano anche `scope` e `importKeys`.
+
+Checklist quando si cambia il formato: header o manifest e relativi test; un archivio della versione precedente tra i test (deve restare importabile); ricevitore PC e `PROTOCOL_VERSION` solo se cambia il prefisso o il protocollo HTTP; `verify_archive.py` e `verify_core.py`; questa sezione.
+
 ### 4.3 Contenuto dello ZIP del volume `core`
 
 - `manifest.json` (vedi 4.4)
@@ -673,7 +685,7 @@ La migrazione `ArchiveMergeSchema`, il pianificatore `ArchiveChatMergePlanner` e
 - Contatti (`wa_contacts`) e avatar: solo JID presenti nel `jid` di output. Nessuna perdita: servono solo a dare nomi alle chat esportate.
 - Preferenze: `badge_unlocks` esportato intero. Nei core parziali `sender_colors` contiene solo le chiavi `chatId|jid` delle chat incluse (nota: con sorgente Root gli id chat dell'archivio sono rimappati, quindi i colori Root delle chat selezionate possono non ritrovare la chiave; comportamento preesistente).
 - Manifest `formatVersion: 2`: aggiunge `accountKey` e `scope` (`"all"` oppure `"chats"`, con elenco degli `import_key`). L'importer accetta ancora v1 (scope `all`, account `null`).
-- Decisione versione (P4): tutti i volumi nuovi scrivono `formatVersion = 2` nell'header e nel manifest (l'installer richiede che coincidano). Le app precedenti rifiutano i v2 con "archivio creato da una versione piu' recente", che e' voluto: un'app v1 sostituirebbe l'intero Lite con un archivio parziale. `accountKey` resta riservato e null finche' l'identita' dell'account non e' verificabile; l'importer non lo usa per unire in automatico. Il percorso di sostituzione completa rifiuta comunque gli archivi con `scope = chats`.
+- Decisione versione (P4): tutti i volumi nuovi scrivono `formatVersion = 2` nell'header e nel manifest (l'installer richiede che coincidano). Le app precedenti rifiutano i v2 con "archivio creato da una versione piu' recente", che e' voluto: un'app v1 sostituirebbe l'intero Lite con un archivio parziale. `accountKey` resta riservato e null finche' l'identita' dell'account non e' verificabile; l'importer non lo usa per unire in automatico. Il percorso di sostituzione completa rifiuta comunque gli archivi con `scope = chats`. Correzione dopo il primo collaudo: ricevitore PC e script `verify_*` erano rimasti alla v1 e rifiutavano i volumi v2; ora seguono le regole di 4.2.1.
 - UI export: sotto il contatore, testo "Nell'archivio finiscono solo le chat selezionate" (tutte le locale).
 
 **F8.3 - Import con unione.**

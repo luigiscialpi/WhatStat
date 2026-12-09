@@ -6,6 +6,8 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.UUID
 
 class ArchiveHeaderTest {
@@ -112,6 +114,31 @@ class ArchiveHeaderTest {
         assertThrows(UnsupportedArchiveVersion::class.java) {
             ArchiveHeader.readFrom(ByteArrayInputStream(v1))
         }
+    }
+
+    @Test
+    fun clearHeaderPrefixLayoutIsFrozenForThePcReceiver() {
+        // The PC receiver parses these first 33 bytes without sharing code with the app. Changing this
+        // layout needs a new PcArchiveTransferClient.PROTOCOL_VERSION (see docs/archive_export_plan.md 4.2.1).
+        val archiveId = UUID.fromString(ARCHIVE_ID)
+        val bytes =
+            ByteArrayOutputStream().apply {
+                ArchiveHeader(
+                    role = ArchiveVolumeRole.MEDIA,
+                    volumeIndex = 3,
+                    archiveId = archiveId,
+                ).writeTo(this)
+            }.toByteArray()
+
+        assertEquals(33, bytes.size)
+        val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN)
+        val magic = ByteArray(8).also(buffer::get)
+        assertEquals("CHATSTAT", String(magic, Charsets.US_ASCII))
+        assertEquals(ArchiveHeader.CURRENT_FORMAT_VERSION, buffer.short.toInt() and 0xFFFF)
+        assertEquals(0, buffer.short.toInt())
+        assertEquals(1, buffer.get().toInt())
+        assertEquals(3, buffer.int)
+        assertEquals(archiveId, UUID(buffer.long, buffer.long))
     }
 
     @Test

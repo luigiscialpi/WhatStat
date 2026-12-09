@@ -131,6 +131,33 @@ class PcTransferReceiverTest {
     }
 
     @Test
+    fun `volumes of any format version from 1 up are accepted`() {
+        val payload = "payload".toByteArray()
+
+        withReceiver { receiver, destination ->
+            // 1 = first format, 2 = current app format, 3 = a future one the receiver must not block.
+            for (version in intArrayOf(1, 2, 3, 0xFFFF)) {
+                val archiveId = UUID.randomUUID()
+
+                val response = upload(receiver, payload, archiveId = archiveId, formatVersion = version)
+
+                assertEquals("format version $version", 201, response.statusCode)
+                assertTrue(Files.exists(destination.resolve("chatstat-$archiveId-core.chatstat")))
+            }
+        }
+    }
+
+    @Test
+    fun `format version zero is rejected`() {
+        withReceiver { receiver, destination ->
+            val response = upload(receiver, "payload".toByteArray(), formatVersion = 0)
+
+            assertEquals(422, response.statusCode)
+            assertTrue(Files.list(destination).use { paths -> paths.findAny().isEmpty })
+        }
+    }
+
+    @Test
     fun `invalid pairing code is rejected before receiving data`() {
         val payload = "unauthorized payload".toByteArray()
 
@@ -261,8 +288,9 @@ class PcTransferReceiverTest {
         includeFooter: Boolean = true,
         headerArchiveId: UUID = archiveId,
         repeatAuthorizationHeader: Boolean = false,
+        formatVersion: Int = CURRENT_FORMAT_VERSION,
     ): HttpResponse {
-        val volumeBytes = buildVolume(payload, headerArchiveId, role, volumeIndex)
+        val volumeBytes = buildVolume(payload, headerArchiveId, role, volumeIndex, formatVersion)
         val connection =
             URL("http://127.0.0.1:${receiver.port}${PcTransferReceiver.ENDPOINT}")
                 .openConnection() as HttpURLConnection
@@ -297,13 +325,14 @@ class PcTransferReceiverTest {
         archiveId: UUID,
         role: String,
         volumeIndex: Int,
+        formatVersion: Int = CURRENT_FORMAT_VERSION,
     ): ByteArray {
         val roleCode = if (role == "media") 1 else 0
         return ByteBuffer
             .allocate(33 + payload.size)
             .order(ByteOrder.BIG_ENDIAN)
             .put("CHATSTAT".toByteArray(StandardCharsets.US_ASCII))
-            .putShort(1)
+            .putShort(formatVersion.toShort())
             .putShort(0)
             .put(roleCode.toByte())
             .putInt(volumeIndex)
@@ -332,5 +361,8 @@ class PcTransferReceiverTest {
 
     private companion object {
         const val PAIRING_CODE = "12345678"
+
+        /** Mirrors the app's `ArchiveHeader.CURRENT_FORMAT_VERSION`; the receiver must not depend on it. */
+        const val CURRENT_FORMAT_VERSION = 2
     }
 }

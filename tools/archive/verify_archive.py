@@ -21,6 +21,8 @@ import zipfile
 from pathlib import Path
 
 HEADER = struct.Struct(">8sHHBI16s")
+# formatVersion values the app can read (ArchiveHeader.MIN_SUPPORTED_FORMAT_VERSION..CURRENT_FORMAT_VERSION).
+SUPPORTED_VERSIONS = (1, 2)
 VOLUME_NAME = re.compile(r"^chatstat-([0-9a-f-]{36})-(core|media-(\d{3}))\.chatstat$")
 DATABASES = ("lite_msgstore.db", "lite_wa.db")
 REQUIRED = ("manifest.json",) + DATABASES + ("prefs/badge_unlocks.json", "prefs/sender_colors.json")
@@ -49,9 +51,32 @@ def read_header(path):
         raw = source.read(HEADER.size)
     check(len(raw) == HEADER.size, "intestazione completa (%s)" % short(path))
     magic, version, flags, role, index, archive_id = HEADER.unpack(raw)
-    check(magic == b"CHATSTAT" and version == 1, "firma e versione (%s)" % short(path))
+    check(magic == b"CHATSTAT" and version in SUPPORTED_VERSIONS, "firma e versione %d (%s)" % (version, short(path)))
     check(flags == 0, "volume non cifrato (%s)" % short(path))
-    return role, index, str(uuid.UUID(bytes=archive_id))
+    return role, index, str(uuid.UUID(bytes=archive_id)), version
+
+
+def read_scope(manifest, version):
+    """Manifest v2 declares scope (all/chats) and importKeys; v1 and omitted defaults mean the whole source."""
+    scope = manifest.get("scope", "all")
+    import_keys = manifest.get("importKeys", [])
+    check(scope in ("all", "chats"), "scope del manifest valido")
+    check(version >= 2 or scope == "all", "il formato v1 non puo' dichiarare scope chat")
+    if scope == "all":
+        check(not import_keys, "scope tutto: nessun importKeys")
+    else:
+        check(len(import_keys) >= 1, "scope chat: almeno un importKey")
+    return scope, import_keys
+
+
+def check_import_keys(connection, scope, import_keys):
+    if scope != "chats":
+        return
+    rows = connection.execute(
+        "SELECT DISTINCT import_key FROM chat WHERE import_key IS NOT NULL AND import_key != ''"
+    ).fetchall()
+    keys = sorted(row[0] for row in rows)
+    check(keys == sorted(import_keys), "importKeys del manifest = chat nel database (database %d, manifest %d)" % (len(keys), len(import_keys)))
 
 
 def short(path):
@@ -117,13 +142,17 @@ def verify(folder, work, quick):
     print("    volumi media: %d" % len(media))
 
     ids = set()
+    versions = set()
     for (role, index), (path, name_id) in volumes.items():
-        header_role, header_index, header_id = read_header(path)
+        header_role, header_index, header_id, header_version = read_header(path)
+        versions.add(header_version)
         check(header_role == role and header_index == index, "ruolo e indice di %s %d" % (("core", "media")[role], index))
         check(header_id == name_id, "archiveId uguale al nome file (%s %d)" % (("core", "media")[role], index))
         ids.add(header_id)
     check(len(ids) == 1, "un solo archiveId in tutti i volumi")
+    check(len(versions) == 1, "una sola versione di formato in tutti i volumi")
     archive_id = ids.pop()
+    format_version = versions.pop()
 
     core_path = volumes[(0, 0)][0]
     with zipfile.ZipFile(core_path) as core:
@@ -139,6 +168,9 @@ def verify(folder, work, quick):
                 shutil.copyfileobj(source, output)
             extracted[name] = target
     check(manifest["archiveId"] == archive_id, "archiveId del manifest uguale a quello dei volumi")
+    check(manifest["formatVersion"] == format_version, "formatVersion del manifest uguale a quella degli header")
+    scope, import_keys = read_scope(manifest, format_version)
+    print("    formato v%d, scope: %s, importKeys: %d" % (format_version, scope, len(import_keys)))
     counts = manifest["counts"]
     print("    sorgente: %s, app %s (%s)" % (manifest["source"], manifest["appVersionName"], manifest["appVersionCode"]))
     print("    avvisi: %s" % manifest.get("warnings", []))
@@ -186,6 +218,7 @@ def verify(folder, work, quick):
             messages = connection.execute("SELECT COUNT(*) FROM message").fetchone()[0]
             check(chats == counts["chats"], "chat: database %d, manifest %d" % (chats, counts["chats"]))
             check(messages == counts["messages"], "messaggi: database %d, manifest %d" % (messages, counts["messages"]))
+            check_import_keys(connection, scope, import_keys)
             rows = 0
             for table in ("message_media", "addon_message_media"):
                 for (path,) in connection.execute("SELECT file_path FROM %s" % table):

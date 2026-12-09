@@ -15,6 +15,8 @@ import zipfile
 from pathlib import Path
 
 HEADER = struct.Struct(">8sHHBI16s")
+# formatVersion values the app can read (ArchiveHeader.MIN_SUPPORTED_FORMAT_VERSION..CURRENT_FORMAT_VERSION).
+SUPPORTED_VERSIONS = (1, 2)
 DATABASES = ("lite_msgstore.db", "lite_wa.db")
 REQUIRED = ("manifest.json",) + DATABASES + ("prefs/badge_unlocks.json", "prefs/sender_colors.json")
 
@@ -27,6 +29,29 @@ def check(condition, message):
     if not condition:
         raise CheckFailed(message)
     print("OK  " + message)
+
+
+def read_scope(manifest, version):
+    """Manifest v2 declares scope (all/chats) and importKeys; v1 and omitted defaults mean the whole source."""
+    scope = manifest.get("scope", "all")
+    import_keys = manifest.get("importKeys", [])
+    check(scope in ("all", "chats"), "scope del manifest valido")
+    check(version >= 2 or scope == "all", "il formato v1 non puo' dichiarare scope chat")
+    if scope == "all":
+        check(not import_keys, "scope tutto: nessun importKeys")
+    else:
+        check(len(import_keys) >= 1, "scope chat: almeno un importKey")
+    return scope, import_keys
+
+
+def check_import_keys(connection, scope, import_keys):
+    if scope != "chats":
+        return
+    rows = connection.execute(
+        "SELECT DISTINCT import_key FROM chat WHERE import_key IS NOT NULL AND import_key != ''"
+    ).fetchall()
+    keys = sorted(row[0] for row in rows)
+    check(keys == sorted(import_keys), "importKeys del manifest = chat nel database (database %d, manifest %d)" % (len(keys), len(import_keys)))
 
 
 def scalar(connection, query):
@@ -46,7 +71,7 @@ def verify(path, work):
         check(len(raw) == HEADER.size, "intestazione completa")
         magic, version, flags, role, index, archive_id = HEADER.unpack(raw)
         check(magic == b"CHATSTAT", "firma CHATSTAT")
-        check(version == 1, "versione formato 1")
+        check(version in SUPPORTED_VERSIONS, "versione formato %d (leggibili: 1, 2)" % version)
         check(flags == 0, "volume non cifrato")
         check(role == 0 and index == 0, "volume core con indice 0")
         archive_id = str(uuid.UUID(bytes=archive_id))
@@ -65,7 +90,9 @@ def verify(path, work):
         print("    avatar: %d" % sum(1 for name in names if name.startswith("avatars/")))
 
         manifest = json.loads(archive.read("manifest.json").decode("utf-8"))
-        check(manifest["formatVersion"] == 1, "formatVersion del manifest")
+        check(manifest["formatVersion"] == version, "formatVersion del manifest uguale a quella dell'header")
+        scope, import_keys = read_scope(manifest, version)
+        print("    formato v%d, scope: %s, importKeys: %d" % (version, scope, len(import_keys)))
         check(manifest["archiveId"] == archive_id, "archiveId uguale tra intestazione e manifest")
         volumes = [(volume["role"], volume["index"]) for volume in manifest["volumes"]]
         check(volumes == [("core", 0)], "manifest con il solo volume core")
@@ -91,6 +118,7 @@ def verify(path, work):
                     "messaggi: database %d, manifest %d" % (messages, counts["messages"]),
                 )
                 check(media == counts["mediaFiles"], "righe media: database %d, manifest %d" % (media, counts["mediaFiles"]))
+                check_import_keys(connection, scope, import_keys)
             else:
                 print("    contatti: %d" % scalar(connection, "SELECT COUNT(*) FROM wa_contacts"))
         finally:

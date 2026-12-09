@@ -430,7 +430,7 @@ class PcTransferReceiver(
         val roleCode = header.get().toInt() and UNSIGNED_BYTE_MASK
         val volumeIndex = header.int
         val archiveId = UUID(header.long, header.long)
-        if (formatVersion != ARCHIVE_FORMAT_VERSION ||
+        if (formatVersion < MIN_ARCHIVE_FORMAT_VERSION ||
             flags and ENCRYPTED_FLAG.inv() != 0 ||
             roleCode != request.role.code ||
             volumeIndex != request.volumeIndex ||
@@ -549,7 +549,13 @@ class PcTransferReceiver(
         private const val CACHE_CONTROL_HEADER = "Cache-Control"
         private const val CONTENT_TYPE_HEADER = "Content-Type"
         private const val CONTENT_TYPE_TEXT = "text/plain; charset=utf-8"
-        private const val ARCHIVE_FORMAT_VERSION = 1
+
+        /**
+         * The receiver only moves bytes: it checks the frozen 33-byte header prefix (magic, version,
+         * flags, role, index, archive id) and accepts any format version from 1 up, so a new app format
+         * never needs a new receiver. Changing that prefix needs a new [PROTOCOL_VERSION] instead.
+         */
+        private const val MIN_ARCHIVE_FORMAT_VERSION = 1
         private const val ENCRYPTED_FLAG = 1
         private const val CORE_ROLE = "core"
         private const val LOOPBACK_ADDRESS = "127.0.0.1"
