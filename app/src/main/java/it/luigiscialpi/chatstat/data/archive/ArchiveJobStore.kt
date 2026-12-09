@@ -276,12 +276,12 @@ class ArchiveJobStore(
         }
     }
 
-    private companion object {
-        const val JOB_FILE = "job.json"
-        const val PLAN_FILE = "plan.jsonl"
-        const val CORE_DIRECTORY = "core_snapshot"
-        val VOLUME_ORDER = compareBy<ArchiveCompletedVolume> { it.role.code }.thenBy { it.index }
-        val archiveJobJson: Json =
+    internal companion object {
+        private const val JOB_FILE = "job.json"
+        private const val PLAN_FILE = "plan.jsonl"
+        private const val CORE_DIRECTORY = "core_snapshot"
+        private val VOLUME_ORDER = compareBy<ArchiveCompletedVolume> { it.role.code }.thenBy { it.index }
+        internal val archiveJobJson: Json =
             Json {
                 ignoreUnknownKeys = true
             }

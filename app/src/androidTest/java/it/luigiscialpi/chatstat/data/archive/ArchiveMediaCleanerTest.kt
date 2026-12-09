@@ -156,37 +156,36 @@ class ArchiveMediaCleanerTest {
     private fun withFixture(
         createLiteDatabase: Boolean = true,
         block: suspend (Fixture) -> Unit,
-    ) =
-        runBlocking {
-            val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
-            val workDirectory = File(baseContext.cacheDir, "archive_cleaner_${UUID.randomUUID()}")
-            val filesDirectory = File(workDirectory, "files").also { assertTrue(it.mkdirs()) }
-            val cacheDirectory = File(workDirectory, "cache").also { assertTrue(it.mkdirs()) }
-            val preferencesPrefix = "archive_cleaner_${UUID.randomUUID()}"
-            val context =
-                object : ContextWrapper(baseContext) {
-                    override fun getApplicationContext(): Context = this
+    ) = runBlocking {
+        val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
+        val workDirectory = File(baseContext.cacheDir, "archive_cleaner_${UUID.randomUUID()}")
+        val filesDirectory = File(workDirectory, "files").also { assertTrue(it.mkdirs()) }
+        val cacheDirectory = File(workDirectory, "cache").also { assertTrue(it.mkdirs()) }
+        val preferencesPrefix = "archive_cleaner_${UUID.randomUUID()}"
+        val context =
+            object : ContextWrapper(baseContext) {
+                override fun getApplicationContext(): Context = this
 
-                    override fun getFilesDir(): File = filesDirectory
+                override fun getFilesDir(): File = filesDirectory
 
-                    override fun getCacheDir(): File = cacheDirectory
+                override fun getCacheDir(): File = cacheDirectory
 
-                    override fun getFileStreamPath(name: String): File = File(filesDirectory, name)
+                override fun getFileStreamPath(name: String): File = File(filesDirectory, name)
 
-                    override fun getSharedPreferences(
-                        name: String,
-                        mode: Int,
-                    ) = baseContext.getSharedPreferences("${preferencesPrefix}_$name", mode)
-                }
-            val preferences = TelemetryPrefsStore(context)
-            val telemetry = TelemetryRepository(context, preferences, InstallationIdRepository(context, preferences))
-            val liteDatabase = LiteDatabase(context, telemetry)
-            try {
-                if (createLiteDatabase) ArchiveMergeSchema.migrate(liteDatabase.getOrCreate())
-                block(Fixture(workDirectory, filesDirectory, liteDatabase))
-            } finally {
-                liteDatabase.close()
-                workDirectory.deleteRecursively()
+                override fun getSharedPreferences(
+                    name: String,
+                    mode: Int,
+                ) = baseContext.getSharedPreferences("${preferencesPrefix}_$name", mode)
             }
+        val preferences = TelemetryPrefsStore(context)
+        val telemetry = TelemetryRepository(context, preferences, InstallationIdRepository(context, preferences))
+        val liteDatabase = LiteDatabase(context, telemetry)
+        try {
+            if (createLiteDatabase) ArchiveMergeSchema.migrate(liteDatabase.getOrCreate())
+            block(Fixture(workDirectory, filesDirectory, liteDatabase))
+        } finally {
+            liteDatabase.close()
+            workDirectory.deleteRecursively()
         }
+    }
 }
