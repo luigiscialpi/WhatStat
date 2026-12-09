@@ -118,12 +118,24 @@ internal object ArchiveCoreFilter {
                 "SELECT 1 FROM main.sqlite_master WHERE type = 'table' AND name = 'lite_call_metadata'",
                 null,
             ).use { it.moveToFirst() }
+        val hasUnownedCallMetadata =
+            database.rawQuery(
+                "SELECT 1 FROM main.sqlite_master WHERE type = 'table' AND name = 'lite_unowned_call_metadata'",
+                null,
+            ).use { it.moveToFirst() }
         if (hasCallMetadata) {
+            val unownedFilter =
+                if (hasUnownedCallMetadata) {
+                    "AND NOT EXISTS (SELECT 1 FROM lite_unowned_call_metadata AS unowned WHERE unowned.call_id = call._id)"
+                } else {
+                    ""
+                }
             val ambiguous =
                 database.rawQuery(
                     """
                     SELECT COUNT(*) FROM call_log AS call
                     WHERE NOT EXISTS (SELECT 1 FROM lite_call_metadata AS metadata WHERE metadata.call_id = call._id)
+                      $unownedFilter
                       AND (SELECT COUNT(*) FROM chat WHERE chat.jid_row_id =
                         CASE WHEN call.group_jid_row_id > 0 THEN call.group_jid_row_id ELSE call.jid_row_id END) > 1
                       AND EXISTS (
@@ -176,13 +188,26 @@ internal object ArchiveCoreFilter {
         )
         val assignedCallFilter =
             if (hasCallMetadata) {
-                "NOT EXISTS (SELECT 1 FROM lite_call_metadata WHERE call_id = call_log._id) AND "
+                val unownedFilter =
+                    if (hasUnownedCallMetadata) {
+                        "AND NOT EXISTS (SELECT 1 FROM lite_unowned_call_metadata WHERE call_id = call_log._id) "
+                    } else {
+                        ""
+                    }
+                "NOT EXISTS (SELECT 1 FROM lite_call_metadata WHERE call_id = call_log._id) $unownedFilter AND "
             } else {
                 ""
             }
         val otherChatFilter =
             if (hasCallMetadata) {
-                "EXISTS (SELECT 1 FROM lite_call_metadata WHERE call_id = call_log._id AND chat_id NOT IN " +
+                val unownedFilter =
+                    if (hasUnownedCallMetadata) {
+                        "EXISTS (SELECT 1 FROM lite_unowned_call_metadata WHERE call_id = call_log._id) OR "
+                    } else {
+                        ""
+                    }
+                unownedFilter +
+                    "EXISTS (SELECT 1 FROM lite_call_metadata WHERE call_id = call_log._id AND chat_id NOT IN " +
                     "(SELECT id FROM archive_keep_chat)) OR "
             } else {
                 ""
@@ -197,6 +222,9 @@ internal object ArchiveCoreFilter {
         )
         if (hasCallMetadata) {
             database.execSQL("DELETE FROM lite_call_metadata WHERE call_id NOT IN (SELECT _id FROM call_log)")
+        }
+        if (hasUnownedCallMetadata) {
+            database.execSQL("DELETE FROM lite_unowned_call_metadata WHERE call_id NOT IN (SELECT _id FROM call_log)")
         }
         pruneJids(database)
         database.execSQL("DROP INDEX idx_archive_filter_message_chat")

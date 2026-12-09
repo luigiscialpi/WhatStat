@@ -19,7 +19,9 @@ Il tag deve avere la forma `receiver-vX.Y.Z`. Il workflow esegue i test, costrui
 
 ## Cose da sapere
 
+- Smoke test locale del 2026-12-09: app-image macOS con runtime incluso avviato senza Java di sistema (`PATH` limitato ad ADB); porta e `adb reverse` verificati. Non sostituisce la prova dell'artefatto release pubblicato.
 - Gli eseguibili non sono firmati. macOS blocca la prima apertura: da macOS 15 si apre Impostazioni di Sistema, Privacy e sicurezza, e si preme "Apri comunque" (il clic destro con Apri non basta piu'). In alternativa: `xattr -dr com.apple.quarantine ChatStatReceiver.app`. Le app macOS hanno solo una firma ad-hoc, senza notarizzazione. Windows mostra SmartScreen: "Ulteriori informazioni", poi "Esegui comunque". L'app spiega questi passaggi in `ArchiveReceiverGuide.kt` (R4e implementato).
+- 2026-12-09: smoke test locale dell'app-image macOS con runtime incluso, `PATH` senza Java di sistema e `adb reverse` attivo. L'artefatto pubblicato non e' ancora stato verificato su un Mac senza Java.
 - Windows non e' verificato su un PC reale: va presentato come beta.
 - Le etichette dei runner macOS (`macos-14`, `macos-15-intel`) cambiano nel tempo. Se un lavoro fallisce subito per etichetta sconosciuta, aggiorna la matrice.
 - Se cambia il protocollo, alza `PROTOCOL_VERSION` nel ricevitore e nell'app: vecchio ricevitore e app nuova si rifiutano con un messaggio chiaro.

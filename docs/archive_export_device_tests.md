@@ -315,15 +315,29 @@ python3 tools/archive/verify_archive.py CARTELLA
 
 Non usare `--quick`. La verifica CRC di 14 GB richiede alcuni minuti. Risultato atteso: `RISULTATO: OK`.
 
+Esito 2026-12-09: 29 volumi (28 media, 1 core), 14317766453 byte; `verify_archive.py` ha superato 364 controlli. Nessun `.part`. Il tentativo di scollegamento durante il core non e' riuscito: export completato prima della disconnessione.
+
 ## T8 - Import PC in streaming (P8)
 
 Prerequisiti: gate build/unit verdi; F8 reale concluso; Redmi Root (`d511899c`) e Samsung Lite (`RFCY81GL5CW`) collegati. Usare solo `it.luigiscialpi.chatstat.debug`. Non toccare release o WhatsApp.
+
+Esito import completo 2026-12-09: 28 volumi media e 1 core, 14317766453 byte sorgente. SQLite sorgente e destinazione: `integrity_check=ok`, 675 chat, 1153277 messaggi, 44981 righe media e 3213 chiamate; 2502 chiamate con chat e 711 senza chat certa. Presenti 28 ZIP media e tutti i 6180 file media fisici attesi. ZIP 1, 14 e 28: metadati delle entry e CRC verificati; un file fisico per volume confrontato con SHA-256. Nessun errore `ArchiveImportService` rilevato. Spazio app finale: 14155502 KiB; picco non campionato.
 
 1. Chiedi e attendi un `ok` esplicito prima del test strumentato, che puo' cancellare i dati Debug:
 
    ```shell
    ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=it.luigiscialpi.chatstat.data.archive.ArchiveMediaInstallerTest
    ```
+
+   Atteso: 6 test verdi. Il test P8 usa media sintetici da 32 MiB e verifica che il picco nei file app resti entro 512 KiB sopra lo ZIP finale, senza salvare il `.chatstat` sorgente.
+
+   Misura sintetica del core, sempre dopo ok esplicito:
+
+   ```shell
+   ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=it.luigiscialpi.chatstat.data.archive.ArchiveCoreInstallerTest
+   ```
+
+   Report: solo byte del volume, picco e file finali. Usa un avatar sintetico da 16 MiB; non legge dati WhatsApp.
 
 2. Installa Debug e prepara il ricevitore:
 
@@ -338,6 +352,20 @@ Prerequisiti: gate build/unit verdi; F8 reale concluso; Redmi Root (`d511899c`) 
 6. Verifica spazio, database e media del solo pacchetto Debug. Usa `adb -s RFCY81GL5CW exec-out run-as it.luigiscialpi.chatstat.debug cat files/...` e controlla su PC con `sqlite3`, `zipfile` e `shasum`. Includi `-wal` e `-shm` nei controlli SQLite. Filtra `adb logcat -d` sui tag pertinenti.
 
 Nei log/report stampa solo ID numerici, conteggi, dimensioni, SHA-256 e ultime 4 cifre dei JID. Non stampare nomi, numeri o testi.
+
+## T9 - Misura staging core Root
+
+Prerequisito: i file `files/msgstore.db` e `files/wa.db` esistono nel pacchetto Debug sul Redmi. Se mancano, fermati: connected test puo' cancellare i dati dell'app. Chiedi un `ok` esplicito prima del comando.
+
+```shell
+ANDROID_SERIAL=d511899c ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=it.luigiscialpi.chatstat.device.DeviceCoreExportTest#convertsImportsAndMatchesRootStatistics -Pandroid.testInstrumentationRunnerArguments.chatstatDevice=true
+```
+
+Il test usa una copia gia' estratta dal pacchetto Debug; non apre o modifica WhatsApp. Report solo byte e conteggi. Misura conversione e import core, poi confronta 22 metriche aggregate.
+
+Esito 2026-12-09: `msgstore.db` 835608576 byte; core 112430840 byte; conversione picco extra 537112576 byte; import picco extra 240640000 byte; 22 metriche, 0 differenze, 262 chat. Il volume core era gia' nel cache prima di misurare import.
+
+Dopo il test reinstalla Debug. La cache Root potrebbe essere stata cancellata; ripristinala dal flusso Root di ChatStat Debug prima di altri export.
 
 ## 6. Chiusura
 

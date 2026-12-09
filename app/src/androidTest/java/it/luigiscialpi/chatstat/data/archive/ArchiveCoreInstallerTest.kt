@@ -12,18 +12,93 @@ import it.luigiscialpi.chatstat.data.preferences.SenderColorOverrideStore
 import it.luigiscialpi.chatstat.telemetry.InstallationIdRepository
 import it.luigiscialpi.chatstat.telemetry.TelemetryPrefsStore
 import it.luigiscialpi.chatstat.telemetry.TelemetryRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Random
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.ZipOutputStream
 
 @RunWith(AndroidJUnit4::class)
 class ArchiveCoreInstallerTest {
+    @Test
+    fun measuresCoreImportPeakWithLargeSyntheticAvatar() =
+        runBlocking {
+            val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
+            val workDirectory = File(baseContext.cacheDir, "archive_core_peak_${UUID.randomUUID()}")
+            assertTrue(workDirectory.mkdirs())
+            val sourceContext = contextWithFilesDir(baseContext, File(workDirectory, "source-files"))
+            val targetFiles = File(workDirectory, "target-files")
+            val targetContext = contextWithFilesDir(baseContext, targetFiles)
+            val telemetryRepository = telemetryRepository(baseContext)
+            val targetDatabase = LiteDatabase(targetContext, telemetryRepository)
+            val badges = BadgeUnlockStore(targetContext)
+            val senderColors = SenderColorOverrideStore(targetContext)
+            val originalRootBadges = badges.read(isLiteMode = false)
+            val originalLiteBadges = badges.read(isLiteMode = true)
+            val originalSenderColors = senderColors.snapshot()
+            val installer =
+                ArchiveCoreInstaller(
+                    context = targetContext,
+                    liteDatabase = targetDatabase,
+                    badgeUnlockStore = badges,
+                    senderColorOverrideStore = senderColors,
+                    streamFactory = PlainArchiveStreamFactory,
+                    pcArchiveTransferClient = PcArchiveTransferClient(),
+                )
+            val avatarBytes = ByteArray(SYNTHETIC_AVATAR_BYTES).also { Random(0).nextBytes(it) }
+            val coreFile =
+                createCoreArchive(
+                    workDirectory = workDirectory,
+                    sourceContext = sourceContext,
+                    telemetryRepository = telemetryRepository,
+                    avatarBytes = avatarBytes,
+                )
+            val volume = volumeDocument(coreFile)
+            val baselineFileBytes = totalFileBytes(targetFiles)
+            val peakFileBytes = AtomicLong(baselineFileBytes)
+            val sampler =
+                launch(Dispatchers.IO) {
+                    while (isActive) {
+                        val currentFileBytes = totalFileBytes(targetFiles)
+                        peakFileBytes.updateAndGet { maxOf(it, currentFileBytes) }
+                        delay(SAMPLE_INTERVAL_MS)
+                    }
+                }
+
+            try {
+                installer.importCore(volume, replaceExistingLite = false)
+                sampler.cancelAndJoin()
+
+                val finalFileBytes = totalFileBytes(targetFiles)
+                val measuredPeakBytes = maxOf(peakFileBytes.get(), finalFileBytes)
+                println("core_volume_bytes=${coreFile.length()}")
+                println("core_import_peak_app_files_bytes=${measuredPeakBytes - baselineFileBytes}")
+                println("core_import_final_app_files_bytes=${finalFileBytes - baselineFileBytes}")
+                assertTrue(measuredPeakBytes >= finalFileBytes)
+                assertTrue(measuredPeakBytes <= finalFileBytes + MAX_CORE_STAGING_OVERHEAD_BYTES)
+                assertFalse(targetFiles.walkTopDown().any { it.name.endsWith(".chatstat") })
+            } finally {
+                sampler.cancelAndJoin()
+                targetDatabase.close()
+                badges.replace(isLiteMode = false, originalRootBadges)
+                badges.replace(isLiteMode = true, originalLiteBadges)
+                senderColors.replace(originalSenderColors)
+                workDirectory.deleteRecursively()
+            }
+        }
+
     @Test
     fun reportsCoreReadProgressBeforeRejectingIncompleteArchive() =
         runBlocking {
@@ -167,6 +242,7 @@ class ArchiveCoreInstallerTest {
         workDirectory: File,
         sourceContext: Context,
         telemetryRepository: TelemetryRepository,
+        avatarBytes: ByteArray = byteArrayOf(1, 2, 3),
     ): File {
         val sourceDatabase = LiteDatabase(sourceContext, telemetryRepository)
         val badgeUnlockStore = BadgeUnlockStore(sourceContext)
@@ -196,7 +272,7 @@ class ArchiveCoreInstallerTest {
             senderColorOverrideStore.replace(mapOf("archive-chat" to 0xFF123456.toInt()))
             File(sourceContext.filesDir, "avatars/imported.jpg").apply {
                 parentFile?.mkdirs()
-                writeBytes(byteArrayOf(1, 2, 3))
+                writeBytes(avatarBytes)
             }
 
             val snapshot =
@@ -277,6 +353,14 @@ class ArchiveCoreInstallerTest {
 
             override fun getFileStreamPath(name: String): File = File(filesDir, name)
         }
+    }
+
+    private fun totalFileBytes(directory: File): Long = directory.walkTopDown().filter(File::isFile).sumOf(File::length)
+
+    private companion object {
+        const val MAX_CORE_STAGING_OVERHEAD_BYTES = 512L * 1024L
+        const val SAMPLE_INTERVAL_MS = 10L
+        const val SYNTHETIC_AVATAR_BYTES = 16 * 1024 * 1024
     }
 
     private fun telemetryRepository(context: Context): TelemetryRepository {

@@ -8,7 +8,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -26,6 +29,7 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.Random
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipEntry
 import java.util.zip.ZipException
@@ -230,6 +234,74 @@ class ArchiveMediaInstallerTest {
         }
 
     @Test
+    fun streamedPcMediaPeakIsOneInstalledVolume() =
+        runBlocking {
+            val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
+            val workDirectory = File(baseContext.cacheDir, "archive_pc_media_peak_${UUID.randomUUID()}")
+            assertTrue(workDirectory.mkdirs())
+            val filesDirectory = File(workDirectory, "app-files")
+            assertTrue(filesDirectory.mkdirs())
+            val context =
+                object : ContextWrapper(baseContext) {
+                    override fun getApplicationContext(): Context = this
+
+                    override fun getFilesDir(): File = filesDirectory
+                }
+            val archiveId = UUID.randomUUID()
+            val mediaBytes = ByteArray(32 * 1024 * 1024).also { Random(1).nextBytes(it) }
+            val volumeFile =
+                createMediaVolume(
+                    workDirectory = workDirectory,
+                    archiveId = archiveId,
+                    index = 1,
+                    entries = mapOf("WhatsApp Images/photo.jpg" to mediaBytes),
+                )
+            val volumeBytes = volumeFile.readBytes()
+            val header = volumeFile.inputStream().use(ArchiveHeader::readFrom)
+            val remoteVolume = remoteVolumeInfo(archiveId, 1, volumeBytes, sha256(volumeBytes))
+            val server = PcMediaRangeServer(volumeBytes, remoteVolume.sha256)
+            val installer = ArchiveMediaInstaller(context, PlainArchiveStreamFactory, PcArchiveTransferClient())
+            val peakFileBytes = AtomicLong(0L)
+            val sampler =
+                launch(Dispatchers.IO) {
+                    while (isActive) {
+                        peakFileBytes.updateAndGet { maxOf(it, totalFileBytes(filesDirectory)) }
+                        delay(20L)
+                    }
+                }
+
+            try {
+                installer.importVolume(
+                    ArchiveVolumeDocument(
+                        source =
+                            ArchiveVolumeSource.Pc(
+                                port = server.port,
+                                pairingCode = PAIRING_CODE,
+                                volume = remoteVolume,
+                            ),
+                        displayName = remoteVolume.fileName,
+                        header = header,
+                        sizeBytes = remoteVolume.sizeBytes,
+                    ),
+                )
+                sampler.cancelAndJoin()
+                server.awaitRequest()
+
+                val installedZip = File(filesDirectory, "lite_media/lite_archive_$archiveId/media/1.zip")
+                val finalFileBytes = totalFileBytes(filesDirectory)
+                val measuredPeak = maxOf(peakFileBytes.get(), finalFileBytes)
+                assertTrue(installedZip.isFile)
+                assertTrue(measuredPeak >= installedZip.length())
+                assertTrue(measuredPeak <= installedZip.length() + MAX_STREAMING_OVERHEAD_BYTES)
+                assertFalse(filesDirectory.walkTopDown().any { it.name.endsWith(".chatstat") })
+            } finally {
+                sampler.cancelAndJoin()
+                server.close()
+                workDirectory.deleteRecursively()
+            }
+        }
+
+    @Test
     fun rejectsPathTraversalBeforeInstallingMedia() =
         runBlocking {
             val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
@@ -374,6 +446,8 @@ class ArchiveMediaInstallerTest {
             .digest(bytes)
             .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
 
+    private fun totalFileBytes(directory: File): Long = directory.walkTopDown().filter(File::isFile).sumOf(File::length)
+
     private fun zipEntryNames(file: File): List<String> =
         ZipInputStream(FileInputStream(file)).use { zip ->
             buildList {
@@ -386,6 +460,7 @@ class ArchiveMediaInstallerTest {
         }
 
     private companion object {
+        const val MAX_STREAMING_OVERHEAD_BYTES = 512L * 1024L
         const val PAIRING_CODE = "12345678"
     }
 

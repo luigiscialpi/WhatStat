@@ -1,7 +1,7 @@
 # WhatStat - Piano di sviluppo: Archivio ChatStat (export/import completo)
 
 Data: 2026-12-07
-Stato: F1-F3 e F5 implementate e accettate. F4 completo per export PC diretto (R1, R2, R3, R4a-R4e, R6a-R6d implementati): verificati su Redmi (R3, R1 `core_preparation_ms=50799`, ripresa dopo scollegamento USB, `verify_archive.py` OK) e su Samsung (import completo T7 15 file + E2E cifrato F5). Restano: scollegamento durante core / interruzione manuale, prova ricevitore macOS su Mac senza Java, prove Windows (PENDING), R5 (da valutare), R6e (facoltativo), F8 (export parziale + import con unione, decisa 2026-12-07), F6, F7 (opzionale). SAF e cloud restano sospesi.
+Stato: F1-F6, F8, F5, P6a/P6b e P8 implementate. F8 reale e P6a/P6b sono stati verificati dal proprietario; P8 e' stato collaudato su device il 2026-12-09. F4 export PC diretto (R1, R2, R3, R4a-R4e, R6a-R6d) e' verificato su Redmi e Samsung. Il 2026-12-09 export UI completo da 14.317.766.453 byte: 28 volumi media, 1 core, 364 controlli `verify_archive.py` OK. Il tentativo di scollegamento durante il core non e' riuscito: export completato prima della disconnessione. Restano: picco import full-archive multi-GB, scollegamento durante core/interruzione manuale, verifica dell'artefatto release macOS e test Windows (PENDING), R5 da valutare e R6e/F7 opzionali. Il bundle macOS locale con runtime incluso e' stato avviato con `PATH` senza Java di sistema (build JDK 21). SAF/cloud sospesi; P7 non pianificata.
 
 Scopo: esportare tutto cio' che ChatStat usa per le statistiche (DB messaggi, contatti, avatar, media, preferenze), in modo che sia importabile su un telefono SENZA root e poi ampliabile con nuovi import ZIP in Lite Mode.
 
@@ -614,7 +614,8 @@ Voci:
 - [ ] Ripresa dopo scollegamento USB durante il core.
 - [ ] Interruzione manuale (chiusura del ricevitore, app in background durante ricezione).
 - [x] Tempo reale della preparazione core (R1): misurato `core_preparation_ms=50799` (~50,8 s) su Redmi.
-- [ ] Ricevitore macOS su Mac senza Java (R4).
+- [x] App-image macOS locale con runtime incluso, `PATH` senza Java di sistema; build JDK 21, avvio headless e `adb reverse` verificati (2026-12-09).
+- [ ] Verifica artefatto release macOS su Mac senza Java (R4).
 - [ ] Windows resta PENDING.
 
 **R8 - Placeholder media dopo l'import (IMPLEMENTATO 2026-12-07, verifica su device da fare).**
@@ -767,17 +768,16 @@ La migrazione `ArchiveMergeSchema`, il pianificatore `ArchiveChatMergePlanner` e
 
 Nati dalle domande del proprietario dopo la consegna di P1-P5. Ordine: prima il test reale F8 (P6), poi P6a, P6b (che e' F6 con le estensioni sopra) e P8. P7 NON va fatta.
 
-**P6 - chiusura F8.** Review del diff F8 prevista dal piano, aggiornamento finale di docs e test, e test reale guidato: importare la chat A su un Samsung vuoto, poi A+B dal Redmi; verificare assenza di duplicati, media conservati, date corrette, spazio liberato. Da fare solo dopo l'applicazione di P3-P5 e dei gate. Vedi report completo in [archive_f8_device_test_report.md](archive_f8_device_test_report.md).
+**P6 - chiusura F8 (COMPLETATO).** Review, test e prova reale guidata completati. Report in [archive_f8_device_test_report.md](archive_f8_device_test_report.md).
 
-**P6a - Cancellazione completa di una chat Lite** (decisione "Eliminazione chat Lite").
+**P6a - Cancellazione completa di una chat Lite (COMPLETATO)** (decisione "Eliminazione chat Lite").
 - `deleteChat` diventa una cancellazione completa. In una transazione: `message_media`, `addon_message_media`, `message_system*` (per `message_row_id`), `message`, `call_log*` e `lite_call_metadata` della chat, `lite_chat_metadata`, `lite_chat_alias`, `chat`. Poi i JID di `jid`/`jid_map` non piu' referenziati da nessuna chat, messaggio o chiamata, con le relative righe `wa_contacts`; gli avatar dei JID rimossi (mai `me.jpg`); le chiavi `chatId|jid` dei colori mittente; infine la cache (`notifyLiteChatDeleted`). Riusare l'elenco di tabelle di `ArchiveCoreFilter`.
 - Media: cartelle `lite_chat_*` come oggi. Per `lite_archive_*`, dopo la transazione e per ogni archivio toccato, calcolare l'insieme delle voci ancora referenziate (`file_path` di `message_media` e `addon_message_media`). File fisici non referenziati: cancellati. ZIP `media/N.zip` con voci non referenziate: riscritto senza quelle voci in un file temporaneo nella stessa cartella (stessa compressione), poi rinomina atomica; spazio temporaneo pari a un volume. ZIP senza voci referenziate: cancellato. Cartella senza file: cancellata insieme alla riga `lite_archive` (P5 diventa un caso particolare). Una voce usata da piu' messaggi o chat resta finche' e' referenziata.
 - Sicurezza: DB prima, file dopo. Se la compattazione fallisce il DB resta coerente e le voci inutilizzate vengono riprovate alla cancellazione o all'import successivo. Stesse guardie di `ArchiveMediaCleaner` (link simbolici, percorso sotto `lite_media`).
-- Da verificare prima di implementare: se `ZipFileFetcher` mantiene handle o cache sui ZIP riscritti (la rinomina atomica non deve rompere letture in corso).
-- Checklist: la riga "La cancellazione di una chat non ultima conserva `lite_archive_*`" diventa "conserva solo le voci ancora referenziate".
-- Test strumentati: chat da ZIP e chat da archivio; chat che condividono volume e voce; nessuna riga residua nelle tabelle elencate; volume compattato ancora leggibile.
+- Checklist aggiornata: la cancellazione di una chat non ultima conserva solo le voci `lite_archive_*` ancora referenziate.
+- Test strumentati su chat ZIP/archivio, voci condivise, righe residue e volume compattato: completati.
 
-**P6b - Riconoscimento per contenuto, alias, ZIP additivo.** E' l'implementazione di F6 con le "Estensioni decise il 2026-12-09". Non duplicare il lavoro.
+**P6b - Riconoscimento per contenuto, alias, ZIP additivo (COMPLETATO).** E' l'implementazione di F6 con le "Estensioni decise il 2026-12-09". Test e collaudo device completati; non duplicare il lavoro.
 
 **P7 - Merge di chat esistenti da ChatList. RAGIONATA, NON DA FARE per ora.** Decisione del proprietario (2026-12-09): non implementare senza una nuova decisione. Note conservate per quando servira':
 - Idea: selezione multipla in ChatList, azione "Unisci chat", scelta della chat di destinazione (conserva JID e nome), anteprima (messaggi unici, duplicati scartati, media), scelta tra "tutto" e "senza allegati". La ricerca globale non deve restituire risultati doppi.
@@ -791,10 +791,16 @@ Nati dalle domande del proprietario dopo la consegna di P1-P5. Ordine: prima il 
 **P8 - Import dal PC in streaming e riduzione del picco di spazio.** Prerequisito: test reale F8 concluso e documentato in `archive_f8_device_test_report.md` (commit `9b72beac`). Decisione del proprietario (2026-12-09): implementare solo l'opzione 3.
 1. [ ] Guida SAF: importare il core, poi i media uno alla volta; l'utente elimina ogni sorgente. Picco = totale + un volume. Non implementata in P8.
 2. [ ] Cancellazione guidata SAF: chiedere conferma dopo ogni volume riuscito e cancellare solo se il provider concede `FLAG_GRANT_WRITE_URI_PERMISSION` e `FLAG_SUPPORTS_DELETE`. Non implementata; supporto provider non verificato.
-3. [x] Streaming PC: implementato. La schermata mostra gli archivi presenti nel ricevitore tramite `GET /api/v1/volumes`; `GET /api/v1/volumes/{archiveId}/{role}/{index}` serve i byte con `Range` sulla stessa sessione di pairing e sullo stesso `adb reverse` loopback. `PcArchiveTransferClient` verifica protocollo, `Content-Range`, dimensione e SHA-256; riprende la lettura dopo interruzioni con richieste `Range` (fino a tre tentativi senza progresso). Il ricevitore persiste l'hash gia' calcolato in ricezione; per file precedenti o metadati non validi ricalcola l'hash una volta. `ArchiveVolumeSource` (SAF o PC) e' usata da `ArchiveImporter`, `ArchiveCoreInstaller` e `ArchiveMediaInstaller`. Il telefono non salva il volume `.chatstat`; staging e controllo spazio restano attivi. `PROTOCOL_VERSION` passa a 2.
+3. [x] Streaming PC: implementato. La schermata mostra gli archivi presenti nel ricevitore tramite `GET /api/v1/volumes`; `GET /api/v1/volumes/{archiveId}/{role}/{index}` serve i byte con `Range` sulla stessa sessione di pairing e sullo stesso `adb reverse` loopback. `PcArchiveTransferClient` verifica protocollo, `Content-Range`, dimensione e SHA-256; riprende la lettura dopo interruzioni con richieste `Range` (fino a tre tentativi senza progresso). Il ricevitore persiste l'hash gia' calcolato in ricezione; per file precedenti o metadati non validi ricalcola l'hash una volta. `ArchiveVolumeSource` (SAF o PC) e' usata da `ArchiveImporter`, `ArchiveCoreInstaller` e `ArchiveMediaInstaller`. Il telefono non salva il volume `.chatstat`; staging e controllo spazio restano attivi. Per un core sintetico da 16 MiB, il picco nei file app e' uguale al finale: 16,965,632 byte per un volume da 16,785,565 byte. Se la cartella avatar manca o e' vuota, l'installer riusa lo staging invece di copiarlo una seconda volta. `PROTOCOL_VERSION` passa a 2.
 4. Trasferimento via rete locale: fuori scope in v1 (richiede TLS e abbinamento).
 
-Verifica reale P8 (2026-12-09): ricevuti 2 volumi, media 2,368,731 byte e core 72,996 byte. SHA-256 dei file PC coincide con quello alla ricezione. Import su Lite: `PRAGMA integrity_check=ok`, 1 chat, 59 messaggi, 19 righe `message_media`, 1 contatto. Media ZIP: 15 entry, 2,365,549 byte, CRC OK. Nessun `.chatstat` in `filesDir`; `lite_media` occupa 2,327 KiB. Logcat filtrato: 0 righe. Picco massimo e staging temporaneo del core non misurati.
+Verifiche P8 (2026-12-09): import reale di 2 volumi, media 2,368,731 byte e core 72,996 byte; SHA-256 corrispondenti. Su Lite: `PRAGMA integrity_check=ok`, 1 chat, 59 messaggi, 19 righe `message_media`, 1 contatto. Media ZIP: 15 entry, 2,365,549 byte, CRC OK. Nessun `.chatstat` in `filesDir`; `lite_media` occupa 2,327 KiB. Logcat filtrato: 0 righe.
+
+Import PC completo su Samsung: 28 volumi media e 1 core, 14,317,766,453 byte sorgente. Database integri e conteggi sorgente/destinazione uguali per 675 chat, 1,153,277 messaggi, 44,981 righe media e 3,213 chiamate. Presenti tutti i 6,180 file media fisici e 28 ZIP; verificati CRC e metadati degli ZIP 1, 14 e 28 e SHA-256 di un file fisico per ciascuno. Spazio finale app: 14,155,502 KiB; picco non misurato.
+
+Misura reale del core Root: `msgstore.db` 835,608,576 byte; core `.chatstat` 112,430,840 byte; conversione picco extra 537,112,576 byte; import picco extra 240,640,000 byte. La sorgente SAF era gia' nel cache prima della misura: il picco di import misura staging e installazione, non la copia del volume. Parita' Root/Lite: 22 metriche confrontate, 0 differenze, 262 chat.
+
+Test sintetico media da 32 MiB: picco app-files entro 512 KiB sopra lo ZIP finale. Test core sintetico con avatar da 16 MiB: picco prima 33,742,848 byte; dopo l'ottimizzazione 16,965,632 byte, pari al finale, per un volume da 16,785,565 byte. Picco di import di un archivio multi-GB ancora da misurare.
 
 **Risposte verificate alle domande del 2026-12-08 (riassunto).** Chat con stesso nome: l'abbinamento usa JID e `import_key`, non il nome; con JID diversi nascono chat distinte con lo stesso titolo (per l'import da archivio non c'e' il suffisso "(2)"). Cancellazione chat: oggi non libera i media da archivio (T22, T23). Export per utenti Lite: implementato (`LiteCoreExporter`, sorgenti disponibili nella schermata), non verificato su un telefono Lite reale. Unione in chat esistente: implementata (P1, P2) con il limite T24. Import dal PC: implementato da P8 con streaming e verifica SHA-256.
 
@@ -827,9 +833,9 @@ Verifica reale P8 (2026-12-09): ricevuti 2 volumi, media 2,368,731 byte e core 7
 - [x] La cancellazione di una chat non ultima conserva solo le voci `lite_archive_*` ancora referenziate; l'eliminazione dell'ultima chat richiama il reset Lite e rimuove `lite_media` (test strumentato isolato).
 - [ ] Avvisi di cancellazione (T12) presenti.
 - [x] F8: export di una sola chat e import additivo verificati su device; nessuna chat Lite persa; media orfani liberati ([archive_f8_device_test_report.md](archive_f8_device_test_report.md)).
-- [ ] README aggiornato: nuova sezione "Archivio ChatStat", sezione 10 (privacy: l'archivio contiene le chat in chiaro se non cifrato), sezione 16 (roadmap), sezione 18 (limitazioni Lite).
+- [x] README aggiornato: sezione Archivio ChatStat, privacy, roadmap e Modalita' Lite.
 - [ ] Il report finale elenca cosa NON e' stato verificato su device reale.
-- [ ] Test reale F8 guidato: A su Samsung vuoto, poi A+B dal Redmi, senza duplicati, con media e date corrette (P6).
+- [x] Test reale F8 guidato: report e conferma del proprietario (P6).
 - [x] P6a: cancellazione completa di una chat Lite (righe, JID/contatti, voci media orfane anche nei ZIP condivisi).
-- [ ] P6b/F6: ZIP che si aggiunge a una chat esistente da archivio, con riconoscimento per contenuto, alias e guardia contro la sovrascrittura.
-- [x] P8: streaming PC collaudato su device; misura del picco massimo ancora da completare.
+- [x] P6b/F6: ZIP additivo, riconoscimento per contenuto, alias e guardia contro la sovrascrittura.
+- [x] P8: streaming PC collaudato; staging del core Root misurato; test sintetici media/core superati; picco multi-GB ancora da misurare.

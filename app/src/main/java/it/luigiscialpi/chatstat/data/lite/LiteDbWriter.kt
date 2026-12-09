@@ -993,7 +993,13 @@ class LiteDbWriter
             if (!tableExists(db, "call_log")) return
             val assignedFilter =
                 if (tableExists(db, "lite_call_metadata")) {
-                    "NOT EXISTS (SELECT 1 FROM lite_call_metadata WHERE call_id = call_log._id) AND "
+                    val unownedFilter =
+                        if (tableExists(db, "lite_unowned_call_metadata")) {
+                            "AND NOT EXISTS (SELECT 1 FROM lite_unowned_call_metadata WHERE call_id = call_log._id) "
+                        } else {
+                            ""
+                        }
+                    "NOT EXISTS (SELECT 1 FROM lite_call_metadata WHERE call_id = call_log._id) $unownedFilter AND "
                 } else {
                     ""
                 }

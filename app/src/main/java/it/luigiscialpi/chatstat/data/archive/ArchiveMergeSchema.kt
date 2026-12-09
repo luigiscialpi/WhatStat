@@ -47,6 +47,17 @@ internal object ArchiveMergeSchema {
                 )
                 database.execSQL(
                     """
+                    CREATE TABLE IF NOT EXISTS lite_unowned_call_metadata (
+                        call_id INTEGER PRIMARY KEY,
+                        archive_id TEXT NOT NULL,
+                        source_call_id INTEGER NOT NULL,
+                        root_call_id INTEGER,
+                        UNIQUE (archive_id, source_call_id)
+                    )
+                    """.trimIndent(),
+                )
+                database.execSQL(
+                    """
                     CREATE TABLE IF NOT EXISTS lite_chat_alias (
                         import_key TEXT PRIMARY KEY,
                         chat_id INTEGER NOT NULL

@@ -74,6 +74,60 @@ class ArchiveDatabaseMergerTest {
     }
 
     @Test
+    fun keepsUnownedCallsGlobalAndDeduplicatesOnRepeatedArchiveMerge() {
+        val source = createSource(includeB = true)
+        try {
+            SQLiteDatabase.openDatabase(source.absolutePath, null, SQLiteDatabase.OPEN_READWRITE).use { database ->
+                database.execSQL("INSERT INTO jid (_id, raw_string) VALUES (9, 'unmatched@s.whatsapp.net')")
+                database.execSQL("INSERT INTO call_log (_id, jid_row_id, timestamp) VALUES (29, 9, 30)")
+            }
+            SQLiteDatabase.create(null).use { database ->
+                createTarget(database)
+                attach(database, source)
+                val decisions =
+                    listOf(
+                        ArchiveChatDecision(10, ArchiveChatAction.ADD),
+                        ArchiveChatDecision(20, ArchiveChatAction.ADD),
+                    )
+                database.beginTransaction()
+                try {
+                    ArchiveDatabaseMerger.merge(
+                        database,
+                        ArchiveSource.ROOT,
+                        decisions,
+                        createdAtMs = 100,
+                        archiveId = "archive-id",
+                        includeUnownedCalls = true,
+                    )
+                    database.setTransactionSuccessful()
+                } finally {
+                    database.endTransaction()
+                }
+                database.execSQL("CREATE TEMP TABLE archive_source_call_owner (call_id INTEGER PRIMARY KEY, chat_id INTEGER NOT NULL)")
+                database.beginTransaction()
+                try {
+                    ArchiveCallMerger.mergeUnownedCalls(database, "archive-id", ArchiveSource.ROOT)
+                    database.setTransactionSuccessful()
+                } finally {
+                    database.endTransaction()
+                }
+                assertEquals(3L, scalar(database, "SELECT COUNT(*) FROM call_log"))
+                assertEquals(1L, scalar(database, "SELECT COUNT(*) FROM lite_unowned_call_metadata"))
+                assertEquals(
+                    1L,
+                    scalar(
+                        database,
+                        "SELECT COUNT(*) FROM call_log WHERE jid_row_id = " +
+                            "(SELECT _id FROM jid WHERE raw_string = 'unmatched@s.whatsapp.net')",
+                    ),
+                )
+            }
+        } finally {
+            source.delete()
+        }
+    }
+
+    @Test
     fun allowsDistinctAccountsAndReplacesOnlyConfirmedChat() {
         val source = createSource(includeB = true)
         try {

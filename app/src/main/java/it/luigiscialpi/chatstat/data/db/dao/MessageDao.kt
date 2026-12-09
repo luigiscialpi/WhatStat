@@ -1516,13 +1516,25 @@ class MessageDao
                         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'lite_call_metadata'",
                         null,
                     ).use { it.moveToFirst() }
+                val hasUnownedCallMetadata =
+                    db.rawQuery(
+                        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'lite_unowned_call_metadata'",
+                        null,
+                    ).use { it.moveToFirst() }
                 if (hasCallMetadata) {
+                    val unownedFilter =
+                        if (hasUnownedCallMetadata) {
+                            "AND NOT EXISTS (SELECT 1 FROM lite_unowned_call_metadata AS unowned WHERE unowned.call_id = cl._id)"
+                        } else {
+                            ""
+                        }
                     conditions.add(
                         """
                         (
                             EXISTS (SELECT 1 FROM lite_call_metadata AS metadata WHERE metadata.call_id = cl._id AND metadata.chat_id = ?)
                             OR (
                                 NOT EXISTS (SELECT 1 FROM lite_call_metadata AS metadata WHERE metadata.call_id = cl._id)
+                                $unownedFilter
                                 AND EXISTS (
                                     SELECT 1 FROM chat c
                                     WHERE c._id = ?

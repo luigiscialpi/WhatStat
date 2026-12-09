@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.net.Uri
 import android.os.StatFs
-import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import it.luigiscialpi.chatstat.data.archive.ArchiveCoreBuilder
@@ -81,7 +80,7 @@ class DeviceCoreExportTest {
             val liteDatabase = LiteDatabase(sandboxContext, telemetry)
 
             try {
-                report.line("msgstore.db byte: ${File(context.filesDir, "msgstore.db").length()}")
+                report.line("root_db_bytes=${File(context.filesDir, "msgstore.db").length()}")
                 val exporter = createExporter(telemetry)
                 val freeBefore = freeBytes()
                 var lowestFree = freeBefore
@@ -92,22 +91,18 @@ class DeviceCoreExportTest {
                             delay(SAMPLE_MILLIS)
                         }
                     }
-                var started = SystemClock.elapsedRealtime()
                 val core: PreparedCoreArchive =
                     try {
                         exporter.prepareCore(ArchiveSource.ROOT)
                     } finally {
                         sampler.cancelAndJoin()
                     }
-                report.line("conversione secondi: ${secondsSince(started)}")
-                report.line("conversione picco spazio byte: ${freeBefore - lowestFree}")
+                report.line("core_conversion_peak_extra_bytes=${freeBefore - lowestFree}")
 
                 core.use {
-                    report.line("avvisi: ${core.manifest.warnings}")
+                    report.line("warning_count=${core.manifest.warnings.size}")
                     val volume = File(sandbox, "core.chatstat")
-                    started = SystemClock.elapsedRealtime()
                     volume.outputStream().use { output -> exporter.writeCore(core, output) }
-                    report.line("scrittura core secondi: ${secondsSince(started)}")
                     report.line("core byte: ${volume.length()}")
 
                     val installer =
@@ -120,19 +115,31 @@ class DeviceCoreExportTest {
                             PcArchiveTransferClient(),
                         )
                     val header = volume.inputStream().use { input -> ArchiveHeader.readFrom(input) }
-                    started = SystemClock.elapsedRealtime()
+                    val importFreeBefore = freeBytes()
+                    var lowestImportFree = importFreeBefore
+                    val importSampler =
+                        launch(Dispatchers.IO) {
+                            while (isActive) {
+                                lowestImportFree = minOf(lowestImportFree, freeBytes())
+                                delay(SAMPLE_MILLIS)
+                            }
+                        }
                     val imported =
-                        installer.importCore(
-                            ArchiveVolumeDocument(
-                                ArchiveVolumeSource.Saf(Uri.fromFile(volume)),
-                                volume.name,
-                                header,
-                                volume.length(),
-                            ),
-                            replaceExistingLite = false,
-                        )
+                        try {
+                            installer.importCore(
+                                ArchiveVolumeDocument(
+                                    ArchiveVolumeSource.Saf(Uri.fromFile(volume)),
+                                    volume.name,
+                                    header,
+                                    volume.length(),
+                                ),
+                                replaceExistingLite = false,
+                            )
+                        } finally {
+                            importSampler.cancelAndJoin()
+                        }
                     liteDatabase.close()
-                    report.line("import secondi: ${secondsSince(started)}")
+                    report.line("core_import_peak_extra_bytes=${importFreeBefore - lowestImportFree}")
                     assertEquals(core.snapshot.counts, imported.counts)
 
                     compare(report, core.manifest.warnings, sandboxFiles)
@@ -153,17 +160,17 @@ class DeviceCoreExportTest {
             val code = arguments.getString("chatstatCode")
             assumeTrue("Pass -e chatstatPort and -e chatstatCode", port != null && code != null)
             val report = DeviceReport("send.txt")
-            val started = SystemClock.elapsedRealtime()
 
             PcArchiveTransferClient().openSession(requireNotNull(port), requireNotNull(code)).use { session ->
                 val result = createExporter(createTelemetry()).sendCoreToPc(session, ArchiveSource.ROOT)
 
-                report.line("archiveId: ${result.manifest.archiveId}")
+                report.line("archive_id_present=1")
                 report.line("byte inviati: ${result.transfer.bytesSent}")
                 report.line("sha256: ${result.transfer.sha256}")
                 report.line("duplicato: ${result.transfer.duplicate}")
-                report.line("conteggi: ${result.manifest.counts}")
-                report.line("secondi totali: ${secondsSince(started)}")
+                report.line("chats=${result.manifest.counts.chats}")
+                report.line("messages=${result.manifest.counts.messages}")
+                report.line("media_files=${result.manifest.counts.mediaFiles}")
             }
         }
 
@@ -195,7 +202,7 @@ class DeviceCoreExportTest {
         val mergedChats = warnings.any { it.startsWith("Chats merged") }
         val differences = mutableListOf<String>()
 
-        report.line("metrica | root | lite importato | esito")
+        var comparedMetrics = 0
         (root.metrics.keys + lite.metrics.keys).forEach { name ->
             val before = root.metrics[name]
             val after = lite.metrics[name]
@@ -207,16 +214,19 @@ class DeviceCoreExportTest {
                     informative -> "INFO"
                     else -> "DIFF"
                 }
+            comparedMetrics++
             if (outcome == "DIFF") differences += name
-            report.line("$name | $before | $after | $outcome")
         }
 
         val differingChats =
             (root.perChat.keys + lite.perChat.keys).count { root.perChat[it] != lite.perChat[it] }
-        report.line("chat con conteggi diversi: $differingChats su ${root.perChat.size}")
+        report.line("metriche_confrontate=$comparedMetrics")
+        report.line("metriche_diverse=${differences.size}")
+        report.line("chat_con_conteggi_diversi=$differingChats")
+        report.line("chat_totali=${root.perChat.size}")
         if (differingChats > 0 && !mergedChats) differences += "conteggi per chat"
 
-        assertTrue("Root and imported Lite differ: $differences", differences.isEmpty())
+        assertTrue("Root and imported Lite differ: ${differences.size} metrics", differences.isEmpty())
     }
 
     private fun createTelemetry(): TelemetryRepository {
@@ -234,8 +244,6 @@ class DeviceCoreExportTest {
         )
 
     private fun freeBytes(): Long = StatFs(context.cacheDir.absolutePath).availableBytes
-
-    private fun secondsSince(startedMillis: Long): String = "%.1f".format((SystemClock.elapsedRealtime() - startedMillis) / 1000.0)
 
     private companion object {
         const val SAMPLE_MILLIS = 200L

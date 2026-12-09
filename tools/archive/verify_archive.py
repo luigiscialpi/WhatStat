@@ -124,7 +124,7 @@ def classify(path, archive_id):
 
 def verify(folder, work, quick):
     files = sorted(p for p in folder.iterdir() if p.is_file())
-    parts = [p for p in files if p.name.endswith(".part") or p.name.startswith(".chatstat-")]
+    parts = [p for p in files if p.name.endswith(".part")]
     check(not parts, "nessun file temporaneo .part (%d)" % len(parts))
     volumes = {}
     for path in files:

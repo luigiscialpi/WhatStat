@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Intent
 import android.net.Uri
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import dagger.hilt.android.AndroidEntryPoint
 import it.luigiscialpi.chatstat.MainActivity
@@ -54,6 +55,7 @@ class ArchiveImportService : Service() {
 
         private const val CHANNEL_ID = SetupService.CHANNEL_ID
         private const val NOTIFICATION_ID = 1004
+        private const val TAG = "ArchiveImportService"
     }
 
     override fun onCreate() {
@@ -168,6 +170,12 @@ class ArchiveImportService : Service() {
                     )
                     throw e
                 } catch (e: Exception) {
+                    val frames =
+                        e.stackTrace.take(4).joinToString("|") {
+                            "${it.className}.${it.methodName}:${it.lineNumber}"
+                        }
+                    val cause = e.cause?.javaClass?.simpleName ?: "none"
+                    Log.e(TAG, "archive_import_failed type=${e.javaClass.simpleName} cause=$cause frames=$frames")
                     ArchiveImportStatus.publish(ArchiveImportJobState.Failed(e))
                 } finally {
                     passphrase?.fill('\u0000')

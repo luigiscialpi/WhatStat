@@ -20,6 +20,8 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.util.UUID
 import java.util.zip.ZipInputStream
 import javax.inject.Inject
@@ -364,8 +366,16 @@ class ArchiveCoreInstaller
             overwriteExisting: Boolean,
         ): File {
             val currentAvatars = File(context.filesDir, "avatars")
-            if (currentAvatars.exists() && !currentAvatars.isDirectory) {
+            val currentAvatarsPath = currentAvatars.toPath()
+            if (Files.isSymbolicLink(currentAvatarsPath) ||
+                (Files.exists(currentAvatarsPath, LinkOption.NOFOLLOW_LINKS) && !currentAvatars.isDirectory)
+            ) {
                 throw IOException("Avatar path is not a directory")
+            }
+            if (!Files.exists(currentAvatarsPath, LinkOption.NOFOLLOW_LINKS) ||
+                currentAvatars.listFiles()?.isEmpty() == true
+            ) {
+                return importedAvatars
             }
 
             val mergedAvatars = File(stagingRoot, "avatars-install")

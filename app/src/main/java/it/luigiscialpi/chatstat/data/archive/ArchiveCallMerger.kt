@@ -4,6 +4,69 @@ import android.database.sqlite.SQLiteDatabase
 import java.io.IOException
 
 internal object ArchiveCallMerger {
+    fun mergeUnownedCalls(
+        database: SQLiteDatabase,
+        archiveId: String,
+        source: ArchiveSource,
+    ) {
+        val sourceHasUnownedMetadata =
+            database.rawQuery(
+                "SELECT 1 FROM archive_source.sqlite_master WHERE type = 'table' AND name = 'lite_unowned_call_metadata'",
+                null,
+            ).use { it.moveToFirst() }
+        val rootId =
+            when {
+                source == ArchiveSource.ROOT -> "call._id"
+                sourceHasUnownedMetadata -> "(SELECT root_call_id FROM archive_source.lite_unowned_call_metadata WHERE call_id = call._id)"
+                else -> "NULL"
+            }
+        val rootDedupFilter =
+            if (source == ArchiveSource.ROOT || sourceHasUnownedMetadata) {
+                """
+                AND NOT EXISTS (
+                    SELECT 1 FROM main.lite_unowned_call_metadata AS metadata WHERE metadata.root_call_id = $rootId
+                )
+                AND NOT EXISTS (
+                    SELECT 1 FROM main.lite_call_metadata AS metadata WHERE metadata.root_call_id = $rootId
+                )
+                """.trimIndent()
+            } else {
+                ""
+            }
+        val offset = scalar(database, "SELECT COALESCE(MAX(_id), 0) FROM main.call_log")
+        val maxSourceId = scalar(database, "SELECT COALESCE(MAX(_id), 0) FROM archive_source.call_log")
+        if (maxSourceId > Long.MAX_VALUE - offset) throw IOException("Archive call IDs cannot be remapped safely")
+        database.execSQL(
+            "CREATE TEMP TABLE archive_call_merge_map (old_id INTEGER PRIMARY KEY, new_id INTEGER NOT NULL, root_id INTEGER)",
+        )
+        try {
+            database.execSQL(
+                """
+                INSERT INTO archive_call_merge_map (old_id, new_id, root_id)
+                SELECT call._id, ? + call._id, $rootId
+                FROM archive_source.call_log AS call
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM main.lite_unowned_call_metadata AS metadata
+                    WHERE metadata.archive_id = ? AND metadata.source_call_id = call._id
+                )
+                $rootDedupFilter
+                """.trimIndent(),
+                arrayOf(offset, archiveId),
+            )
+            copyCalls(database)
+            copyParticipants(database)
+            database.execSQL(
+                """
+                INSERT INTO main.lite_unowned_call_metadata (call_id, archive_id, source_call_id, root_call_id)
+                SELECT new_id, ?, old_id, root_id FROM archive_call_merge_map
+                """.trimIndent(),
+                arrayOf(archiveId),
+            )
+        } finally {
+            database.execSQL("DROP TABLE temp.archive_call_merge_map")
+        }
+    }
+
     fun mergeChat(
         database: SQLiteDatabase,
         incomingChatId: Long,
@@ -83,6 +146,19 @@ internal object ArchiveCallMerger {
                 """.trimIndent(),
                 arrayOf(targetChatId, targetChatId),
             )
+            database.execSQL(
+                """
+                UPDATE archive_call_merge_map
+                SET new_id = (
+                    SELECT metadata.call_id FROM main.lite_unowned_call_metadata AS metadata
+                    WHERE metadata.root_call_id = archive_call_merge_map.root_id
+                )
+                WHERE root_id > 0 AND EXISTS (
+                    SELECT 1 FROM main.lite_unowned_call_metadata AS metadata
+                    WHERE metadata.root_call_id = archive_call_merge_map.root_id
+                )
+                """.trimIndent(),
+            )
             copyCalls(database)
             copyParticipants(database)
             database.execSQL(
@@ -91,6 +167,10 @@ internal object ArchiveCallMerger {
                 SELECT new_id, ?, CASE WHEN root_id > 0 THEN root_id ELSE NULL END FROM archive_call_merge_map
                 """.trimIndent(),
                 arrayOf(targetChatId),
+            )
+            database.execSQL(
+                "DELETE FROM main.lite_unowned_call_metadata WHERE call_id IN " +
+                    "(SELECT new_id FROM archive_call_merge_map)",
             )
         } finally {
             database.execSQL("DROP TABLE temp.archive_call_merge_map")

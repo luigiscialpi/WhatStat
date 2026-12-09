@@ -23,11 +23,13 @@ internal object ArchiveDatabaseMerger {
         source: ArchiveSource,
         decisions: List<ArchiveChatDecision>,
         createdAtMs: Long,
+        archiveId: String = "",
+        includeUnownedCalls: Boolean = false,
     ) {
         if (!database.inTransaction()) throw IOException("Archive database merge requires a staging transaction")
         if (createdAtMs < 0) throw IOException("Archive creation timestamp is invalid")
         validateDecisions(database, decisions)
-        if (decisions.all { it.action == ArchiveChatAction.SKIP }) return
+        if (decisions.all { it.action == ArchiveChatAction.SKIP } && !includeUnownedCalls) return
         database.execSQL("CREATE TEMP TABLE archive_accepted_chat (id INTEGER PRIMARY KEY)")
         try {
             database.compileStatement("INSERT INTO archive_accepted_chat (id) VALUES (?)").use { statement ->
@@ -36,8 +38,8 @@ internal object ArchiveDatabaseMerger {
                     statement.executeInsert()
                 }
             }
-            prepareCallOwners(database)
-            copyRequiredJids(database)
+            prepareCallOwners(database, includeUnownedCalls)
+            copyRequiredJids(database, includeUnownedCalls)
             database.execSQL("CREATE INDEX main.archive_message_merge_identity ON message (chat_row_id, key_id, from_me)")
             try {
                 decisions.filter { it.action != ArchiveChatAction.SKIP }.forEach { decision ->
@@ -60,6 +62,9 @@ internal object ArchiveDatabaseMerger {
                     )
                     ArchiveCallMerger.mergeChat(database, decision.incomingChatId, targetChatId, source)
                     updateChat(database, targetChatId, decision, createdAtMs)
+                }
+                if (includeUnownedCalls) {
+                    ArchiveCallMerger.mergeUnownedCalls(database, archiveId, source)
                 }
             } finally {
                 database.execSQL("DROP INDEX main.archive_message_merge_identity")
@@ -102,7 +107,10 @@ internal object ArchiveDatabaseMerger {
         }
     }
 
-    private fun prepareCallOwners(database: SQLiteDatabase) {
+    private fun prepareCallOwners(
+        database: SQLiteDatabase,
+        allowUnownedCalls: Boolean,
+    ) {
         database.execSQL("CREATE TEMP TABLE archive_source_call_owner (call_id INTEGER PRIMARY KEY, chat_id INTEGER NOT NULL)")
         if (tableExists(database, "archive_source", "lite_call_metadata")) {
             val invalid =
@@ -121,6 +129,12 @@ internal object ArchiveDatabaseMerger {
                     "SELECT call_id, chat_id FROM archive_source.lite_call_metadata",
             )
         }
+        val sourceUnownedFilter =
+            if (tableExists(database, "archive_source", "lite_unowned_call_metadata")) {
+                "AND NOT EXISTS (SELECT 1 FROM archive_source.lite_unowned_call_metadata AS unowned WHERE unowned.call_id = call._id)"
+            } else {
+                ""
+            }
         database.execSQL(
             """
             INSERT INTO archive_source_call_owner (call_id, chat_id)
@@ -129,6 +143,7 @@ internal object ArchiveDatabaseMerger {
             JOIN archive_source.chat AS chat ON chat.jid_row_id =
                 CASE WHEN call.group_jid_row_id > 0 THEN call.group_jid_row_id ELSE call.jid_row_id END
             WHERE NOT EXISTS (SELECT 1 FROM archive_source_call_owner AS owner WHERE owner.call_id = call._id)
+              $sourceUnownedFilter
             GROUP BY call._id HAVING COUNT(*) = 1
             """.trimIndent(),
         )
@@ -141,10 +156,15 @@ internal object ArchiveDatabaseMerger {
                   AND EXISTS (SELECT 1 FROM archive_accepted_chat)
                 """.trimIndent(),
             )
-        if (ambiguous > 0) throw IOException("Archive contains calls with ambiguous chat ownership: $ambiguous")
+        if (ambiguous > 0 && !allowUnownedCalls) {
+            throw IOException("Archive contains calls with ambiguous chat ownership: $ambiguous")
+        }
     }
 
-    private fun copyRequiredJids(database: SQLiteDatabase) {
+    private fun copyRequiredJids(
+        database: SQLiteDatabase,
+        includeUnownedCalls: Boolean,
+    ) {
         database.execSQL("CREATE TEMP TABLE archive_merge_jid (id INTEGER PRIMARY KEY)")
         val selections =
             listOf(
@@ -164,7 +184,24 @@ internal object ArchiveDatabaseMerger {
                 "SELECT participant.jid_row_id AS id FROM archive_source.call_log_participant_v3 AS participant " +
                     "JOIN archive_source_call_owner AS owner ON owner.call_id = participant.call_log_row_id " +
                     "JOIN archive_accepted_chat AS accepted ON accepted.id = owner.chat_id",
+                if (includeUnownedCalls) {
+                    "SELECT call.jid_row_id AS id FROM archive_source.call_log AS call"
+                } else {
+                    null
+                },
+                if (includeUnownedCalls) {
+                    "SELECT call.group_jid_row_id AS id FROM archive_source.call_log AS call"
+                } else {
+                    null
+                },
+                if (includeUnownedCalls) {
+                    "SELECT participant.jid_row_id AS id FROM archive_source.call_log_participant_v3 AS participant " +
+                        "JOIN archive_source.call_log AS call ON call._id = participant.call_log_row_id"
+                } else {
+                    null
+                },
             )
+                .filterNotNull()
         selections.forEach { selection ->
             database.execSQL("INSERT OR IGNORE INTO archive_merge_jid (id) SELECT id FROM ($selection) WHERE id > 0")
         }

@@ -355,7 +355,14 @@ class ArchiveAdditiveImporter
                 try {
                     database.beginTransaction()
                     try {
-                        ArchiveDatabaseMerger.merge(database, manifest.source, decisions, manifest.createdAtMs)
+                        ArchiveDatabaseMerger.merge(
+                            database,
+                            manifest.source,
+                            decisions,
+                            manifest.createdAtMs,
+                            manifest.archiveId,
+                            manifest.scope == ArchiveScope.ALL,
+                        )
                         recordArchive(database, manifest)
                         database.setTransactionSuccessful()
                     } finally {
