@@ -153,7 +153,33 @@ jobs:
         run: |
           PROTOCOL="$(grep -oP 'PROTOCOL_VERSION = \K[0-9]+' pc-receiver/src/main/kotlin/it/luigiscialpi/chatstat/receiver/PcTransferReceiver.kt)"
           VERSION="${GITHUB_REF_NAME#receiver-v}"
+          printf 'Receiver protocol version: %s\n\n' "$PROTOCOL" > release-notes.md
+          cat >> release-notes.md <<'EOF'
+          ## macOS
+
+          The Mac app is ad-hoc signed but not notarized by Apple. Only open files downloaded from this repository; do not bypass malware warnings.
+
+          1. Try to open the app and dismiss the warning.
+          2. Open System Settings > Privacy & Security, then select Open Anyway.
+          3. If needed, after moving the app to Applications, use Terminal:
+
+          ```bash
+          xattr -dr com.apple.quarantine /Applications/ChatStatReceiver.app
+          ```
+
+          L'app Mac ha una firma ad-hoc, ma non e' notarizzata da Apple. Apri solo file scaricati da questo repository; non ignorare avvisi di malware.
+
+          1. Prova ad aprire l'app e chiudi l'avviso.
+          2. Apri Impostazioni di Sistema > Privacy e sicurezza e seleziona Apri comunque.
+          3. Se necessario, dopo aver spostato l'app in Applicazioni, usa Terminale:
+
+          ```bash
+          xattr -dr com.apple.quarantine /Applications/ChatStatReceiver.app
+          ```
+
+          The Windows app is unsigned. Check the .sha256 files after download.
+          EOF
           gh release create "v$VERSION" out/* \
             --repo "$RELEASE_REPO" \
             --title "ChatStat PC Receiver $VERSION" \
-            --notes "Receiver protocol version: $PROTOCOL. Not signed: see the instructions in the app. Check the .sha256 files after download."
+            --notes-file release-notes.md

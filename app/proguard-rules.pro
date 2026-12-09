@@ -12,6 +12,8 @@
 # ── libsu ─────────────────────────────────────────────────────────
 -keep class com.topjohnwu.superuser.** { *; }
 -keep class com.topjohnwu.superuser.internal.** { *; }
+# libsu instantiates this class reflectively in the root process.
+-keep class it.luigiscialpi.chatstat.data.root.RootFileSystemRootService { public <init>(); }
 
 # ── Vico Charts ───────────────────────────────────────────────────
 -keep class com.patrykandpatrick.vico.** { *; }
