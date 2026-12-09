@@ -2,9 +2,13 @@ package it.luigiscialpi.chatstat.data.lite
 
 import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
+import it.luigiscialpi.chatstat.data.archive.ArchiveCoreFilter
+import it.luigiscialpi.chatstat.data.archive.ArchiveMediaCleaner
+import it.luigiscialpi.chatstat.data.preferences.SenderColorOverrideStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.nio.file.Files
 import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -14,7 +18,10 @@ class LiteDbWriter
     @Inject
     constructor(
         private val liteDatabase: LiteDatabase,
+        private val senderColorOverrideStore: SenderColorOverrideStore?,
     ) {
+        constructor(liteDatabase: LiteDatabase) : this(liteDatabase, null)
+
         /**
          * Scrive una chat importata nel DB Lite.
          * Gestisce: jid, chat, message, message_media.
@@ -397,25 +404,53 @@ class LiteDbWriter
             }
         }
 
-        suspend fun deleteChat(chatId: Long) =
+        suspend fun deleteChat(chatId: Long) {
+            var touchedLiteChatFolders = emptySet<String>()
+            var touchedArchiveFolders = emptySet<String>()
+            var removedJids = emptySet<String>()
+
             withContext(Dispatchers.IO) {
                 val db = liteDatabase.getOrCreate()
-                val obsoleteMediaFolders = getChatMediaFolders(db, chatId)
+                val chatIdArg = arrayOf(chatId.toString())
                 db.beginTransaction()
                 try {
-                    db.delete(
-                        "message_media",
-                        "message_row_id IN (SELECT _id FROM message WHERE chat_row_id = ?)",
-                        arrayOf(chatId.toString()),
-                    )
-                    db.delete("message", "chat_row_id = ?", arrayOf(chatId.toString()))
-                    db.delete("chat", "_id = ?", arrayOf(chatId.toString()))
+                    val mediaFolders = collectChatMediaFolders(db, chatId)
+                    touchedLiteChatFolders = mediaFolders.liteChatFolders
+                    touchedArchiveFolders = mediaFolders.archiveFolders
+
+                    ArchiveCoreFilter.MESSAGE_CHILD_TABLES.forEach { table ->
+                        if (tableExists(db, table)) {
+                            db.delete(
+                                table,
+                                "message_row_id IN (SELECT _id FROM message WHERE chat_row_id = ?)",
+                                chatIdArg,
+                            )
+                        }
+                    }
+                    db.delete("message", "chat_row_id = ?", chatIdArg)
+                    deleteChatCalls(db, chatId)
+                    if (tableExists(db, "lite_chat_metadata")) {
+                        db.delete("lite_chat_metadata", "chat_id = ?", chatIdArg)
+                    }
+                    if (tableExists(db, "lite_chat_alias")) {
+                        db.delete("lite_chat_alias", "chat_id = ?", chatIdArg)
+                    }
+                    db.delete("chat", "_id = ?", chatIdArg)
+                    deleteOrphanCalls(db)
+                    removedJids = ArchiveCoreFilter.pruneJids(db)
                     db.setTransactionSuccessful()
                 } finally {
                     db.endTransaction()
                 }
-                cleanupMediaFolders(obsoleteMediaFolders)
+
+                deleteRemovedContacts(removedJids)
+                deleteRemovedAvatars(removedJids)
+                cleanupLiteChatFolders(db, touchedLiteChatFolders)
             }
+
+            senderColorOverrideStore?.removeByChatId(chatId)
+            ArchiveMediaCleaner(liteDatabase).cleanupTouchedArchives(touchedArchiveFolders)
+        }
 
         /**
          * Rinomina una chat aggiornando solo il campo [subject] (nome visualizzato).
@@ -531,33 +566,153 @@ class LiteDbWriter
             db.update("chat", values, "_id = ?", arrayOf(chatId.toString()))
         }
 
-        private fun getChatMediaFolders(
+        private fun deleteChatCalls(
             db: SQLiteDatabase,
             chatId: Long,
-        ): Set<String> {
-            val cursor =
+        ) {
+            if (!tableExists(db, "lite_call_metadata")) return
+            val chatIdArg = arrayOf(chatId.toString())
+            if (tableExists(db, "call_log_participant_v3")) {
+                db.execSQL(
+                    "DELETE FROM call_log_participant_v3 WHERE call_log_row_id IN " +
+                        "(SELECT call_id FROM lite_call_metadata WHERE chat_id = ?)",
+                    arrayOf(chatId),
+                )
+            }
+            if (tableExists(db, "call_log")) {
+                db.execSQL(
+                    "DELETE FROM call_log WHERE _id IN (SELECT call_id FROM lite_call_metadata WHERE chat_id = ?)",
+                    arrayOf(chatId),
+                )
+            }
+            db.delete("lite_call_metadata", "chat_id = ?", chatIdArg)
+        }
+
+        private fun deleteOrphanCalls(db: SQLiteDatabase) {
+            if (!tableExists(db, "call_log")) return
+            val assignedFilter =
+                if (tableExists(db, "lite_call_metadata")) {
+                    "NOT EXISTS (SELECT 1 FROM lite_call_metadata WHERE call_id = call_log._id) AND "
+                } else {
+                    ""
+                }
+            db.execSQL(
+                "DELETE FROM call_log WHERE $assignedFilter NOT EXISTS " +
+                    "(SELECT 1 FROM chat WHERE chat.jid_row_id = " +
+                    "CASE WHEN call_log.group_jid_row_id > 0 THEN call_log.group_jid_row_id ELSE call_log.jid_row_id END)",
+            )
+            if (tableExists(db, "call_log_participant_v3")) {
+                db.execSQL("DELETE FROM call_log_participant_v3 WHERE call_log_row_id NOT IN (SELECT _id FROM call_log)")
+            }
+        }
+
+        private fun deleteRemovedContacts(removedJids: Set<String>) {
+            if (removedJids.isEmpty()) return
+            val waDb = liteDatabase.getWaDb()
+            waDb.beginTransaction()
+            try {
+                waDb.compileStatement("DELETE FROM wa_contacts WHERE jid = ?").use { stmt ->
+                    removedJids.forEach { jid ->
+                        stmt.bindString(1, jid)
+                        stmt.executeUpdateDelete()
+                    }
+                }
+                waDb.setTransactionSuccessful()
+            } finally {
+                waDb.endTransaction()
+            }
+        }
+
+        private fun deleteRemovedAvatars(removedJids: Set<String>) {
+            if (removedJids.isEmpty()) return
+            val avatarDir = File(liteDatabase.filesDir, "avatars")
+            if (Files.isSymbolicLink(avatarDir.toPath()) || !avatarDir.isDirectory) return
+            val canonicalAvatarDir = avatarDir.canonicalFile
+            removedJids.forEach { jid ->
+                if (jid.isBlank() || '/' in jid || '\\' in jid || jid == "me") return@forEach
+                val avatarFile = File(avatarDir, "$jid.jpg")
+                if (avatarFile.name == "me.jpg" || Files.isSymbolicLink(avatarFile.toPath()) || !avatarFile.isFile) {
+                    return@forEach
+                }
+                if (avatarFile.canonicalFile.parentFile == canonicalAvatarDir) {
+                    avatarFile.delete()
+                }
+            }
+        }
+
+        private fun collectChatMediaFolders(
+            db: SQLiteDatabase,
+            chatId: Long,
+        ): ChatMediaFolders {
+            val liteChatFolders = mutableSetOf<String>()
+            val archiveFolders = mutableSetOf<String>()
+            val chatIdArg = arrayOf(chatId.toString())
+            listOf("message_media", "addon_message_media").forEach { table ->
+                if (!tableExists(db, table)) return@forEach
                 db.rawQuery(
                     """
-                    SELECT mm.file_path
-                    FROM message_media mm
-                    JOIN message m ON m._id = mm.message_row_id
-                    WHERE m.chat_row_id = ?
+                    SELECT media.file_path
+                    FROM $table AS media
+                    JOIN message AS m ON m._id = media.message_row_id
+                    WHERE m.chat_row_id = ? AND media.file_path IS NOT NULL
                     """.trimIndent(),
-                    arrayOf(chatId.toString()),
-                )
-
-            return cursor.use {
-                buildSet {
-                    while (it.moveToNext()) {
-                        val filePath = it.getString(0).orEmpty()
-                        val folderName = filePath.substringBefore("/", missingDelimiterValue = "")
-                        if (folderName.startsWith("lite_chat_")) {
-                            add(folderName)
+                    chatIdArg,
+                ).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val filePath = cursor.getString(0).orEmpty()
+                        val relativePath = filePath.removePrefix("zip://")
+                        val folderName = relativePath.substringBefore("/", missingDelimiterValue = "")
+                        when {
+                            folderName.startsWith("lite_chat_") -> liteChatFolders += folderName
+                            folderName.startsWith("lite_archive_") -> archiveFolders += folderName
                         }
                     }
                 }
             }
+            return ChatMediaFolders(liteChatFolders, archiveFolders)
         }
+
+        private fun cleanupLiteChatFolders(
+            db: SQLiteDatabase,
+            folderNames: Set<String>,
+        ) {
+            if (folderNames.isEmpty()) return
+            val mediaRoot = File(liteDatabase.filesDir, "lite_media")
+            if (Files.isSymbolicLink(mediaRoot.toPath()) || !mediaRoot.isDirectory) return
+            val canonicalRoot = mediaRoot.canonicalFile
+            val mediaTables = listOf("message_media", "addon_message_media").filter { tableExists(db, it) }
+            folderNames.forEach { folderName ->
+                val stillReferenced =
+                    mediaTables.any { table ->
+                        db.rawQuery(
+                            "SELECT 1 FROM $table WHERE file_path IS NOT NULL AND instr(file_path, ?) > 0 LIMIT 1",
+                            arrayOf("$folderName/"),
+                        ).use { it.moveToFirst() }
+                    }
+                if (stillReferenced) return@forEach
+                val folder = File(mediaRoot, folderName)
+                if (!Files.isSymbolicLink(folder.toPath()) &&
+                    folder.isDirectory &&
+                    folder.canonicalFile.parentFile == canonicalRoot
+                ) {
+                    folder.deleteRecursively()
+                }
+            }
+        }
+
+        private fun tableExists(
+            db: SQLiteDatabase,
+            tableName: String,
+        ): Boolean =
+            db.rawQuery(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                arrayOf(tableName),
+            ).use { it.moveToFirst() }
+
+        private fun getChatMediaFolders(
+            db: SQLiteDatabase,
+            chatId: Long,
+        ): Set<String> = collectChatMediaFolders(db, chatId).liteChatFolders
 
         private fun cleanupMediaFolders(folderNames: Set<String>) {
             if (folderNames.isEmpty()) return
@@ -566,6 +721,11 @@ class LiteDbWriter
                 File(mediaRoot, folderName).deleteRecursively()
             }
         }
+
+        private data class ChatMediaFolders(
+            val liteChatFolders: Set<String>,
+            val archiveFolders: Set<String>,
+        )
 
         private data class ChatUpsertResult(
             val chatId: Long,

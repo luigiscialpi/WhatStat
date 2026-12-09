@@ -5,6 +5,15 @@ import java.io.File
 import java.io.IOException
 
 internal object ArchiveCoreFilter {
+    internal val MESSAGE_CHILD_TABLES =
+        listOf(
+            "message_media",
+            "addon_message_media",
+            "message_system",
+            "message_system_chat_participant",
+            "message_system_value_change",
+        )
+
     fun selectLiteChats(
         database: SQLiteDatabase,
         chatIds: Set<Long>,
@@ -133,13 +142,7 @@ internal object ArchiveCoreFilter {
         database.execSQL("CREATE INDEX temp.idx_archive_keep_chat ON archive_keep_chat (id)")
         database.execSQL("CREATE INDEX temp.idx_archive_keep_message ON archive_keep_message (id)")
         database.execSQL("CREATE INDEX IF NOT EXISTS idx_archive_filter_message_chat ON message (chat_row_id, timestamp)")
-        listOf(
-            "message_media",
-            "addon_message_media",
-            "message_system",
-            "message_system_chat_participant",
-            "message_system_value_change",
-        ).forEach { table ->
+        MESSAGE_CHILD_TABLES.forEach { table ->
             database.execSQL(
                 "DELETE FROM $table WHERE NOT EXISTS " +
                     "(SELECT 1 FROM archive_keep_message AS keep WHERE keep.id = $table.message_row_id)",
@@ -191,7 +194,8 @@ internal object ArchiveCoreFilter {
         database.execSQL("DROP INDEX idx_archive_filter_message_chat")
     }
 
-    private fun pruneJids(database: SQLiteDatabase) {
+    internal fun pruneJids(database: SQLiteDatabase): Set<String> {
+        database.execSQL("DROP TABLE IF EXISTS temp.archive_keep_jid")
         database.execSQL("CREATE TEMP TABLE archive_keep_jid (id INTEGER PRIMARY KEY)")
         listOf(
             "SELECT jid_row_id AS value FROM chat",
@@ -220,6 +224,19 @@ internal object ArchiveCoreFilter {
             "DELETE FROM jid_map WHERE NOT EXISTS (SELECT 1 FROM archive_keep_jid AS keep " +
                 "WHERE keep.id = jid_map.lid_row_id OR keep.id = jid_map.jid_row_id)",
         )
+        val removedJids =
+            database.rawQuery(
+                "SELECT raw_string FROM jid WHERE _id NOT IN (SELECT id FROM archive_keep_jid)",
+                null,
+            ).use { cursor ->
+                buildSet {
+                    while (cursor.moveToNext()) {
+                        cursor.getString(0)?.takeIf { it.isNotBlank() }?.let(::add)
+                    }
+                }
+            }
         database.execSQL("DELETE FROM jid WHERE _id NOT IN (SELECT id FROM archive_keep_jid)")
+        database.execSQL("DROP TABLE IF EXISTS temp.archive_keep_jid")
+        return removedJids
     }
 }

@@ -823,12 +823,12 @@ Da misurare: lo spazio temporaneo del core all'import (copie di staging del DB).
 - [ ] Test di parita' F2 eseguito e documentato (numeri Root vs archivio).
 - [ ] Nessuna stringa hardcoded; tutte le locale `res/values-*` aggiornate.
 - [x] Servizi `ArchiveExportService` / `ArchiveImportService` dichiarati nel manifest (`dataSync`).
-- [x] La cancellazione di una chat non ultima conserva `lite_archive_*`; l'eliminazione dell'ultima chat richiama il reset Lite e rimuove `lite_media` (test strumentato isolato).
+- [x] La cancellazione di una chat non ultima conserva solo le voci `lite_archive_*` ancora referenziate; l'eliminazione dell'ultima chat richiama il reset Lite e rimuove `lite_media` (test strumentato isolato).
 - [ ] Avvisi di cancellazione (T12) presenti.
 - [x] F8: export di una sola chat e import additivo verificati su device; nessuna chat Lite persa; media orfani liberati ([archive_f8_device_test_report.md](archive_f8_device_test_report.md)).
 - [ ] README aggiornato: nuova sezione "Archivio ChatStat", sezione 10 (privacy: l'archivio contiene le chat in chiaro se non cifrato), sezione 16 (roadmap), sezione 18 (limitazioni Lite).
 - [ ] Il report finale elenca cosa NON e' stato verificato su device reale.
 - [ ] Test reale F8 guidato: A su Samsung vuoto, poi A+B dal Redmi, senza duplicati, con media e date corrette (P6).
-- [ ] P6a: cancellazione completa di una chat Lite (righe, JID/contatti, voci media orfane anche nei ZIP condivisi).
+- [x] P6a: cancellazione completa di una chat Lite (righe, JID/contatti, voci media orfane anche nei ZIP condivisi).
 - [ ] P6b/F6: ZIP che si aggiunge a una chat esistente da archivio, con riconoscimento per contenuto, alias e guardia contro la sovrascrittura.
 - [ ] P8: riduzione del picco di spazio all'import (guida, cancellazione sorgente, streaming dal PC).

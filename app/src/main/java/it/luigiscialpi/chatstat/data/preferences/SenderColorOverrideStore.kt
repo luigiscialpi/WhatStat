@@ -66,6 +66,20 @@ class SenderColorOverrideStore
             persist(next)
         }
 
+        suspend fun removeByChatId(chatId: Long) {
+            val prefix = "$chatId|"
+            var updated: Map<String, Int>? = null
+            dataStore.edit { prefs ->
+                val current = decodeMapStrict(prefs[PREFS_KEY_MAP] ?: "{}")
+                val filtered = current.filterKeys { !it.startsWith(prefix) }
+                if (filtered.size != current.size) {
+                    prefs[PREFS_KEY_MAP] = encodeMap(filtered)
+                    updated = filtered
+                }
+            }
+            updated?.let { _overrides.value = it }
+        }
+
         suspend fun snapshot(): Map<String, Int> = decodeMapStrict(dataStore.data.first()[PREFS_KEY_MAP] ?: "{}")
 
         suspend fun replace(overrides: Map<String, Int>) {
