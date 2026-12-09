@@ -179,7 +179,13 @@ private data class CachedMonthlyCount(
 
 @Serializable private data class CachedSenderStat(val jid: String, val displayName: String, val count: Int)
 
-@Serializable private data class CachedLinkStat(val jid: String, val displayName: String?, val totalLinks: Int, val mediaCount: Int)
+@Serializable private data class CachedLinkStat(
+    val jid: String,
+    val displayName: String?,
+    val totalLinks: Int,
+    val mediaCount: Int,
+    val chatId: Long? = null,
+)
 
 @Serializable private data class CachedDomainStat(val domain: String, val count: Int)
 
@@ -747,7 +753,7 @@ class CacheManager
             return try {
                 val cached = cacheJson.decodeFromString<CachedMediaPageStats>(json)
                 Pair(
-                    cached.linkStats.map { LinkStat(it.jid, it.displayName, it.totalLinks, it.mediaCount) },
+                    cached.linkStats.map { LinkStat(it.jid, it.displayName, it.totalLinks, it.mediaCount, chatId = it.chatId) },
                     cached.topDomains.map { DomainStat(it.domain, it.count) },
                 )
             } catch (e: Exception) {
@@ -762,7 +768,7 @@ class CacheManager
             val key = stringPreferencesKey("media_global_v3")
             val cached =
                 CachedMediaPageStats(
-                    linkStats = linkStats.map { CachedLinkStat(it.jid, it.displayName, it.totalLinks, it.mediaCount) },
+                    linkStats = linkStats.map { CachedLinkStat(it.jid, it.displayName, it.totalLinks, it.mediaCount, it.chatId) },
                     topDomains = topDomains.map { CachedDomainStat(it.domain, it.count) },
                 )
             dataStore.edit { prefs -> prefs[key] = cacheJson.encodeToString(cached) }
@@ -776,7 +782,7 @@ class CacheManager
             return try {
                 val cached = cacheJson.decodeFromString<CachedMediaPageStats>(json)
                 Pair(
-                    cached.linkStats.map { LinkStat(it.jid, it.displayName, it.totalLinks, it.mediaCount) },
+                    cached.linkStats.map { LinkStat(it.jid, it.displayName, it.totalLinks, it.mediaCount, chatId = it.chatId) },
                     cached.topDomains.map { DomainStat(it.domain, it.count) },
                 )
             } catch (e: Exception) {
@@ -792,7 +798,7 @@ class CacheManager
             val key = stringPreferencesKey("media_chat_${chatId}_v3")
             val cached =
                 CachedMediaPageStats(
-                    linkStats = linkStats.map { CachedLinkStat(it.jid, it.displayName, it.totalLinks, it.mediaCount) },
+                    linkStats = linkStats.map { CachedLinkStat(it.jid, it.displayName, it.totalLinks, it.mediaCount, it.chatId) },
                     topDomains = topDomains.map { CachedDomainStat(it.domain, it.count) },
                 )
             dataStore.edit { prefs -> prefs[key] = cacheJson.encodeToString(cached) }

@@ -377,7 +377,7 @@ class MediaStatsViewModel
             }
         }
 
-        fun loadLinkStatsBySenderForJid(jid: String) {
+        fun loadLinkStatsBySenderForChat(stat: LinkStat) {
             viewModelScope.launch {
                 try {
                     val (startTime, endTime) =
@@ -388,16 +388,24 @@ class MediaStatsViewModel
                         } else {
                             analyticsRepository.getTimeRangeBounds(_selectedTimeRange.value, _customDateRange.value)
                         }
-                    // Salva il chatId del gruppo selezionato per il breakdown
-                    breakdownChatIdFlow.value = analyticsRepository.getChatIdByJid(jid)
+                    // Salva il chatId della chat selezionata per il breakdown. Il chatId arriva dalla
+                    // riga della lista; il JID da solo e' un fallback valido solo se identifica una chat.
+                    val chatId = resolveStatChatId(stat)
+                    breakdownChatIdFlow.value = chatId
                     _linkStatsBySender.value =
-                        analyticsRepository.getLinkStatsByJid(jid, startTime, endTime)
-                            .map { it.copy(avatarPath = getAvatarPath(it.jid)) }
+                        if (chatId == null) {
+                            emptyList()
+                        } else {
+                            analyticsRepository.getLinkStatsBySender(chatId, startTime, endTime)
+                                .map { it.copy(avatarPath = getAvatarPath(it.jid)) }
+                        }
                 } catch (e: Exception) {
                     _linkStatsBySender.value = emptyList()
                 }
             }
         }
+
+        private suspend fun resolveStatChatId(stat: LinkStat): Long? = stat.chatId ?: analyticsRepository.getChatIdByJid(stat.jid)
 
         fun loadLinkStatsBySender(chatId: Long) {
             viewModelScope.launch {
@@ -421,6 +429,7 @@ class MediaStatsViewModel
         fun loadDomainStatsForContact(
             jid: String,
             displayName: String?,
+            statChatId: Long? = null,
         ) {
             domainJob?.cancel()
             domainJob =
@@ -443,7 +452,7 @@ class MediaStatsViewModel
 
                         val targetChatId =
                             if (isGlobalList) {
-                                analyticsRepository.getChatIdByJid(jid)
+                                statChatId ?: analyticsRepository.getChatIdByJid(jid)
                             } else {
                                 currentChatContext
                             }
@@ -483,6 +492,7 @@ class MediaStatsViewModel
         fun loadMediaGalleryForContact(
             jid: String,
             displayName: String?,
+            statChatId: Long? = null,
         ) {
             mediaJob?.cancel()
             mediaJob =
@@ -506,7 +516,7 @@ class MediaStatsViewModel
 
                         val targetChatId =
                             if (isGlobalList) {
-                                analyticsRepository.getChatIdByJid(jid)
+                                statChatId ?: analyticsRepository.getChatIdByJid(jid)
                             } else {
                                 currentChatContext
                             }

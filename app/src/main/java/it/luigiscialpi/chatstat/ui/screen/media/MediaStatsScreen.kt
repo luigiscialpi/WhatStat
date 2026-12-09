@@ -171,9 +171,9 @@ fun mediaStatsScreen(
                 showNativeAds = showNativeAds,
                 searchQuery = searchQuery,
                 onClearSelection = { viewModel.clearSelection() },
-                onOpenBreakdown = { jid -> viewModel.loadLinkStatsBySenderForJid(jid) },
-                onOpenDomainStats = { stat -> viewModel.loadDomainStatsForContact(stat.jid, stat.displayName) },
-                onOpenMediaGallery = { stat -> viewModel.loadMediaGalleryForContact(stat.jid, stat.displayName) },
+                onOpenBreakdown = { stat -> viewModel.loadLinkStatsBySenderForChat(stat) },
+                onOpenDomainStats = { stat -> viewModel.loadDomainStatsForContact(stat.jid, stat.displayName, stat.chatId) },
+                onOpenMediaGallery = { stat -> viewModel.loadMediaGalleryForContact(stat.jid, stat.displayName, stat.chatId) },
             )
         } // fine Column
 
@@ -222,7 +222,7 @@ private fun ColumnScope.MediaStatsContentHost(
     showNativeAds: Boolean,
     searchQuery: String,
     onClearSelection: () -> Unit,
-    onOpenBreakdown: (String) -> Unit,
+    onOpenBreakdown: (LinkStat) -> Unit,
     onOpenDomainStats: (LinkStat) -> Unit,
     onOpenMediaGallery: (LinkStat) -> Unit,
 ) {
@@ -428,7 +428,7 @@ private fun ColumnScope.MediaStatsLinksList(
     showNativeAds: Boolean,
     searchQuery: String,
     onClearSelection: () -> Unit,
-    onOpenBreakdown: (String) -> Unit,
+    onOpenBreakdown: (LinkStat) -> Unit,
     onOpenDomainStats: (LinkStat) -> Unit,
     onOpenMediaGallery: (LinkStat) -> Unit,
 ) {
@@ -505,7 +505,7 @@ private fun ColumnScope.MediaStatsLinksList(
         }
 
         displayStats.forEachIndexed { index, stat ->
-            item(key = stat.jid) {
+            item(key = "${stat.chatId ?: ""}:${stat.jid}") {
                 LinkStatCard(
                     stat = stat,
                     showTotal = true,
@@ -513,7 +513,7 @@ private fun ColumnScope.MediaStatsLinksList(
                         if (isChatDetail || isShowingBreakdown) {
                             null
                         } else {
-                            { onOpenBreakdown(stat.jid) }
+                            { onOpenBreakdown(stat) }
                         },
                     onLinksClick = { onOpenDomainStats(stat) },
                     onMediaClick = { onOpenMediaGallery(stat) },

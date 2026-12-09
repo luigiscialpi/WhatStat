@@ -1163,25 +1163,12 @@ class AnalyticsRepository
             }
 
         /**
-         * Trova il chat_id dato il JID della chat.
+         * Trova il chat_id dato il JID della chat. Ritorna null se il JID non esiste o
+         * appartiene a piu' chat (account distinti): in quel caso serve il chat_id esplicito.
          */
         suspend fun getChatIdByJid(jid: String): Long? =
             withContext(Dispatchers.IO) {
                 messageDao.getChatIdByJid(jid)
-            }
-
-        /**
-         * Statistiche link per sender dato un JID della chat.
-         * Trova prima il chat_id dal JID, poi carica i dettagli per sender.
-         */
-        suspend fun getLinkStatsByJid(
-            jid: String,
-            startTime: Long? = null,
-            endTime: Long? = null,
-        ): List<LinkStat> =
-            withContext(Dispatchers.IO) {
-                val chatId = messageDao.getChatIdByJid(jid) ?: return@withContext emptyList()
-                getLinkStatsBySender(chatId, startTime, endTime, activeDatabaseProvider.isLiteMode)
             }
 
         /**

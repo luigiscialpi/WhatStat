@@ -140,6 +140,8 @@ data class LinkStat(
     val totalLinks: Int,
     val mediaCount: Int,
     val avatarPath: String? = null,
+    /** Chat di origine: valorizzato nelle liste per chat, perche' due chat possono avere lo stesso JID. */
+    val chatId: Long? = null,
 )
 
 /** Risultato ricerca parole */

@@ -1644,12 +1644,13 @@ class MessageDao
                     j.raw_string AS jid,
                     j.raw_string AS display_name,
                     SUM(CASE WHEN m.text_data LIKE 'http%' OR m.text_data LIKE 'https%' THEN 1 ELSE 0 END) AS total_links,
-                    SUM(CASE WHEN $mediaCondition THEN 1 ELSE 0 END) AS media_count
+                    SUM(CASE WHEN $mediaCondition THEN 1 ELSE 0 END) AS media_count,
+                    c._id AS chat_id
                 FROM message m
                 INNER JOIN chat c ON m.chat_row_id = c._id
                 INNER JOIN jid j ON c.jid_row_id = j._id
                 WHERE ${conditions.joinToString(" AND ")}
-                GROUP BY j.raw_string
+                GROUP BY c._id
                 HAVING total_links > 0 OR media_count > 0
                 ORDER BY (total_links + media_count) DESC
                 LIMIT $limit
@@ -1665,6 +1666,7 @@ class MessageDao
                                 displayName = cursor.getString(1),
                                 totalLinks = cursor.getInt(2),
                                 mediaCount = cursor.getInt(3),
+                                chatId = cursor.getLong(4),
                             ),
                         )
                     }
@@ -2174,15 +2176,19 @@ class MessageDao
         }
 
         /**
-         * Trova il chat_id dato un JID della chat.
+         * Trova il chat_id dato un JID della chat, solo se il JID identifica una sola chat.
+         * Con piu' chat sullo stesso JID (account distinti importati) ritorna null: scegliere
+         * una chat a caso mostrerebbe dati di un'altra conversazione.
          */
         fun getChatIdByJid(jid: String): Long? {
             val cursor =
                 database.getMsgDb().rawQuery(
-                    "SELECT c._id FROM chat c INNER JOIN jid j ON c.jid_row_id = j._id WHERE j.raw_string = ? LIMIT 1",
+                    "SELECT c._id FROM chat c INNER JOIN jid j ON c.jid_row_id = j._id WHERE j.raw_string = ? LIMIT 2",
                     arrayOf(jid),
                 )
-            return cursor.use { if (it.moveToFirst()) it.getLong(0) else null }
+            return cursor.use { rows ->
+                if (rows.count == 1 && rows.moveToFirst()) rows.getLong(0) else null
+            }
         }
 
         /**
@@ -2229,10 +2235,10 @@ class MessageDao
                 conditions.add("m.chat_row_id = ?")
                 args.add(chatId.toString())
             } else if (jid != null) {
-                queryBuilder.append(" INNER JOIN chat c ON m.chat_row_id = c._id")
-                queryBuilder.append(" INNER JOIN jid j ON c.jid_row_id = j._id")
-                conditions.add("j.raw_string = ?")
-                args.add(jid)
+                // Solo JID della chat: valido se identifica una sola chat, altrimenti nessun dato.
+                val uniqueChatId = getChatIdByJid(jid) ?: return emptyList()
+                conditions.add("m.chat_row_id = ?")
+                args.add(uniqueChatId.toString())
             }
 
             if (startTime != null) {
@@ -2410,8 +2416,10 @@ class MessageDao
                 conditions.add("m.chat_row_id = ?")
                 args.add(chatId.toString())
             } else if (jid != null) {
-                conditions.add("m.chat_row_id = (SELECT c._id FROM chat c JOIN jid j ON c.jid_row_id = j._id WHERE j.raw_string = ?)")
-                args.add(jid)
+                // Solo JID della chat: valido se identifica una sola chat, altrimenti nessun dato.
+                val uniqueChatId = getChatIdByJid(jid) ?: return emptyList()
+                conditions.add("m.chat_row_id = ?")
+                args.add(uniqueChatId.toString())
             }
 
             if (startTime != null) {
