@@ -66,6 +66,7 @@ Comportamento:
     2. emulatore gia avviato
     3. avvio di un nuovo AVD (con scelta interattiva)
 - Dopo l'installazione, lo script tenta l'avvio automatico dell'app sul target.
+- Dal menu, "Pubblica PC Receiver" crea e invia un tag `receiver-vX.Y.Z` dopo conferma. Richiede un branch pulito e sincronizzato con `origin`.
 
 ### Schermata di setup (`SetupScreen` / `SetupViewModel`)
 

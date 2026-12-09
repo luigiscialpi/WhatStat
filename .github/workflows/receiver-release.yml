@@ -45,7 +45,7 @@ jobs:
       matrix:
         include:
           # Verifica che le etichette dei runner esistano ancora prima di ogni release.
-          - os: macos-14
+          - os: macos-15
             label: macos-arm64
           - os: macos-15-intel
             label: macos-x64

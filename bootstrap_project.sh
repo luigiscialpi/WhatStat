@@ -226,6 +226,73 @@ watch_loop() {
     done
 }
 
+publish_receiver() {
+    local project_dir
+    local branch
+    local commit
+    local remote_ref
+    local version
+    local tag
+    local confirmation
+
+    require_command git
+    project_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+
+    if [ -n "$(git -C "$project_dir" status --porcelain)" ]; then
+        log_error "Sono presenti modifiche locali. Esegui prima commit e push."
+        return 1
+    fi
+
+    if ! branch=$(git -C "$project_dir" symbolic-ref --quiet --short HEAD); then
+        log_error "HEAD non e' su un branch. Seleziona un branch prima di pubblicare."
+        return 1
+    fi
+    commit=$(git -C "$project_dir" rev-parse HEAD)
+    if ! remote_ref=$(git -C "$project_dir" ls-remote --exit-code origin "refs/heads/$branch"); then
+        log_error "Impossibile leggere il branch origin/$branch."
+        return 1
+    fi
+    if [ "${remote_ref%%[[:space:]]*}" != "$commit" ]; then
+        log_error "Il branch locale non coincide con origin/$branch. Sincronizzalo prima di pubblicare."
+        return 1
+    fi
+
+    read -r -p "Versione receiver (es. 1.0.0): " version
+    if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        log_error "Versione non valida. Usa il formato X.Y.Z."
+        return 1
+    fi
+    tag="receiver-v$version"
+    if git -C "$project_dir" show-ref --verify --quiet "refs/tags/$tag"; then
+        log_error "Il tag locale $tag esiste gia'."
+        return 1
+    fi
+    if ! remote_ref=$(git -C "$project_dir" ls-remote --tags --refs origin "refs/tags/$tag"); then
+        log_error "Impossibile controllare i tag su origin."
+        return 1
+    fi
+    if [ -n "$remote_ref" ]; then
+        log_error "Il tag $tag esiste gia' su origin."
+        return 1
+    fi
+
+    echo "Tag: $tag" >&2
+    echo "Commit: $commit (origin/$branch)" >&2
+    echo "Il push avviera' la pubblicazione su ChatStat-Receiver." >&2
+    read -r -p "Confermi? Scrivi SI: " confirmation
+    if [ "$confirmation" != "SI" ]; then
+        log_info "Pubblicazione annullata."
+        return 0
+    fi
+
+    git -C "$project_dir" tag "$tag" "$commit"
+    if ! git -C "$project_dir" push origin "refs/tags/$tag"; then
+        log_error "Push fallito. Il tag locale $tag rimane disponibile per un nuovo tentativo."
+        return 1
+    fi
+    log_success "Tag $tag inviato. Controlla il workflow Build PC Receiver su GitHub."
+}
+
 interactive_menu() {
     echo "" >&2
     echo "===== ChatStat Bootstrap Menu =====" >&2
@@ -249,10 +316,11 @@ interactive_menu() {
 
     while true; do
         echo "" >&2
-        echo "Build variant:" >&2
-        echo "  1) Debug" >&2
-        echo "  2) Release" >&2
-        read -r -p "Scelta [1-2, default $default_build_choice]: " choice
+        echo "Operazione:" >&2
+        echo "  1) Installa app Debug" >&2
+        echo "  2) Installa app Release" >&2
+        echo "  3) Pubblica PC Receiver" >&2
+        read -r -p "Scelta [1-3, default $default_build_choice]: " choice
         case "${choice:-$default_build_choice}" in
             1)
                 build_variant="debug"
@@ -261,6 +329,10 @@ interactive_menu() {
             2)
                 build_variant="release"
                 break
+                ;;
+            3)
+                action="receiver-release"
+                return
                 ;;
             *)
                 log_error "Scelta non valida."
@@ -327,6 +399,7 @@ main() {
     local watch_mode="false"
     local firebase_debug_mode="none"
     local use_menu="true"
+    local action="install"
 
     while [ $# -gt 0 ]; do
         case "$1" in
@@ -362,6 +435,11 @@ main() {
 
     if [ "$use_menu" = "true" ]; then
         interactive_menu
+    fi
+
+    if [ "$action" = "receiver-release" ]; then
+        publish_receiver
+        return
     fi
 
     ensure_android_sdk_env

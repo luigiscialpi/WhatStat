@@ -11,6 +11,12 @@ Le build del ricevitore usano `--configure-on-demand` per evitare la configurazi
 
 ## Pubblicare una release
 
+Nel repository WhatStat, esegui `./bootstrap_project.sh` e scegli "Pubblica PC Receiver".
+Inserisci la versione e conferma con `SI`: lo script crea e invia il tag dal commit corrente.
+Prima, esegui commit e push delle modifiche e verifica che il workflow manuale sia riuscito.
+
+In alternativa:
+
 ```
 git tag receiver-v1.0.0
 git push origin receiver-v1.0.0
@@ -24,6 +30,6 @@ Il tag deve avere la forma `receiver-vX.Y.Z`. Il workflow esegue i test, costrui
 - Gli eseguibili non sono firmati. macOS blocca la prima apertura: da macOS 15 si apre Impostazioni di Sistema, Privacy e sicurezza, e si preme "Apri comunque" (il clic destro con Apri non basta piu'). In alternativa: `xattr -dr com.apple.quarantine ChatStatReceiver.app`. Le app macOS hanno solo una firma ad-hoc, senza notarizzazione. Windows mostra SmartScreen: "Ulteriori informazioni", poi "Esegui comunque". L'app spiega questi passaggi in `ArchiveReceiverGuide.kt` (R4e implementato).
 - 2026-12-09: smoke test locale dell'app-image macOS con runtime incluso, `PATH` senza Java di sistema e `adb reverse` attivo. L'artefatto pubblicato non e' ancora stato verificato su un Mac senza Java.
 - Windows non e' verificato su un PC reale: va presentato come beta.
-- Le etichette dei runner macOS (`macos-14`, `macos-15-intel`) cambiano nel tempo. Se un lavoro fallisce subito per etichetta sconosciuta, aggiorna la matrice.
+- Le etichette dei runner macOS (`macos-15`, `macos-15-intel`) cambiano nel tempo. Se un lavoro fallisce subito per etichetta sconosciuta, aggiorna la matrice.
 - Se cambia il protocollo, alza `PROTOCOL_VERSION` nel ricevitore e nell'app: vecchio ricevitore e app nuova si rifiutano con un messaggio chiaro.
 - `adb` non e' incluso: la finestra del ricevitore lo cerca e spiega dove scaricarlo.
