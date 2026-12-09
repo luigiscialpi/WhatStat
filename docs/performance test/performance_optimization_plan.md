@@ -1254,7 +1254,7 @@ Redmi Note 9 Pro, build Debug, base `c420d99e` piu' patch di strumentazione `Per
 - Patch avatar: `FileExtractor.copyAvatarsBulk` (un `cp` root, `chown` uid:gid della cartella, `chmod 644`, rinomina `.j` -> `.jpg`), fallback `copyAvatarsPerFile`. Verificato sul Redmi: `570` file `.jpg`, `0` `.j`, proprietario `u0_a2305` (uid dell'app), leggibili con `run-as` e con `runcon untrusted_app` + categorie dell'app, nessun `avc: denied`. I file nuovi hanno label `app_data_file:s0` senza categorie, diversa dalla cartella (`c1,c265,c512,c768`); la lettura funziona.
 - La copia si salta se `filesDir/avatars/` e' non vuota: il guadagno vale solo alla prima analisi o dopo cancellazione dati. Analisi successive: copia DB piu' indici (stima ~22 s, non misurata).
 
-**M2, bottom sheet media (ms):**
+**M2, bottom sheet media, prima del fix probe (ms):**
 
 | Scenario | SQL | Indice file | Totale |
 |---|---:|---:|---:|
@@ -1264,8 +1264,8 @@ Redmi Note 9 Pro, build Debug, base `c420d99e` piu' patch di strumentazione `Per
 | Chat 73 (235 righe, 193 trovati), probe, nessun indice | 6-18 | 5.845-6.050 | 5.882-6.071 (mediana 5.981) |
 
 - Chat piccola: il probe e' il 99,8% del tempo, circa 25 ms per riga. Il run 1 di `find` (2,8 s) e' circa 4,5 volte il run 3 (0,6 s): effetto cache della directory (ipotesi).
-- Il probe in `AnalyticsRepository.checkExistingMediaPaths` fa `[ -f "$p" ] && printf ...` in un ciclo shell; `printf` e' `/system/bin/printf` (processo esterno), `[` e' builtin. Misura isolata via `adb shell su`, 235 path reali di `WhatsApp Images`, telefono a schermo spento: con `printf` 1,3-2,0 s, con `echo` builtin 0,07-0,08 s (circa 20 volte meno). NON verificato in-app. Soglia `MEDIA_PROBE_THRESHOLD = 300`: a ~25 ms per riga il probe pareggia il `find` completo (0,6-2,8 s) tra 25 e 110 righe.
-- Non implementato.
+- Prima del fix, `AnalyticsRepository.checkExistingMediaPaths` usava `printf` (`/system/bin/printf`, processo esterno) nel ciclo shell; `[` e' builtin. Misura isolata via `adb shell su`, 235 path reali di `WhatsApp Images`, telefono a schermo spento: con `printf` 1,3-2,0 s, con `echo` builtin 0,07-0,08 s. Soglia `MEDIA_PROBE_THRESHOLD = 300`: prima del fix, a ~25 ms per riga il probe pareggiava il `find` completo (0,6-2,8 s) tra 25 e 110 righe; la stima non vale dopo il fix.
+- Fix `printf` -> `echo` implementato in `6b736cca`. Misura in-app su Redmi, chat 73, Debug, tre run per variante: mediana probe da 5.808 a 45 ms, `total_ms` da 5.846 a 75 ms e `media.gallery_vm` da 5.929 a 162 ms. Conteggi invariati: 235 righe, 193 trovati e mantenuti. La verifica manuale della galleria e' passata; l'identita' dei file non e' stata verificata automaticamente. La misura ha usato una patch temporanea equivalente prima del commit. Report completo: `docs/performance test/risultati_probe_media_redmi.md`.
 
 **M3, schermata Media, cache statistiche azzerata prima di ogni run, DB senza `drop_caches` (ms, mediane):**
 
