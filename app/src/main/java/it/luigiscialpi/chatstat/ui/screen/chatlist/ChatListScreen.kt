@@ -28,11 +28,14 @@ import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -77,6 +80,7 @@ fun ChatListScreen(
     onChatSelected: (Long) -> Unit,
     onNavigateBack: () -> Unit,
     onImportChat: () -> Unit = {},
+    onMergeChat: (Long) -> Unit = {},
     onAllChatsDeleted: () -> Unit = {},
     showNativeAds: Boolean = false,
 ) {
@@ -207,6 +211,7 @@ fun ChatListScreen(
                                     avatarPath = chat.avatarPath,
                                     importTimestamp = chat.importTimestamp,
                                     isLiteMode = isLiteMode,
+                                    onMerge = { onMergeChat(chat.chatId) },
                                     onDelete = { chatToDelete = chat },
                                     onRename = { chatToRename = chat },
                                     onClick = { onChatSelected(chat.chatId) },
@@ -344,6 +349,7 @@ private fun ChatListItem(
     avatarPath: String?,
     importTimestamp: Long? = null,
     isLiteMode: Boolean = false,
+    onMerge: () -> Unit = {},
     onDelete: () -> Unit = {},
     onRename: () -> Unit = {},
     onClick: () -> Unit,
@@ -461,19 +467,59 @@ private fun ChatListItem(
 
             // Destra: azioni in Lite mode, pill conteggio in Root mode
             if (isLiteMode) {
-                IconButton(onClick = onRename) {
-                    Icon(
-                        Icons.Outlined.Edit,
-                        contentDescription = stringResource(R.string.rename_chat_title),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        Icons.Outlined.Delete,
-                        contentDescription = stringResource(R.string.delete_chat_title),
-                        tint = MaterialTheme.colorScheme.error,
-                    )
+                var menuExpanded by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { menuExpanded = true }) {
+                        Icon(
+                            Icons.Outlined.MoreVert,
+                            contentDescription = stringResource(R.string.chat_actions_menu_desc),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.merge_zip_into_chat)) },
+                            leadingIcon = {
+                                Icon(Icons.Outlined.Add, contentDescription = null)
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onMerge()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.rename_chat_title)) },
+                            leadingIcon = {
+                                Icon(Icons.Outlined.Edit, contentDescription = null)
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onRename()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(R.string.delete_chat_title),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Outlined.Delete,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onDelete()
+                            },
+                        )
+                    }
                 }
             } else {
                 Box(

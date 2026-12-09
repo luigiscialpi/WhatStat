@@ -634,4 +634,12 @@
     <string name="archive_import_error_decryption">गलत पासफ़्रेज़ या दूषित एन्क्रिप्टेड संग्रह।</string>
     <string name="archive_export_chats_partial_note">आर्काइव में केवल चुनी गई चैट जाएँगी। बाकी चैट, उनके अवतार और रंग शामिल नहीं होंगे।</string>
     <string name="archive_import_success_freed">आर्काइव बहाल हो गया। अब उपयोग में न आने वाले मीडिया का %1$s स्थान खाली हुआ।</string>
+    <string name="zip_merge_dialog_title">मौजूदा चैट में मर्ज करें?</string>
+    <string name="zip_merge_dialog_intro">यह ZIP (%1$d संदेश, %2$s तक) किसी मौजूदा चैट से मेल खाता है:</string>
+    <string name="zip_merge_candidate_summary">%1$d संदेश, %2$s तक</string>
+    <string name="zip_merge_content_evidence">%2$d में से %1$d संदेश मेल खाते हैं</string>
+    <string name="zip_merge_new_chat">नई चैट</string>
+    <string name="zip_merge_confirm">मर्ज करें</string>
+    <string name="merge_zip_into_chat">ZIP मर्ज करें...</string>
+    <string name="chat_actions_menu_desc">चैट क्रियाएं</string>
 </resources>

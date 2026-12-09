@@ -153,13 +153,25 @@ fun setupScreen(
     }
 
     // Navigazione automatica verso Main:
-    LaunchedEffect(state.isComplete, liteState.isLoading, liteState.showSenderSelection, awaitLiteImport, state.hasNewDbAvailable) {
+    LaunchedEffect(
+        state.isComplete,
+        liteState.isLoading,
+        liteState.showSenderSelection,
+        liteState.mergePrompt,
+        awaitLiteImport,
+        state.hasNewDbAvailable,
+    ) {
         if (hasNavigated) return@LaunchedEffect
         if (awaitLiteImport) return@LaunchedEffect
         if (!shouldAutoNavigate) {
             return@LaunchedEffect
         }
-        if (state.isComplete && !liteState.isLoading && !liteState.showSenderSelection && !state.hasNewDbAvailable) {
+        if (state.isComplete &&
+            !liteState.isLoading &&
+            !liteState.showSenderSelection &&
+            liteState.mergePrompt == null &&
+            !state.hasNewDbAvailable
+        ) {
             hasNavigated = true
             onSetupComplete()
         }
@@ -231,7 +243,7 @@ fun setupScreen(
         }
 
     DoubleBackToExitHandler()
-    BackHandler(enabled = liteState.isLoading || liteState.showSenderSelection) {}
+    BackHandler(enabled = liteState.isLoading || liteState.showSenderSelection || liteState.mergePrompt != null) {}
 
     Box(
         modifier =
@@ -475,7 +487,7 @@ fun setupScreen(
         }
 
         // ── Overlay import da condivisione WhatsApp ─────────────
-        if (awaitLiteImport && (liteState.isLoading || liteState.showSenderSelection)) {
+        if (awaitLiteImport && (liteState.isLoading || liteState.showSenderSelection || liteState.mergePrompt != null)) {
             Box(
                 modifier =
                     Modifier
@@ -571,6 +583,15 @@ fun setupScreen(
         senderSelectionDialog(
             senders = liteState.identifiedSenders,
             onSenderSelected = { liteViewModel.onSenderSelected(it) },
+        )
+    }
+
+    liteState.mergePrompt?.let { prompt ->
+        ZipMergeConfirmationDialog(
+            prompt = prompt,
+            onConfirmMerge = { liteViewModel.onConfirmMerge(it) },
+            onCreateNewChat = { liteViewModel.onConfirmNewChat() },
+            onCancel = { liteViewModel.onCancelMerge() },
         )
     }
 }

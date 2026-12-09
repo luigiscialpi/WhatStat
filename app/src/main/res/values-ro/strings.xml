@@ -636,4 +636,12 @@
     <string name="archive_import_error_decryption">Frază de acces greșită sau arhivă criptată coruptă.</string>
     <string name="archive_export_chats_partial_note">Doar conversatiile selectate intra in arhiva. Celelalte conversatii, avatarurile si culorile lor raman in afara.</string>
     <string name="archive_import_success_freed">Arhiva a fost restaurata. Au fost eliberati %1$s de fisiere media care nu mai sunt folosite.</string>
+    <string name="zip_merge_dialog_title">Îmbinați cu o conversație existentă?</string>
+    <string name="zip_merge_dialog_intro">Acest ZIP (%1$d mesaje, până la %2$s) corespunde unei conversații existente:</string>
+    <string name="zip_merge_candidate_summary">%1$d mesaje, până la %2$s</string>
+    <string name="zip_merge_content_evidence">%1$d din %2$d mesaje coincid</string>
+    <string name="zip_merge_new_chat">Conversație nouă</string>
+    <string name="zip_merge_confirm">Îmbină</string>
+    <string name="merge_zip_into_chat">Îmbină ZIP în...</string>
+    <string name="chat_actions_menu_desc">Acțiuni conversație</string>
 </resources>

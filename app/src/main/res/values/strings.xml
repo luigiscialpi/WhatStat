@@ -717,4 +717,12 @@
     <string name="archive_import_error_decryption">Wrong passphrase or corrupted encrypted archive.</string>
     <string name="archive_export_chats_partial_note">Only the selected chats go into the archive. The other chats, their avatars and their colors are left out.</string>
     <string name="archive_import_success_freed">Archive restored. Freed %1$s of media that is no longer used.</string>
+    <string name="zip_merge_dialog_title">Merge with existing chat?</string>
+    <string name="zip_merge_dialog_intro">This ZIP (%1$d messages, up to %2$s) matches an existing chat:</string>
+    <string name="zip_merge_candidate_summary">%1$d messages, up to %2$s</string>
+    <string name="zip_merge_content_evidence">%1$d of %2$d messages match</string>
+    <string name="zip_merge_new_chat">New chat</string>
+    <string name="zip_merge_confirm">Merge</string>
+    <string name="merge_zip_into_chat">Merge ZIP into...</string>
+    <string name="chat_actions_menu_desc">Chat actions</string>
 </resources>

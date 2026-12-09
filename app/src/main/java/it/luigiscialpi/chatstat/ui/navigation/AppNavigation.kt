@@ -50,6 +50,7 @@ import it.luigiscialpi.chatstat.ui.screen.history.GroupHistoryScreen
 import it.luigiscialpi.chatstat.ui.screen.home.AppScaffold
 import it.luigiscialpi.chatstat.ui.screen.media.mediaStatsScreen
 import it.luigiscialpi.chatstat.ui.screen.setup.LiteSetupViewModel
+import it.luigiscialpi.chatstat.ui.screen.setup.ZipMergeConfirmationDialog
 import it.luigiscialpi.chatstat.ui.screen.setup.senderSelectionDialog
 import it.luigiscialpi.chatstat.ui.screen.setup.setupScreen
 import it.luigiscialpi.chatstat.ui.screen.tutorial.TutorialOverlay
@@ -83,6 +84,8 @@ sealed class Screen(val route: String) {
                 route
             }
         }
+
+        fun createMergeRoute(targetChatId: Long): String = "lite_setup_add?targetChatId=$targetChatId"
     }
 
     data object ArchiveImport : Screen("archive_import")
@@ -521,6 +524,9 @@ private fun NavGraphBuilder.liteModeGraph(
                     onImportChat = {
                         navController.navigate(Screen.LiteSetupAdd.route)
                     },
+                    onMergeChat = { chatId ->
+                        navController.navigate(Screen.LiteSetupAdd.createMergeRoute(chatId))
+                    },
                     onAllChatsDeleted = {
                         navController.navigate(Screen.Setup.route) {
                             popUpTo("app_graph") { inclusive = false }
@@ -532,7 +538,7 @@ private fun NavGraphBuilder.liteModeGraph(
 
             // Route esclusiva Lite per aggiungere una chat ZIP
             composable(
-                route = "lite_setup_add?zipUri={zipUri}",
+                route = "lite_setup_add?zipUri={zipUri}&targetChatId={targetChatId}",
                 arguments =
                     listOf(
                         navArgument("zipUri") {
@@ -540,11 +546,17 @@ private fun NavGraphBuilder.liteModeGraph(
                             nullable = true
                             defaultValue = null
                         },
+                        navArgument("targetChatId") {
+                            type = NavType.LongType
+                            defaultValue = -1L
+                        },
                     ),
             ) { backStackEntry ->
                 val zipUri = backStackEntry.arguments?.getString("zipUri")?.let { Uri.decode(it) }
+                val targetChatId = backStackEntry.arguments?.getLong("targetChatId")?.takeIf { it > 0L }
                 AddChatZipScreen(
                     incomingZipUri = zipUri,
+                    targetChatId = targetChatId,
                     mainViewModel = mainViewModel,
                     onNavigateBack = { navController.popBackStack() },
                     onImportComplete = { navController.popBackStack() },
@@ -683,6 +695,7 @@ private fun NavGraphBuilder.sharedChatDetailRoutes(
 @Suppress("FunctionName")
 private fun AddChatZipScreen(
     incomingZipUri: String? = null,
+    targetChatId: Long? = null,
     mainViewModel: MainViewModel,
     viewModel: LiteSetupViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
     onNavigateBack: () -> Unit,
@@ -691,7 +704,13 @@ private fun AddChatZipScreen(
     val context = LocalContext.current
     val state by viewModel.state.collectAsState()
 
-    androidx.activity.compose.BackHandler(enabled = state.isLoading || state.showSenderSelection) {}
+    androidx.compose.runtime.LaunchedEffect(targetChatId) {
+        viewModel.setForcedTargetChatId(targetChatId)
+    }
+
+    androidx.activity.compose.BackHandler(
+        enabled = state.isLoading || state.showSenderSelection || state.mergePrompt != null,
+    ) {}
 
     androidx.compose.runtime.LaunchedEffect(state.isComplete) {
         if (state.isComplete) {
@@ -724,7 +743,7 @@ private fun AddChatZipScreen(
             androidx.compose.material3.TopAppBar(
                 title = { androidx.compose.material3.Text(stringResource(R.string.add_zip_title)) },
                 navigationIcon = {
-                    if (!state.isLoading && !state.showSenderSelection) {
+                    if (!state.isLoading && !state.showSenderSelection && state.mergePrompt == null) {
                         androidx.compose.material3.IconButton(onClick = onNavigateBack) {
                             androidx.compose.material3.Icon(
                                 Icons.AutoMirrored.Filled.ArrowBack,
@@ -792,6 +811,15 @@ private fun AddChatZipScreen(
         senderSelectionDialog(
             senders = state.identifiedSenders,
             onSenderSelected = { viewModel.onSenderSelected(it) },
+        )
+    }
+
+    state.mergePrompt?.let { prompt ->
+        ZipMergeConfirmationDialog(
+            prompt = prompt,
+            onConfirmMerge = { viewModel.onConfirmMerge(it) },
+            onCreateNewChat = { viewModel.onConfirmNewChat() },
+            onCancel = { viewModel.onCancelMerge() },
         )
     }
 }

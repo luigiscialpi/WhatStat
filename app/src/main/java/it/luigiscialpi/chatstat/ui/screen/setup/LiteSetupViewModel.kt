@@ -9,7 +9,10 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import it.luigiscialpi.chatstat.R
+import it.luigiscialpi.chatstat.data.lite.LiteDbWriter
 import it.luigiscialpi.chatstat.data.lite.LiteModeManager
+import it.luigiscialpi.chatstat.data.lite.MergeCandidate
+import it.luigiscialpi.chatstat.data.lite.PreparedZipImport
 import it.luigiscialpi.chatstat.data.repository.AnalyticsRepository
 import it.luigiscialpi.chatstat.data.repository.WhatsAppRepository
 import it.luigiscialpi.chatstat.service.LiteImportService
@@ -21,6 +24,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.ZoneId
 import javax.inject.Inject
 
 @HiltViewModel
@@ -28,6 +32,7 @@ class LiteSetupViewModel
     @Inject
     constructor(
         private val liteModeManager: LiteModeManager,
+        private val liteDbWriter: LiteDbWriter,
         private val repository: WhatsAppRepository,
         private val analyticsRepository: AnalyticsRepository,
         @ApplicationContext private val context: Context,
@@ -44,6 +49,13 @@ class LiteSetupViewModel
         private var progressJob: Job? = null
         private var lastRequestedUri: String? = null
         private var lastRequestedAtMs: Long = 0L
+        private var pendingPreparedImport: PreparedZipImport? = null
+        private var pendingOwnerName: String? = null
+        private var forcedTargetChatId: Long? = null
+
+        fun setForcedTargetChatId(chatId: Long?) {
+            forcedTargetChatId = chatId?.takeIf { it > 0L }
+        }
 
         fun onZipSelected(uri: Uri) {
             val uriString = uri.toString()
@@ -53,24 +65,24 @@ class LiteSetupViewModel
             }
             lastRequestedUri = uriString
             lastRequestedAtMs = now
+            pendingPreparedImport = null
+            pendingOwnerName = null
             _state.update {
                 it.copy(
                     selectedZipUri = uri,
                     error = null,
                     isComplete = false,
                     showSenderSelection = false,
+                    mergePrompt = null,
                     identifiedSenders = emptyList(),
                     progressPercent = 0f,
                     progressLabel = "",
                 )
             }
-            startProcessing(uri, "Guest")
+            startProcessing(uri)
         }
 
-        private fun startProcessing(
-            uri: Uri,
-            ownerName: String,
-        ) {
+        private fun startProcessing(uri: Uri) {
             _state.update { it.copy(isLoading = true, progressPercent = 0f, progressLabel = "") }
             startForegroundService()
 
@@ -83,17 +95,18 @@ class LiteSetupViewModel
                 }
 
             viewModelScope.launch {
-                liteModeManager.importAndProcess(uri, ownerName)
-                    .onSuccess { result ->
+                liteModeManager.prepareZipImport(uri)
+                    .onSuccess { prepared ->
+                        pendingPreparedImport = prepared
                         progressJob?.cancel()
                         stopForegroundService()
                         val rememberedOwner = prefs.getString(LAST_OWNER_KEY, null)
-                        if (!rememberedOwner.isNullOrBlank() && result.identifiedSenders.contains(rememberedOwner)) {
+                        if (!rememberedOwner.isNullOrBlank() && prepared.identifiedSenders.contains(rememberedOwner)) {
                             _state.update {
                                 it.copy(
                                     isLoading = false,
                                     showSenderSelection = false,
-                                    identifiedSenders = result.identifiedSenders,
+                                    identifiedSenders = prepared.identifiedSenders,
                                 )
                             }
                             onSenderSelected(rememberedOwner)
@@ -102,12 +115,12 @@ class LiteSetupViewModel
                                 it.copy(
                                     isLoading = false,
                                     showSenderSelection = true,
-                                    identifiedSenders = result.identifiedSenders,
+                                    identifiedSenders = prepared.identifiedSenders,
                                 )
                             }
                         }
                     }
-                    .onFailure { e ->
+                    .onFailure {
                         progressJob?.cancel()
                         stopForegroundService()
                         _state.update { it.copy(isLoading = false, error = context.getString(R.string.error_unknown_simple)) }
@@ -119,32 +132,139 @@ class LiteSetupViewModel
             if (_state.value.isLoading) {
                 return
             }
+            val prepared =
+                pendingPreparedImport ?: run {
+                    _state.update { it.copy(error = context.getString(R.string.error_unknown_simple)) }
+                    return
+                }
+            pendingOwnerName = name
             _state.update {
                 it.copy(
                     showSenderSelection = false,
                     isLoading = true,
-                    progressPercent = 0.96f,
-                    progressLabel = context.getString(R.string.lite_import_finalize_owner),
+                    progressPercent = 0.62f,
+                    progressLabel = context.getString(R.string.lite_import_save_db),
                 )
             }
 
             viewModelScope.launch {
-                val finalizeResult =
-                    withContext(NonCancellable) {
-                        liteModeManager.finalizeOwnerSelection(name)
-                    }
-                if (finalizeResult.isSuccess) {
-                    withContext(NonCancellable) {
-                        analyticsRepository.setLiteMode(true)
-                        analyticsRepository.notifyLiteImportDone()
-                    }
-                    prefs.edit().putString(LAST_OWNER_KEY, name).apply()
-                    stopForegroundService()
-                    _state.update { it.copy(isLoading = false, isComplete = true) }
+                val candidates =
+                    runCatching {
+                        val found = liteModeManager.findMergeCandidates(prepared, name)
+                        val forcedId = forcedTargetChatId
+                        if (forcedId != null && found.none { it.chat.chatId == forcedId }) {
+                            val forcedChat = liteDbWriter.loadExistingChatSummaries().firstOrNull { it.chatId == forcedId }
+                            if (forcedChat != null) {
+                                listOf(
+                                    MergeCandidate(
+                                        chat = forcedChat,
+                                        matchedByAliasOrKey = false,
+                                        matchedByName = false,
+                                        contentMatch = null,
+                                    ),
+                                ) + found
+                            } else {
+                                found
+                            }
+                        } else {
+                            found
+                        }
+                    }.getOrElse { emptyList() }
+
+                if (candidates.isEmpty() && forcedTargetChatId == null) {
+                    commitImport(prepared, name, targetChatId = null, forceNewChat = false)
+                } else if (candidates.isEmpty()) {
+                    commitImport(prepared, name, targetChatId = forcedTargetChatId, forceNewChat = false)
                 } else {
-                    stopForegroundService()
-                    _state.update { it.copy(isLoading = false, error = context.getString(R.string.error_unknown_simple)) }
+                    val incomingMaxTs =
+                        prepared.messages.maxOfOrNull {
+                            it.timestamp.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        }
+                    _state.update {
+                        it.copy(
+                            isLoading = false,
+                            mergePrompt =
+                                ZipMergePrompt(
+                                    candidates = candidates,
+                                    incomingMessageCount = prepared.messages.size,
+                                    incomingMaxTimestampMillis = incomingMaxTs,
+                                    preselectedChatId = forcedTargetChatId,
+                                ),
+                        )
+                    }
                 }
+            }
+        }
+
+        fun onConfirmMerge(targetChatId: Long) {
+            val prepared = pendingPreparedImport ?: return
+            val ownerName = pendingOwnerName ?: return
+            _state.update { it.copy(mergePrompt = null, isLoading = true) }
+            viewModelScope.launch {
+                commitImport(prepared, ownerName, targetChatId = targetChatId, forceNewChat = false)
+            }
+        }
+
+        fun onConfirmNewChat() {
+            val prepared = pendingPreparedImport ?: return
+            val ownerName = pendingOwnerName ?: return
+            _state.update { it.copy(mergePrompt = null, isLoading = true) }
+            viewModelScope.launch {
+                commitImport(prepared, ownerName, targetChatId = null, forceNewChat = true)
+            }
+        }
+
+        fun onCancelMerge() {
+            val prepared = pendingPreparedImport
+            pendingPreparedImport = null
+            pendingOwnerName = null
+            _state.update { it.copy(mergePrompt = null, isLoading = false) }
+            if (prepared != null) {
+                viewModelScope.launch {
+                    liteModeManager.discardPreparedImport(prepared)
+                }
+            }
+        }
+
+        private suspend fun commitImport(
+            prepared: PreparedZipImport,
+            ownerName: String,
+            targetChatId: Long?,
+            forceNewChat: Boolean,
+        ) {
+            startForegroundService()
+            progressJob?.cancel()
+            progressJob =
+                viewModelScope.launch {
+                    liteModeManager.importProgress.collect { progress ->
+                        _state.update { it.copy(progressPercent = progress.percent, progressLabel = progress.label) }
+                    }
+                }
+
+            val commitResult =
+                withContext(NonCancellable) {
+                    liteModeManager.commitPreparedImport(
+                        prepared = prepared,
+                        ownerName = ownerName,
+                        targetChatId = targetChatId,
+                        forceNewChat = forceNewChat,
+                    )
+                }
+
+            progressJob?.cancel()
+            stopForegroundService()
+            pendingPreparedImport = null
+            pendingOwnerName = null
+
+            if (commitResult.isSuccess) {
+                withContext(NonCancellable) {
+                    analyticsRepository.setLiteMode(true)
+                    analyticsRepository.notifyLiteImportDone()
+                }
+                prefs.edit().putString(LAST_OWNER_KEY, ownerName).apply()
+                _state.update { it.copy(isLoading = false, isComplete = true) }
+            } else {
+                _state.update { it.copy(isLoading = false, error = context.getString(R.string.error_unknown_simple)) }
             }
         }
 
@@ -173,6 +293,7 @@ data class LiteSetupState(
     val selectedZipUri: Uri? = null,
     val identifiedSenders: List<String> = emptyList(),
     val showSenderSelection: Boolean = false,
+    val mergePrompt: ZipMergePrompt? = null,
     val progressPercent: Float = 0f,
     val progressLabel: String = "",
 )

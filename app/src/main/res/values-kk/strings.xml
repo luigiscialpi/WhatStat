@@ -636,4 +636,12 @@
     <string name="archive_import_error_decryption">Құпия сөз тіркесі қате немесе шифрланған мұрағат бүлінген.</string>
     <string name="archive_export_chats_partial_note">Мұрағатқа тек таңдалған чаттар кіреді. Басқа чаттар, олардың аватарлары мен түстері қосылмайды.</string>
     <string name="archive_import_success_freed">Мұрағат қалпына келтірілді. Енді қолданылмайтын медиафайлдардың %1$s орны босатылды.</string>
+    <string name="zip_merge_dialog_title">Бар чатпен біріктіру керек пе?</string>
+    <string name="zip_merge_dialog_intro">Бұл ZIP (%1$d хабарлама, %2$s дейін) бар чатқа сәйкес келеді:</string>
+    <string name="zip_merge_candidate_summary">%1$d хабарлама, %2$s дейін</string>
+    <string name="zip_merge_content_evidence">%2$d ішінен %1$d хабарлама сәйкес келеді</string>
+    <string name="zip_merge_new_chat">Жаңа чат</string>
+    <string name="zip_merge_confirm">Біріктіру</string>
+    <string name="merge_zip_into_chat">ZIP-ті біріктіру...</string>
+    <string name="chat_actions_menu_desc">Чат әрекеттері</string>
 </resources>

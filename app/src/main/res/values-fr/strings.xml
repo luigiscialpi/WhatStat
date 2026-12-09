@@ -635,4 +635,12 @@
     <string name="archive_import_error_decryption">Phrase secrète incorrecte ou archive chiffrée corrompue.</string>
     <string name="archive_export_chats_partial_note">Seules les conversations selectionnees vont dans l\'archive. Les autres, leurs avatars et leurs couleurs restent exclus.</string>
     <string name="archive_import_success_freed">Archive restauree. %1$s de medias inutilises ont ete liberes.</string>
+    <string name="zip_merge_dialog_title">Fusionner avec une discussion existante ?</string>
+    <string name="zip_merge_dialog_intro">Ce ZIP (%1$d messages, jusqu\'au %2$s) correspond à une discussion existante :</string>
+    <string name="zip_merge_candidate_summary">%1$d messages, jusqu\'au %2$s</string>
+    <string name="zip_merge_content_evidence">%1$d sur %2$d messages correspondent</string>
+    <string name="zip_merge_new_chat">Nouvelle discussion</string>
+    <string name="zip_merge_confirm">Fusionner</string>
+    <string name="merge_zip_into_chat">Fusionner le ZIP dans...</string>
+    <string name="chat_actions_menu_desc">Actions de discussion</string>
 </resources>

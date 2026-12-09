@@ -76,6 +76,16 @@ internal object LiteSchema {
 
         db.execSQL(
             """
+            CREATE TABLE IF NOT EXISTS lite_chat_alias (
+                import_key  TEXT PRIMARY KEY,
+                chat_id     INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_lite_chat_alias_chat_id ON lite_chat_alias (chat_id)")
+
+        db.execSQL(
+            """
             CREATE TABLE IF NOT EXISTS jid_map (
                 _id         INTEGER PRIMARY KEY AUTOINCREMENT,
                 lid_row_id  INTEGER,

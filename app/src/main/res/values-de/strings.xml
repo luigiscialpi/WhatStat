@@ -636,4 +636,12 @@
     <string name="archive_import_error_decryption">Falsche Passphrase oder beschädigtes verschlüsseltes Archiv.</string>
     <string name="archive_export_chats_partial_note">Nur die ausgewaehlten Chats kommen ins Archiv. Die anderen Chats, ihre Avatare und Farben bleiben draussen.</string>
     <string name="archive_import_success_freed">Archiv wiederhergestellt. %1$s nicht mehr verwendete Medien wurden freigegeben.</string>
+    <string name="zip_merge_dialog_title">Mit vorhandenem Chat zusammenführen?</string>
+    <string name="zip_merge_dialog_intro">Dieses ZIP (%1$d Nachrichten, bis %2$s) stimmt mit einem vorhandenen Chat überein:</string>
+    <string name="zip_merge_candidate_summary">%1$d Nachrichten, bis %2$s</string>
+    <string name="zip_merge_content_evidence">%1$d von %2$d Nachrichten stimmen überein</string>
+    <string name="zip_merge_new_chat">Neuer Chat</string>
+    <string name="zip_merge_confirm">Zusammenführen</string>
+    <string name="merge_zip_into_chat">ZIP zusammenführen in...</string>
+    <string name="chat_actions_menu_desc">Chat-Aktionen</string>
 </resources>

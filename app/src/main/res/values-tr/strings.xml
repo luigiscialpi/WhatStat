@@ -634,4 +634,12 @@
     <string name="archive_import_error_decryption">Yanlış parola ifadesi veya bozuk şifreli arşiv.</string>
     <string name="archive_export_chats_partial_note">Arsive yalnizca secilen sohbetler girer. Diger sohbetler, avatarlari ve renkleri disarida kalir.</string>
     <string name="archive_import_success_freed">Arsiv geri yuklendi. Artik kullanilmayan medyalardan %1$s alan acildi.</string>
+    <string name="zip_merge_dialog_title">Mevcut sohbetle birleştirilsin mi?</string>
+    <string name="zip_merge_dialog_intro">Bu ZIP (%1$d mesaj, %2$s tarihine kadar) mevcut bir sohbetle eşleşiyor:</string>
+    <string name="zip_merge_candidate_summary">%1$d mesaj, %2$s tarihine kadar</string>
+    <string name="zip_merge_content_evidence">%2$d mesajdan %1$d tanesi eşleşiyor</string>
+    <string name="zip_merge_new_chat">Yeni sohbet</string>
+    <string name="zip_merge_confirm">Birleştir</string>
+    <string name="merge_zip_into_chat">ZIP\'i şununla birleştir...</string>
+    <string name="chat_actions_menu_desc">Sohbet işlemleri</string>
 </resources>

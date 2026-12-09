@@ -636,4 +636,12 @@
     <string name="archive_import_error_decryption">Неверная парольная фраза или повреждённый зашифрованный архив.</string>
     <string name="archive_export_chats_partial_note">В архив попадут только выбранные чаты. Остальные чаты, их аватары и цвета не включаются.</string>
     <string name="archive_import_success_freed">Архив восстановлен. Освобождено %1$s неиспользуемых медиафайлов.</string>
+    <string name="zip_merge_dialog_title">Объединить с существующим чатом?</string>
+    <string name="zip_merge_dialog_intro">Этот ZIP (%1$d сообщений, до %2$s) совпадает с существующим чатом:</string>
+    <string name="zip_merge_candidate_summary">%1$d сообщений, до %2$s</string>
+    <string name="zip_merge_content_evidence">Совпадает %1$d из %2$d сообщений</string>
+    <string name="zip_merge_new_chat">Новый чат</string>
+    <string name="zip_merge_confirm">Объединить</string>
+    <string name="merge_zip_into_chat">Объединить ZIP с...</string>
+    <string name="chat_actions_menu_desc">Действия с чатом</string>
 </resources>

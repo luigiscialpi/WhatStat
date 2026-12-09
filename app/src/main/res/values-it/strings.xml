@@ -719,4 +719,12 @@
     <string name="archive_import_error_decryption">Passphrase errata o archivio cifrato corrotto.</string>
     <string name="archive_export_chats_partial_note">Nell\'archivio finiscono solo le chat selezionate. Le altre chat, i loro avatar e i loro colori restano fuori.</string>
     <string name="archive_import_success_freed">Archivio ripristinato. Liberati %1$s di media non piu\' usati.</string>
+    <string name="zip_merge_dialog_title">Unire a una chat esistente?</string>
+    <string name="zip_merge_dialog_intro">Questo ZIP (%1$d messaggi, fino al %2$s) coincide con una chat esistente:</string>
+    <string name="zip_merge_candidate_summary">%1$d messaggi, fino al %2$s</string>
+    <string name="zip_merge_content_evidence">%1$d su %2$d messaggi coincidono</string>
+    <string name="zip_merge_new_chat">Nuova chat</string>
+    <string name="zip_merge_confirm">Unisci</string>
+    <string name="merge_zip_into_chat">Unisci in...</string>
+    <string name="chat_actions_menu_desc">Azioni chat</string>
 </resources>

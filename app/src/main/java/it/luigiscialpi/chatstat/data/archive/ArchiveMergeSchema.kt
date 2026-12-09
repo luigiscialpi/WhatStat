@@ -45,6 +45,15 @@ internal object ArchiveMergeSchema {
                     )
                     """.trimIndent(),
                 )
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS lite_chat_alias (
+                        import_key TEXT PRIMARY KEY,
+                        chat_id INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                database.execSQL("CREATE INDEX IF NOT EXISTS idx_lite_chat_alias_chat_id ON lite_chat_alias (chat_id)")
                 if (!hadCallMetadata) {
                     database.execSQL(
                         """

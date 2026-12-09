@@ -156,6 +156,404 @@ class LiteDbWriter
                 chatId
             }
 
+        suspend fun appendToChat(
+            targetChatId: Long,
+            incomingImportKey: String,
+            messages: List<ParsedMessage>,
+            mediaItems: List<LiteMediaItem>,
+            importTimestamp: Long? = null,
+            progressCallback: (Float) -> Unit = {},
+        ): AppendChatResult =
+            withContext(Dispatchers.IO) {
+                val db = liteDatabase.getOrCreate()
+                val isGroup =
+                    db.query(
+                        "chat",
+                        arrayOf("group_type"),
+                        "_id = ?",
+                        arrayOf(targetChatId.toString()),
+                        null,
+                        null,
+                        null,
+                    ).use { cursor ->
+                        check(cursor.moveToFirst()) { "Target chat $targetChatId not found" }
+                        cursor.getInt(0) == 1
+                    }
+
+                val existingMaxTs =
+                    db.rawQuery(
+                        "SELECT MAX(timestamp) FROM message WHERE chat_row_id = ?",
+                        arrayOf(targetChatId.toString()),
+                    ).use { cursor ->
+                        if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else null
+                    }
+
+                val boundaryMessages =
+                    if (existingMaxTs != null) {
+                        loadBoundaryMessages(db, targetChatId, existingMaxTs, isGroup)
+                    } else {
+                        emptyList()
+                    }
+
+                val incomingMergeMessages =
+                    messages.mapIndexed { index, msg ->
+                        val epochMillis =
+                            msg.timestamp
+                                .atZone(ZoneId.systemDefault())
+                                .toInstant()
+                                .toEpochMilli()
+                        val messageType = if (msg.hasMedia) guessMediaType(msg.content) else 0
+                        val textData =
+                            when {
+                                msg.hasMedia || msg.isSystemMessage -> null
+                                else -> msg.content
+                            }
+                        IncomingMergeMessage(
+                            index = index,
+                            timestampMillis = epochMillis,
+                            fromMe = msg.isCurrentUser,
+                            senderName = msg.senderName,
+                            textData = textData,
+                            messageType = messageType,
+                        )
+                    }
+
+                val toAppend =
+                    ChatMergeMatcher.selectMessagesToAppend(
+                        incoming = incomingMergeMessages,
+                        existingMaxTimestampMillis = existingMaxTs,
+                        existingBoundaryMessages = boundaryMessages,
+                        isGroup = isGroup,
+                    )
+
+                val senderJidMap =
+                    resolveSendersForAppend(
+                        db = db,
+                        targetChatId = targetChatId,
+                        isGroup = isGroup,
+                        senders = toAppend.map { it.senderName }.distinct(),
+                    )
+
+                val messageTimestampMap = java.util.TreeMap<Long, ArrayDeque<Long>>()
+                if (toAppend.isNotEmpty()) {
+                    db.beginTransaction()
+                    try {
+                        val total = toAppend.size
+                        val stmt =
+                            db.compileStatement(
+                                """INSERT INTO message (chat_row_id, from_me, sender_jid_row_id, timestamp, message_type, text_data, key_id)
+                               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                            )
+                        toAppend.forEachIndexed { i, msg ->
+                            val senderJidId = senderJidMap[msg.senderName] ?: 0L
+                            stmt.clearBindings()
+                            stmt.bindLong(1, targetChatId)
+                            stmt.bindLong(2, if (msg.fromMe) 1L else 0L)
+                            stmt.bindLong(3, senderJidId)
+                            stmt.bindLong(4, msg.timestampMillis)
+                            stmt.bindLong(5, msg.messageType.toLong())
+                            if (msg.textData != null) stmt.bindString(6, msg.textData) else stmt.bindNull(6)
+                            stmt.bindString(7, msg.senderName)
+
+                            val messageId = stmt.executeInsert()
+                            if (msg.messageType != 0 || msg.textData == null) {
+                                messageTimestampMap.getOrPut(msg.timestampMillis) { ArrayDeque() }.addLast(messageId)
+                            }
+                            if (i % 500 == 0) progressCallback(i.toFloat() / total * 0.9f)
+                        }
+                        stmt.close()
+                        db.setTransactionSuccessful()
+                    } finally {
+                        db.endTransaction()
+                    }
+                }
+
+                insertMediaItems(db, targetChatId, mediaItems, messageTimestampMap)
+
+                db.rawQuery(
+                    "SELECT _id, timestamp FROM message WHERE chat_row_id = ? ORDER BY timestamp DESC, _id DESC LIMIT 1",
+                    arrayOf(targetChatId.toString()),
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val lastId = cursor.getLong(0)
+                        val lastTs = cursor.getLong(1)
+                        val values =
+                            ContentValues().apply {
+                                put("display_message_row_id", lastId)
+                                put("last_message_row_id", lastId)
+                                put("sort_timestamp", lastTs)
+                            }
+                        db.update("chat", values, "_id = ?", arrayOf(targetChatId.toString()))
+                    }
+                }
+
+                if (importTimestamp != null) {
+                    val existingMetaTs =
+                        db.query(
+                            "lite_chat_metadata",
+                            arrayOf("import_timestamp"),
+                            "chat_id = ?",
+                            arrayOf(targetChatId.toString()),
+                            null,
+                            null,
+                            null,
+                        ).use { cursor ->
+                            if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else 0L
+                        }
+                    upsertChatMetadata(db, targetChatId, maxOf(existingMetaTs, importTimestamp))
+                }
+
+                if (incomingImportKey.isNotBlank() && tableExists(db, "lite_chat_alias")) {
+                    val aliasValues =
+                        ContentValues().apply {
+                            put("import_key", incomingImportKey)
+                            put("chat_id", targetChatId)
+                        }
+                    db.insertWithOnConflict("lite_chat_alias", null, aliasValues, SQLiteDatabase.CONFLICT_REPLACE)
+                }
+
+                liteDatabase.ensureIndexes()
+                progressCallback(1f)
+                AppendChatResult(
+                    chatId = targetChatId,
+                    appendedCount = toAppend.size,
+                )
+            }
+
+        suspend fun loadExistingChatSummaries(): List<ExistingChatSummary> =
+            withContext(Dispatchers.IO) {
+                val db = liteDatabase.getOrCreate()
+                val waNames = loadWaDisplayNames()
+                val statsByChat = HashMap<Long, Triple<Int, Long?, Long?>>()
+                db.rawQuery(
+                    "SELECT chat_row_id, COUNT(*), MIN(timestamp), MAX(timestamp) FROM message GROUP BY chat_row_id",
+                    null,
+                ).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val chatId = cursor.getLong(0)
+                        val count = cursor.getInt(1)
+                        val minTs = if (cursor.isNull(2)) null else cursor.getLong(2)
+                        val maxTs = if (cursor.isNull(3)) null else cursor.getLong(3)
+                        statsByChat[chatId] = Triple(count, minTs, maxTs)
+                    }
+                }
+
+                db.rawQuery(
+                    """
+                    SELECT c._id, c.subject, c.import_key, c.group_type, j.raw_string, j.user
+                    FROM chat AS c
+                    LEFT JOIN jid AS j ON j._id = c.jid_row_id
+                    """.trimIndent(),
+                    null,
+                ).use { cursor ->
+                    buildList {
+                        while (cursor.moveToNext()) {
+                            val chatId = cursor.getLong(0)
+                            val subject = cursor.getString(1)
+                            val importKey = cursor.getString(2)
+                            val isGroup = cursor.getInt(3) == 1
+                            val jidRaw = cursor.getString(4)
+                            val jidUser = cursor.getString(5)
+                            val displayName =
+                                subject?.takeIf { it.isNotBlank() }
+                                    ?: jidRaw?.let { waNames[it] }?.takeIf { it.isNotBlank() }
+                                    ?: jidUser?.takeIf { it.isNotBlank() }
+                                    ?: jidRaw
+                                    ?: ""
+                            val stats = statsByChat[chatId]
+                            add(
+                                ExistingChatSummary(
+                                    chatId = chatId,
+                                    displayName = displayName,
+                                    importKey = importKey,
+                                    isGroup = isGroup,
+                                    messageCount = stats?.first ?: 0,
+                                    minTimestampMillis = stats?.second,
+                                    maxTimestampMillis = stats?.third,
+                                    hasArchiveData = hasArchiveData(db, chatId),
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+
+        suspend fun lookupAliasChatId(importKey: String): Long? =
+            withContext(Dispatchers.IO) {
+                val db = liteDatabase.getOrCreate()
+                if (!tableExists(db, "lite_chat_alias")) return@withContext null
+                db.query(
+                    "lite_chat_alias",
+                    arrayOf("chat_id"),
+                    "import_key = ?",
+                    arrayOf(importKey),
+                    null,
+                    null,
+                    null,
+                ).use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getLong(0) else null
+                }
+            }
+
+        suspend fun loadChatMessagesForContentMatch(
+            chatId: Long,
+            minTimestampMillis: Long?,
+            maxTimestampMillis: Long?,
+        ): List<ContentSampleMessage> =
+            withContext(Dispatchers.IO) {
+                val db = liteDatabase.getOrCreate()
+                val args = mutableListOf(chatId.toString())
+                val rangeClause =
+                    if (minTimestampMillis != null && maxTimestampMillis != null) {
+                        args.add((minTimestampMillis - 60_000L).toString())
+                        args.add((maxTimestampMillis + 60_000L).toString())
+                        "AND timestamp BETWEEN ? AND ?"
+                    } else {
+                        ""
+                    }
+                db.rawQuery(
+                    """
+                    SELECT timestamp, from_me, text_data
+                    FROM message
+                    WHERE chat_row_id = ? AND text_data IS NOT NULL $rangeClause
+                    """.trimIndent(),
+                    args.toTypedArray(),
+                ).use { cursor ->
+                    buildList {
+                        while (cursor.moveToNext()) {
+                            add(
+                                ContentSampleMessage(
+                                    timestampMillis = cursor.getLong(0),
+                                    fromMe = cursor.getInt(1) == 1,
+                                    text = cursor.getString(2),
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+
+        suspend fun hasArchiveDataForChat(chatId: Long): Boolean =
+            withContext(Dispatchers.IO) {
+                val db = liteDatabase.getOrCreate()
+                hasArchiveData(db, chatId)
+            }
+
+        private fun loadWaDisplayNames(): Map<String, String> {
+            val waDb = liteDatabase.getWaDb()
+            return waDb.rawQuery(
+                "SELECT jid, display_name FROM wa_contacts WHERE jid IS NOT NULL AND display_name IS NOT NULL",
+                null,
+            ).use { cursor ->
+                buildMap {
+                    while (cursor.moveToNext()) {
+                        put(cursor.getString(0), cursor.getString(1))
+                    }
+                }
+            }
+        }
+
+        private fun loadBoundaryMessages(
+            db: SQLiteDatabase,
+            chatId: Long,
+            maxTimestampMillis: Long,
+            isGroup: Boolean,
+        ): List<BoundaryMessageKey> {
+            val minuteStart = ChatContentMatcher.minuteEpoch(maxTimestampMillis) * 60_000L
+            val minuteEnd = minuteStart + 59_999L
+            val waNames = if (isGroup) loadWaDisplayNames() else emptyMap()
+            return db.rawQuery(
+                """
+                SELECT m.from_me, j.raw_string, j.user, m.key_id, m.text_data, m.message_type
+                FROM message AS m
+                LEFT JOIN jid AS j ON j._id = m.sender_jid_row_id
+                WHERE m.chat_row_id = ? AND m.timestamp BETWEEN ? AND ?
+                """.trimIndent(),
+                arrayOf(chatId.toString(), minuteStart.toString(), minuteEnd.toString()),
+            ).use { cursor ->
+                buildList {
+                    while (cursor.moveToNext()) {
+                        val fromMe = cursor.getInt(0) == 1
+                        val jidRaw = cursor.getString(1)
+                        val jidUser = cursor.getString(2)
+                        val keyId = cursor.getString(3)
+                        val textData = cursor.getString(4)
+                        val messageType = cursor.getInt(5)
+                        val senderName =
+                            if (isGroup) {
+                                jidRaw?.let { waNames[it] }?.takeIf { it.isNotBlank() }
+                                    ?: jidUser?.takeIf { it.isNotBlank() }
+                                    ?: jidRaw
+                                    ?: keyId
+                            } else {
+                                null
+                            }
+                        add(
+                            ChatMergeMatcher.computeBoundaryKey(
+                                fromMe = fromMe,
+                                senderName = senderName,
+                                textData = textData,
+                                messageType = messageType,
+                                isGroup = isGroup,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+
+        private fun resolveSendersForAppend(
+            db: SQLiteDatabase,
+            targetChatId: Long,
+            isGroup: Boolean,
+            senders: List<String>,
+        ): Map<String, Long> {
+            if (senders.isEmpty()) return emptyMap()
+            if (!isGroup) {
+                val usesZeroSender =
+                    db.rawQuery(
+                        "SELECT 1 FROM message WHERE chat_row_id = ? AND sender_jid_row_id = 0 LIMIT 1",
+                        arrayOf(targetChatId.toString()),
+                    ).use { it.moveToFirst() }
+                if (usesZeroSender) {
+                    return senders.associateWith { 0L }
+                }
+                return senders.associateWith { getOrInsertJid(db, it) }
+            }
+
+            val waNamesByNormalized = HashMap<String, String>()
+            loadWaDisplayNames().forEach { (jid, displayName) ->
+                val normalized = ChatMergeMatcher.normalizeName(displayName)
+                if (normalized.isNotBlank() && !waNamesByNormalized.containsKey(normalized)) {
+                    waNamesByNormalized[normalized] = jid
+                }
+            }
+            val jidByNormalizedUser = HashMap<String, Long>()
+            db.rawQuery("SELECT _id, raw_string, user FROM jid", null).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(0)
+                    val raw = cursor.getString(1)
+                    val user = cursor.getString(2)
+                    val normRaw = ChatMergeMatcher.normalizeName(raw)
+                    if (normRaw.isNotBlank()) jidByNormalizedUser.putIfAbsent(normRaw, id)
+                    if (!user.isNullOrBlank()) {
+                        val normUser = ChatMergeMatcher.normalizeName(user)
+                        if (normUser.isNotBlank()) jidByNormalizedUser.putIfAbsent(normUser, id)
+                    }
+                }
+            }
+
+            return senders.associateWith { sender ->
+                val normalized = ChatMergeMatcher.normalizeName(sender)
+                val waJid = waNamesByNormalized[normalized]
+                if (waJid != null) {
+                    getOrInsertJid(db, waJid)
+                } else {
+                    jidByNormalizedUser[normalized] ?: getOrInsertJid(db, sender)
+                }
+            }
+        }
+
         private fun getOrInsertJid(
             db: SQLiteDatabase,
             rawString: String,
@@ -214,6 +612,9 @@ class LiteDbWriter
                     ).use { if (it.moveToFirst()) it.getLong(0) else null }
 
             if (existingId != null) {
+                check(!hasArchiveData(db, existingId)) {
+                    "Cannot overwrite chat $existingId containing archive data"
+                }
                 val obsoleteMediaFolders = getChatMediaFolders(db, existingId)
                 val updateValues =
                     ContentValues().apply {
@@ -709,6 +1110,45 @@ class LiteDbWriter
                 arrayOf(tableName),
             ).use { it.moveToFirst() }
 
+        private fun columnExists(
+            db: SQLiteDatabase,
+            tableName: String,
+            columnName: String,
+        ): Boolean =
+            db.rawQuery("PRAGMA table_info($tableName)", null).use { cursor ->
+                while (cursor.moveToNext()) {
+                    if (cursor.getString(1) == columnName) return@use true
+                }
+                false
+            }
+
+        internal fun hasArchiveData(
+            db: SQLiteDatabase,
+            chatId: Long,
+        ): Boolean {
+            val chatIdArg = arrayOf(chatId.toString())
+            if (columnExists(db, "message", "root_id_reliable")) {
+                val hasReliable =
+                    db.rawQuery(
+                        "SELECT 1 FROM message WHERE chat_row_id = ? AND root_id_reliable = 1 LIMIT 1",
+                        chatIdArg,
+                    ).use { it.moveToFirst() }
+                if (hasReliable) return true
+            }
+            val mediaTables = listOf("message_media", "addon_message_media").filter { tableExists(db, it) }
+            return mediaTables.any { table ->
+                db.rawQuery(
+                    """
+                    SELECT 1 FROM $table AS media
+                    JOIN message AS m ON m._id = media.message_row_id
+                    WHERE m.chat_row_id = ? AND media.file_path IS NOT NULL AND instr(media.file_path, 'lite_archive_') > 0
+                    LIMIT 1
+                    """.trimIndent(),
+                    chatIdArg,
+                ).use { it.moveToFirst() }
+            }
+        }
+
         private fun getChatMediaFolders(
             db: SQLiteDatabase,
             chatId: Long,
@@ -730,5 +1170,10 @@ class LiteDbWriter
         private data class ChatUpsertResult(
             val chatId: Long,
             val obsoleteMediaFolders: Set<String>,
+        )
+
+        data class AppendChatResult(
+            val chatId: Long,
+            val appendedCount: Int,
         )
     }

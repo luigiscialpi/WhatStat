@@ -638,4 +638,12 @@
     <string name="archive_import_error_decryption">Frase de acceso incorrecta o archivo cifrado dañado.</string>
     <string name="archive_export_chats_partial_note">Solo las conversaciones seleccionadas entran en el archivo. Las demas, sus avatares y sus colores quedan fuera.</string>
     <string name="archive_import_success_freed">Archivo restaurado. Se liberaron %1$s de archivos multimedia que ya no se usan.</string>
+    <string name="zip_merge_dialog_title">¿Combinar con un chat existente?</string>
+    <string name="zip_merge_dialog_intro">Este ZIP (%1$d mensajes, hasta %2$s) coincide con un chat existente:</string>
+    <string name="zip_merge_candidate_summary">%1$d mensajes, hasta %2$s</string>
+    <string name="zip_merge_content_evidence">%1$d de %2$d mensajes coinciden</string>
+    <string name="zip_merge_new_chat">Nuevo chat</string>
+    <string name="zip_merge_confirm">Combinar</string>
+    <string name="merge_zip_into_chat">Combinar ZIP en...</string>
+    <string name="chat_actions_menu_desc">Acciones del chat</string>
 </resources>

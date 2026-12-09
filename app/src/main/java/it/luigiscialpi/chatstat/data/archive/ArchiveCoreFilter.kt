@@ -150,6 +150,14 @@ internal object ArchiveCoreFilter {
         }
         database.execSQL("DELETE FROM message WHERE _id NOT IN (SELECT id FROM archive_keep_message)")
         database.execSQL("DELETE FROM lite_chat_metadata WHERE chat_id NOT IN (SELECT id FROM archive_keep_chat)")
+        val hasAliasTable =
+            database.rawQuery(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'lite_chat_alias'",
+                null,
+            ).use { it.moveToFirst() }
+        if (hasAliasTable) {
+            database.execSQL("DELETE FROM lite_chat_alias WHERE chat_id NOT IN (SELECT id FROM archive_keep_chat)")
+        }
         database.execSQL("DELETE FROM chat WHERE _id NOT IN (SELECT id FROM archive_keep_chat)")
         database.execSQL(
             """

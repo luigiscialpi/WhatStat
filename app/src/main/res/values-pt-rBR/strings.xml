@@ -634,4 +634,12 @@
     <string name="archive_import_error_decryption">Frase-senha incorreta ou arquivo criptografado corrompido.</string>
     <string name="archive_export_chats_partial_note">Apenas as conversas selecionadas entram no arquivo. As outras conversas, seus avatares e cores ficam de fora.</string>
     <string name="archive_import_success_freed">Arquivo restaurado. %1$s de midia que nao e mais usada foram liberados.</string>
+    <string name="zip_merge_dialog_title">Mesclar com conversa existente?</string>
+    <string name="zip_merge_dialog_intro">Este ZIP (%1$d mensagens, até %2$s) corresponde a uma conversa existente:</string>
+    <string name="zip_merge_candidate_summary">%1$d mensagens, até %2$s</string>
+    <string name="zip_merge_content_evidence">%1$d de %2$d mensagens coincidem</string>
+    <string name="zip_merge_new_chat">Nova conversa</string>
+    <string name="zip_merge_confirm">Mesclar</string>
+    <string name="merge_zip_into_chat">Mesclar ZIP em...</string>
+    <string name="chat_actions_menu_desc">Ações da conversa</string>
 </resources>

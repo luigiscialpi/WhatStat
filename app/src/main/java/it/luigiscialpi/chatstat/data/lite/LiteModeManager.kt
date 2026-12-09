@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.security.MessageDigest
 import java.text.Normalizer
 import java.time.ZoneId
@@ -160,6 +161,230 @@ class LiteModeManager
 
                     ImportResult(identifiedSenders)
                 }
+            }
+
+        suspend fun prepareZipImport(zipUri: Uri): Result<PreparedZipImport> =
+            withContext(Dispatchers.IO) {
+                val startTime = System.currentTimeMillis()
+                runCatching {
+                    _importProgress.value = LiteImportProgress(0.05f, context.getString(R.string.lite_import_extract_zip))
+                    val folder = fileExtractor.extractFullChatFolder(zipUri).getOrThrow()
+                    val txtFile =
+                        folder.listFiles()?.firstOrNull { it.extension == "txt" }
+                            ?: run {
+                                folder.deleteRecursively()
+                                throw Exception(context.getString(R.string.lite_import_error_no_txt))
+                            }
+
+                    val isIosFormat = txtFile.name == "_chat.txt"
+                    _importProgress.value = LiteImportProgress(0.25f, context.getString(R.string.lite_import_read_messages))
+                    val parseResult = parser.parse(txtFile, "", isIosFormat)
+                    val identifiedSenders = parseResult.messages.map { it.senderName }.distinct()
+
+                    _importProgress.value = LiteImportProgress(0.45f, context.getString(R.string.lite_import_analyze_media))
+                    val mediaStats = mediaManager.extractMediaFromFolder(folder, parseResult.messages)
+
+                    val zipDisplayName = getFileName(zipUri)
+                    val isGroup = identifiedSenders.size > 2
+                    val fingerprint = computeContentFingerprint(parseResult.messages)
+                    val importTimestamp = getFileTimestamp(zipUri)
+                    val zipSizeMb =
+                        runCatching {
+                            context.contentResolver.openFileDescriptor(zipUri, "r")?.use { pfd ->
+                                pfd.statSize.toDouble() / (1024.0 * 1024.0)
+                            }
+                        }.getOrNull()
+
+                    _importProgress.value = LiteImportProgress(0.60f, context.getString(R.string.lite_import_select_owner))
+                    PreparedZipImport(
+                        folder = folder,
+                        zipUri = zipUri,
+                        zipDisplayName = zipDisplayName,
+                        txtDisplayName = txtFile.nameWithoutExtension,
+                        isGroup = isGroup,
+                        fingerprint = fingerprint,
+                        identifiedSenders = identifiedSenders,
+                        messages = parseResult.messages,
+                        mediaItems = mediaStats.mediaItems,
+                        importTimestamp = importTimestamp,
+                        zipSizeMb = zipSizeMb,
+                        startTimeMs = startTime,
+                    )
+                }
+            }
+
+        suspend fun findMergeCandidates(
+            prepared: PreparedZipImport,
+            ownerName: String,
+        ): List<MergeCandidate> =
+            withContext(Dispatchers.IO) {
+                val existingChats = liteDbWriter.loadExistingChatSummaries()
+                if (existingChats.isEmpty()) return@withContext emptyList()
+
+                val messagesWithOwner = applyOwner(prepared.messages, ownerName)
+                val descriptor =
+                    resolveChatDescriptor(
+                        zipDisplayName = prepared.zipDisplayName,
+                        txtDisplayName = prepared.txtDisplayName,
+                        ownerName = ownerName,
+                        senders = prepared.identifiedSenders,
+                        isGroup = prepared.isGroup,
+                        fingerprint = prepared.fingerprint,
+                    )
+                val aliasChatId = liteDbWriter.lookupAliasChatId(descriptor.importKey)
+
+                val incomingSampleMessages =
+                    messagesWithOwner.map { msg ->
+                        val epochMillis =
+                            msg.timestamp
+                                .atZone(ZoneId.systemDefault())
+                                .toInstant()
+                                .toEpochMilli()
+                        ContentSampleMessage(
+                            timestampMillis = epochMillis,
+                            fromMe = msg.isCurrentUser,
+                            text = if (msg.hasMedia || msg.isSystemMessage) null else msg.content,
+                        )
+                    }
+                val incomingMinTs = incomingSampleMessages.minOfOrNull { it.timestampMillis }
+                val incomingMaxTs = incomingSampleMessages.maxOfOrNull { it.timestampMillis }
+
+                val contentMatchesByChatId = HashMap<Long, ContentMatchResult>()
+                if (incomingMinTs != null && incomingMaxTs != null) {
+                    existingChats.forEach { chat ->
+                        val chatMin = chat.minTimestampMillis ?: return@forEach
+                        val chatMax = chat.maxTimestampMillis ?: return@forEach
+                        val overlapMin = maxOf(incomingMinTs, chatMin)
+                        val overlapMax = minOf(incomingMaxTs, chatMax)
+                        if (overlapMin > overlapMax + 60_000L) return@forEach
+
+                        val sample =
+                            ChatContentMatcher.selectDeterministicSample(
+                                messages = incomingSampleMessages,
+                                minOverlapMillis = overlapMin - 60_000L,
+                                maxOverlapMillis = overlapMax + 60_000L,
+                            )
+                        if (sample.size < ChatContentMatcher.MIN_SAMPLE_SIZE) return@forEach
+
+                        val existingMessages =
+                            liteDbWriter.loadChatMessagesForContentMatch(
+                                chatId = chat.chatId,
+                                minTimestampMillis = overlapMin,
+                                maxTimestampMillis = overlapMax,
+                            )
+                        val result = ChatContentMatcher.match(sample, existingMessages)
+                        if (result.matchedCount > 0) {
+                            contentMatchesByChatId[chat.chatId] = result
+                        }
+                    }
+                }
+
+                ChatMergeMatcher.findCandidates(
+                    existingChats = existingChats,
+                    aliasChatId = aliasChatId,
+                    incomingImportKey = descriptor.importKey,
+                    incomingDisplayName = descriptor.displayName,
+                    contentMatchesByChatId = contentMatchesByChatId,
+                )
+            }
+
+        suspend fun commitPreparedImport(
+            prepared: PreparedZipImport,
+            ownerName: String,
+            targetChatId: Long?,
+            forceNewChat: Boolean = false,
+        ): Result<CommitZipImportResult> =
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    _importProgress.value = LiteImportProgress(0.65f, context.getString(R.string.lite_import_save_db))
+                    val messagesWithOwner = applyOwner(prepared.messages, ownerName)
+                    val descriptor =
+                        resolveChatDescriptor(
+                            zipDisplayName = prepared.zipDisplayName,
+                            txtDisplayName = prepared.txtDisplayName,
+                            ownerName = ownerName,
+                            senders = prepared.identifiedSenders,
+                            isGroup = prepared.isGroup,
+                            fingerprint = prepared.fingerprint,
+                        )
+
+                    val resultChatId: Long
+                    val appendedCount: Int
+                    if (targetChatId != null) {
+                        val appendResult =
+                            liteDbWriter.appendToChat(
+                                targetChatId = targetChatId,
+                                incomingImportKey = descriptor.importKey,
+                                messages = messagesWithOwner,
+                                mediaItems = prepared.mediaItems,
+                                importTimestamp = prepared.importTimestamp,
+                            ) { progress ->
+                                _importProgress.value =
+                                    LiteImportProgress(
+                                        0.65f + (progress * 0.30f),
+                                        context.getString(R.string.lite_import_write_db_progress, (progress * 100).toInt()),
+                                    )
+                            }
+                        resultChatId = appendResult.chatId
+                        appendedCount = appendResult.appendedCount
+                    } else {
+                        val safeImportKey =
+                            if (forceNewChat) {
+                                "${descriptor.importKey}_${System.currentTimeMillis()}"
+                            } else {
+                                descriptor.importKey
+                            }
+                        resultChatId =
+                            liteDbWriter.writeChat(
+                                chatName = descriptor.displayName,
+                                chatImportKey = safeImportKey,
+                                ownerName = ownerName,
+                                isGroup = prepared.isGroup,
+                                messages = messagesWithOwner,
+                                mediaItems = prepared.mediaItems,
+                                importTimestamp = prepared.importTimestamp,
+                            ) { progress ->
+                                _importProgress.value =
+                                    LiteImportProgress(
+                                        0.65f + (progress * 0.30f),
+                                        context.getString(R.string.lite_import_write_db_progress, (progress * 100).toInt()),
+                                    )
+                            }
+                        appendedCount = messagesWithOwner.size
+                    }
+
+                    CoroutineScope(Dispatchers.IO).launch {
+                        fileExtractor.slimSourceZip(prepared.folder)
+                    }
+
+                    val durationMs = System.currentTimeMillis() - prepared.startTimeMs
+                    telemetryRepository.trackDbParseDuration(
+                        durationMs = durationMs,
+                        isLite = true,
+                        dbSizeMb = prepared.zipSizeMb,
+                        hasMedia = prepared.mediaItems.isNotEmpty(),
+                    )
+                    _importProgress.value = LiteImportProgress(1f, context.getString(R.string.lite_import_completed))
+                    CommitZipImportResult(
+                        chatId = resultChatId,
+                        appendedCount = appendedCount,
+                        wasMerged = targetChatId != null,
+                    )
+                }
+            }
+
+        suspend fun discardPreparedImport(prepared: PreparedZipImport) {
+            withContext(Dispatchers.IO) {
+                prepared.folder.deleteRecursively()
+            }
+        }
+
+        private fun applyOwner(
+            messages: List<ParsedMessage>,
+            ownerName: String,
+        ): List<ParsedMessage> =
+            messages.map { msg ->
+                msg.copy(isCurrentUser = msg.senderName == ownerName)
             }
 
         /**
@@ -442,6 +667,27 @@ class LiteModeManager
 
 data class ImportResult(
     val identifiedSenders: List<String>,
+)
+
+data class PreparedZipImport(
+    val folder: File,
+    val zipUri: Uri,
+    val zipDisplayName: String?,
+    val txtDisplayName: String,
+    val isGroup: Boolean,
+    val fingerprint: String,
+    val identifiedSenders: List<String>,
+    val messages: List<ParsedMessage>,
+    val mediaItems: List<LiteMediaItem>,
+    val importTimestamp: Long?,
+    val zipSizeMb: Double?,
+    val startTimeMs: Long,
+)
+
+data class CommitZipImportResult(
+    val chatId: Long,
+    val appendedCount: Int,
+    val wasMerged: Boolean,
 )
 
 private data class LiteChatDescriptor(
