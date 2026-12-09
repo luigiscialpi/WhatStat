@@ -95,34 +95,7 @@ fun TimeRangeFilterRow(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .drawWithContent {
-                        drawContent()
-                        val fadeWidth = 24.dp.toPx()
-                        if (showLeadingFade) {
-                            drawRect(
-                                brush =
-                                    Brush.horizontalGradient(
-                                        colors = listOf(backgroundColor, Color.Transparent),
-                                        startX = 0f,
-                                        endX = fadeWidth,
-                                    ),
-                                topLeft = Offset(0f, 0f),
-                                size = Size(fadeWidth, size.height),
-                            )
-                        }
-                        if (showTrailingFade) {
-                            drawRect(
-                                brush =
-                                    Brush.horizontalGradient(
-                                        colors = listOf(Color.Transparent, backgroundColor),
-                                        startX = size.width - fadeWidth,
-                                        endX = size.width,
-                                    ),
-                                topLeft = Offset(size.width - fadeWidth, 0f),
-                                size = Size(fadeWidth, size.height),
-                            )
-                        }
-                    },
+                    .horizontalScrollFade(showLeadingFade, showTrailingFade, backgroundColor),
         ) {
             items(timeRangeItems) { range ->
                 FilterChip(
@@ -167,6 +140,7 @@ fun TimeRangeFilterRow(
                 )
             }
         }
+
         if (showDatePicker) {
             DateRangePicker(
                 dateRange = customDateRange,
@@ -180,3 +154,37 @@ fun TimeRangeFilterRow(
         }
     }
 }
+
+internal fun Modifier.horizontalScrollFade(
+    showLeadingFade: Boolean,
+    showTrailingFade: Boolean,
+    backgroundColor: Color,
+): Modifier =
+    drawWithContent {
+        drawContent()
+        val fadeWidth = 24.dp.toPx()
+        if (showLeadingFade) {
+            drawRect(
+                brush =
+                    Brush.horizontalGradient(
+                        colors = listOf(backgroundColor, Color.Transparent),
+                        startX = 0f,
+                        endX = fadeWidth,
+                    ),
+                topLeft = Offset(0f, 0f),
+                size = Size(fadeWidth, size.height),
+            )
+        }
+        if (showTrailingFade) {
+            drawRect(
+                brush =
+                    Brush.horizontalGradient(
+                        colors = listOf(Color.Transparent, backgroundColor),
+                        startX = size.width - fadeWidth,
+                        endX = size.width,
+                    ),
+                topLeft = Offset(size.width - fadeWidth, 0f),
+                size = Size(fadeWidth, size.height),
+            )
+        }
+    }
