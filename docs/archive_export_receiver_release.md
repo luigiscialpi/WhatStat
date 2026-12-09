@@ -1,6 +1,7 @@
 # Ricevitore PC: come pubblicare gli eseguibili
 
 Il workflow `.github/workflows/receiver-release.yml` costruisce il ricevitore con un Java ridotto incluso, quindi l'utente non installa Java.
+Le build del ricevitore usano `--configure-on-demand` per evitare la configurazione della firma dell'app Android.
 
 ## Prova senza pubblicare
 

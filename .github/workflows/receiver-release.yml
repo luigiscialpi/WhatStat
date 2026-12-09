@@ -34,7 +34,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run receiver tests
-        run: ./gradlew :pc-receiver:test
+        run: ./gradlew --configure-on-demand :pc-receiver:test
 
   package:
     name: Package ${{ matrix.label }}
@@ -81,7 +81,7 @@ jobs:
       - name: Build receiver distribution
         run: |
           if [[ "$RUNNER_OS" != "Windows" ]]; then chmod +x gradlew; fi
-          ./gradlew :pc-receiver:installDist
+          ./gradlew --configure-on-demand :pc-receiver:installDist
 
       # Java ridotto con i soli moduli necessari: l'utente non deve installare Java.
       - name: Build Java runtime
