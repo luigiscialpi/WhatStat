@@ -1,34 +1,39 @@
 package it.luigiscialpi.chatstat.ui.screen.archive
 
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,9 +46,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -69,15 +78,18 @@ fun ArchiveExportScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     var port by remember { mutableStateOf("") }
     var pairingCode by remember { mutableStateOf("") }
     var passphrase by remember { mutableStateOf("") }
     var confirmPassphrase by remember { mutableStateOf("") }
     var showChatPicker by rememberSaveable { mutableStateOf(false) }
     var showAdvanced by rememberSaveable { mutableStateOf(false) }
+    var jobToDelete by remember { mutableStateOf<ArchiveExportJob?>(null) }
     val running = state.jobState as? ArchiveExportJobState.Running
     val awaitingConfirmation = state.jobState as? ArchiveExportJobState.AwaitingConfirmation
     val isBusy = running != null || awaitingConfirmation != null
+    val hasEncryptedJobs = state.resumableJobs.any { it.encrypted }
 
     LaunchedEffect(state.jobState) {
         if (state.jobState is ArchiveExportJobState.Running ||
@@ -100,6 +112,7 @@ fun ArchiveExportScreen(
     if (awaitingConfirmation != null) {
         ExportSummaryDialog(
             summary = awaitingConfirmation.summary,
+            encrypted = state.encryptArchive,
             onConfirm = viewModel::confirmExport,
             onCancel = viewModel::cancelPendingExport,
         )
@@ -115,13 +128,37 @@ fun ArchiveExportScreen(
         )
     }
 
+    val deletingJob = jobToDelete
+    if (deletingJob != null) {
+        AlertDialog(
+            onDismissRequest = { jobToDelete = null },
+            title = { Text(stringResource(R.string.archive_export_delete_title)) },
+            text = { Text(stringResource(R.string.archive_export_delete_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        jobToDelete = null
+                        viewModel.deleteJob(deletingJob)
+                    },
+                ) {
+                    Text(stringResource(R.string.archive_export_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { jobToDelete = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
     Column(
         modifier =
             Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState()),
+                .imePadding()
+                .navigationBarsPadding(),
     ) {
         SimpleScreenHeader(
             title = stringResource(R.string.archive_export_title),
@@ -129,366 +166,486 @@ fun ArchiveExportScreen(
         )
 
         Column(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
         ) {
-            Text(
-                text = stringResource(R.string.archive_export_intro),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors =
-                    CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    ),
+            Column(
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.archive_export_requirements_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = stringResource(R.string.archive_export_requirement_receiver),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = stringResource(R.string.archive_export_requirement_usb),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = stringResource(R.string.archive_export_requirement_folder),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = stringResource(R.string.archive_export_requirement_transfer),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = stringResource(R.string.archive_export_requirement_time),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
+                Text(
+                    text = stringResource(R.string.archive_export_intro),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
 
-            state.error?.let { error ->
-                val errorText =
-                    if (error.requiredBytes != null && error.availableBytes != null) {
-                        stringResource(
-                            error.messageRes,
-                            toMegabytes(error.requiredBytes),
-                            toMegabytes(error.availableBytes),
-                        )
-                    } else {
-                        stringResource(error.messageRes)
-                    }
+                if (running != null) {
+                    ExportProgressCard(progress = running.progress)
+                }
+
                 Card(
-                    colors =
-                        CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                        ),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
-                            text = errorText,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            text = stringResource(R.string.archive_export_source_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        when {
+                            state.availableSources.size == 1 -> {
+                                ExportSourceOption(
+                                    source = state.availableSources.single(),
+                                    selected = state.selectedSource == state.availableSources.single(),
+                                    enabled = !isBusy,
+                                    onClick = { viewModel.selectSource(state.availableSources.single()) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                            state.availableSources.isNotEmpty() -> {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    state.availableSources.forEach { source ->
+                                        ExportSourceOption(
+                                            source = source,
+                                            selected = state.selectedSource == source,
+                                            enabled = !isBusy,
+                                            onClick = { viewModel.selectSource(source) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalDivider()
+                        Text(
+                            text = stringResource(R.string.archive_export_chats_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text =
+                                if (state.chats.isNotEmpty() && state.selectedChatIds.size == state.chats.size) {
+                                    stringResource(R.string.archive_export_chats_all, state.chats.size)
+                                } else {
+                                    stringResource(
+                                        R.string.archive_export_chats_selected_count,
+                                        state.selectedChatIds.size,
+                                        state.chats.size,
+                                    )
+                                },
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        TextButton(onClick = viewModel::dismissError) {
-                            Text(stringResource(R.string.dialog_close))
+                        if (state.selectedChatIds.size < state.chats.size) {
+                            Text(
+                                text = stringResource(R.string.archive_export_chats_partial_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { showChatPicker = true },
+                            enabled = !isBusy && state.chats.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(R.string.archive_export_chats_choose))
                         }
                     }
                 }
-            }
 
-            if (running != null) {
-                ExportProgressCard(progress = running.progress)
-            }
-
-            if (state.resumableJobs.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.archive_export_resume_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                state.resumableJobs.forEach { job ->
-                    ResumableExportCard(
-                        job = job,
-                        port = port,
-                        pairingCode = pairingCode,
-                        enabled = !isBusy,
-                        onResume = {
-                            viewModel.resumeExport(
-                                job = job,
-                                port = port,
-                                pairingCode = pairingCode,
-                                passphrase = if (job.encrypted) passphrase.toCharArray() else null,
-                            )
-                        },
-                        onDelete = { viewModel.deleteJob(job) },
-                    )
-                }
-            }
-
-            Text(
-                text = stringResource(R.string.archive_export_source_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            state.availableSources.forEach { source ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(
-                        selected = state.selectedSource == source,
-                        onClick = { viewModel.selectSource(source) },
-                        enabled = !isBusy,
-                    )
-                    Text(
-                        text =
-                            stringResource(
-                                if (source == ArchiveSource.ROOT) {
-                                    R.string.archive_export_source_root
-                                } else {
-                                    R.string.archive_export_source_lite
-                                },
-                            ),
-                    )
-                }
-            }
-
-            Text(
-                text = stringResource(R.string.archive_export_chats_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ArchiveAccordionCard(
+                    title = stringResource(R.string.archive_export_advanced_show),
+                    expanded = showAdvanced,
+                    onToggle = { showAdvanced = !showAdvanced },
                 ) {
                     Text(
-                        text =
-                            if (state.chats.isNotEmpty() && state.selectedChatIds.size == state.chats.size) {
-                                stringResource(R.string.archive_export_chats_all, state.chats.size)
-                            } else {
-                                stringResource(
-                                    R.string.archive_export_chats_selected_count,
-                                    state.selectedChatIds.size,
-                                    state.chats.size,
-                                )
-                            },
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = stringResource(R.string.archive_export_period_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
                     )
-                    if (state.selectedChatIds.size < state.chats.size) {
-                        Text(
-                            text = stringResource(R.string.archive_export_chats_partial_note),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = { showChatPicker = true },
-                        enabled = !isBusy && state.chats.isNotEmpty(),
-                    ) {
-                        Text(stringResource(R.string.archive_export_chats_choose))
-                    }
-                }
-            }
-
-            TextButton(onClick = { showAdvanced = !showAdvanced }) {
-                Text(
-                    stringResource(
-                        if (showAdvanced) {
-                            R.string.archive_export_advanced_hide
-                        } else {
-                            R.string.archive_export_advanced_show
-                        },
-                    ),
-                )
-            }
-            if (showAdvanced) {
-                Text(
-                    text = stringResource(R.string.archive_export_period_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = !state.isLastThirtyDays,
-                        onClick = { viewModel.setLastThirtyDays(false) },
-                        enabled = !isBusy,
-                        label = { Text(stringResource(R.string.archive_export_period_all)) },
-                    )
-                    FilterChip(
-                        selected = state.isLastThirtyDays,
-                        onClick = { viewModel.setLastThirtyDays(true) },
-                        enabled = !isBusy,
-                        label = { Text(stringResource(R.string.archive_export_period_30_days)) },
-                    )
-                }
-
-                Text(
-                    text = stringResource(R.string.archive_export_media_types_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                ArchiveMediaType.entries.forEach { mediaType ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(
-                            checked = mediaType in state.mediaTypes,
-                            onCheckedChange = { viewModel.toggleMediaType(mediaType) },
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !state.isLastThirtyDays,
+                            onClick = { viewModel.setLastThirtyDays(false) },
                             enabled = !isBusy,
+                            label = { Text(stringResource(R.string.archive_export_period_all)) },
                         )
-                        Text(text = mediaTypeLabel(mediaType))
+                        FilterChip(
+                            selected = state.isLastThirtyDays,
+                            onClick = { viewModel.setLastThirtyDays(true) },
+                            enabled = !isBusy,
+                            label = { Text(stringResource(R.string.archive_export_period_30_days)) },
+                        )
                     }
-                }
-
-                Text(
-                    text = stringResource(R.string.archive_export_volume_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.archive_export_media_types_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    ArchiveMediaType.entries.forEach { mediaType ->
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .toggleable(
+                                        value = mediaType in state.mediaTypes,
+                                        enabled = !isBusy,
+                                        role = Role.Checkbox,
+                                        onValueChange = { viewModel.toggleMediaType(mediaType) },
+                                    ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = mediaType in state.mediaTypes,
+                                onCheckedChange = null,
+                                enabled = !isBusy,
+                            )
+                            Text(text = mediaTypeLabel(mediaType))
+                        }
+                    }
+                    Text(
+                        text = stringResource(R.string.archive_export_volume_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                     listOf(
                         500L * 1024L * 1024L,
                         1024L * 1024L * 1024L,
                         2L * 1024L * 1024L * 1024L,
                         3584L * 1024L * 1024L,
                     ).forEach { volumeBytes ->
-                        FilterChip(
-                            selected = state.maxVolumeBytes == volumeBytes,
-                            onClick = { viewModel.setMaxVolumeBytes(volumeBytes) },
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .selectable(
+                                        selected = state.maxVolumeBytes == volumeBytes,
+                                        enabled = !isBusy,
+                                        role = Role.RadioButton,
+                                        onClick = { viewModel.setMaxVolumeBytes(volumeBytes) },
+                                    ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = state.maxVolumeBytes == volumeBytes,
+                                onClick = null,
+                                enabled = !isBusy,
+                            )
+                            Text(volumeSizeLabel(volumeBytes))
+                        }
+                    }
+                }
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.archive_export_pc_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        ReceiverGuideAccordion(importing = false)
+                        Text(
+                            text = stringResource(R.string.archive_export_requirement_folder),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedTextField(
+                            value = port,
+                            onValueChange = { port = it.filter(Char::isDigit).take(5) },
+                            label = { Text(stringResource(R.string.archive_export_port)) },
+                            keyboardOptions =
+                                KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = ImeAction.Next,
+                                ),
+                            keyboardActions =
+                                KeyboardActions(
+                                    onNext = { focusManager.moveFocus(FocusDirection.Down) },
+                                ),
+                            singleLine = true,
                             enabled = !isBusy,
-                            label = {
-                                if (volumeBytes == 500L * 1024L * 1024L) {
-                                    Text(
-                                        stringResource(
-                                            R.string.archive_export_volume_mb,
-                                            500,
-                                        ),
-                                    )
-                                } else if (volumeBytes == 3584L * 1024L * 1024L) {
-                                    Text(stringResource(R.string.archive_export_volume_gb_35))
-                                } else {
-                                    Text(
-                                        stringResource(
-                                            R.string.archive_export_volume_gb,
-                                            (volumeBytes / (1024L * 1024L * 1024L)).coerceAtLeast(1),
-                                        ),
-                                    )
-                                }
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = pairingCode,
+                            onValueChange = { pairingCode = it.filter(Char::isDigit).take(8) },
+                            label = { Text(stringResource(R.string.archive_export_code)) },
+                            keyboardOptions =
+                                KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = ImeAction.Done,
+                                ),
+                            keyboardActions =
+                                KeyboardActions(
+                                    onDone = { focusManager.clearFocus() },
+                                ),
+                            singleLine = true,
+                            enabled = !isBusy,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.archive_export_protection_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .toggleable(
+                                        value = state.encryptArchive,
+                                        enabled = !isBusy,
+                                        role = Role.Switch,
+                                        onValueChange = viewModel::setEncryptArchive,
+                                    ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.archive_export_encrypt_toggle),
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Switch(
+                                checked = state.encryptArchive,
+                                onCheckedChange = null,
+                                enabled = !isBusy,
+                            )
+                        }
+                        if (state.encryptArchive || hasEncryptedJobs) {
+                            if (!state.encryptArchive) {
+                                Text(
+                                    text = stringResource(R.string.archive_export_resume_passphrase_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            OutlinedTextField(
+                                value = passphrase,
+                                onValueChange = { passphrase = it },
+                                label = { Text(stringResource(R.string.archive_export_passphrase)) },
+                                visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions =
+                                    KeyboardOptions(
+                                        keyboardType = KeyboardType.Password,
+                                        imeAction = if (state.encryptArchive) ImeAction.Next else ImeAction.Done,
+                                    ),
+                                keyboardActions =
+                                    KeyboardActions(
+                                        onNext = { focusManager.moveFocus(FocusDirection.Down) },
+                                        onDone = { focusManager.clearFocus() },
+                                    ),
+                                singleLine = true,
+                                enabled = !isBusy,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        if (state.encryptArchive) {
+                            OutlinedTextField(
+                                value = confirmPassphrase,
+                                onValueChange = { confirmPassphrase = it },
+                                label = { Text(stringResource(R.string.archive_export_passphrase_confirm)) },
+                                visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions =
+                                    KeyboardOptions(
+                                        keyboardType = KeyboardType.Password,
+                                        imeAction = ImeAction.Done,
+                                    ),
+                                keyboardActions =
+                                    KeyboardActions(
+                                        onDone = { focusManager.clearFocus() },
+                                    ),
+                                singleLine = true,
+                                enabled = !isBusy,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text(
+                                text = stringResource(R.string.archive_export_passphrase_disclosure),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(R.string.archive_export_guide_plaintext),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                if (state.resumableJobs.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.archive_export_resume_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    state.resumableJobs.forEach { job ->
+                        ResumableExportCard(
+                            job = job,
+                            port = port,
+                            pairingCode = pairingCode,
+                            enabled = !isBusy,
+                            onResume = {
+                                viewModel.resumeExport(
+                                    job = job,
+                                    port = port,
+                                    pairingCode = pairingCode,
+                                    passphrase = if (job.encrypted) passphrase.toCharArray() else null,
+                                )
                             },
+                            onDelete = { jobToDelete = job },
                         )
                     }
                 }
             }
+        }
 
-            Text(
-                text = stringResource(R.string.archive_export_pc_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            ReceiverGuideCard()
-            OutlinedTextField(
-                value = port,
-                onValueChange = { port = it.filter { char -> char.isDigit() }.take(5) },
-                label = { Text(stringResource(R.string.archive_export_port)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                enabled = running == null,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = pairingCode,
-                onValueChange = { pairingCode = it.filter { char -> char.isDigit() }.take(8) },
-                label = { Text(stringResource(R.string.archive_export_code)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                enabled = !isBusy,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(
-                    checked = state.encryptArchive,
-                    onCheckedChange = viewModel::setEncryptArchive,
-                    enabled = !isBusy,
-                )
-                Text(stringResource(R.string.archive_export_encrypt_toggle))
-            }
-            if (state.encryptArchive || state.resumableJobs.any { it.encrypted }) {
-                OutlinedTextField(
-                    value = passphrase,
-                    onValueChange = { passphrase = it },
-                    label = { Text(stringResource(R.string.archive_export_passphrase)) },
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    singleLine = true,
-                    enabled = !isBusy,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            if (state.encryptArchive) {
-                OutlinedTextField(
-                    value = confirmPassphrase,
-                    onValueChange = { confirmPassphrase = it },
-                    label = { Text(stringResource(R.string.archive_export_passphrase_confirm)) },
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    singleLine = true,
-                    enabled = !isBusy,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            Button(
-                onClick = {
-                    viewModel.startExport(
-                        port = port,
-                        pairingCode = pairingCode,
-                        passphrase = if (state.encryptArchive) passphrase.toCharArray() else null,
-                        confirmPassphrase = if (state.encryptArchive) confirmPassphrase.toCharArray() else null,
-                    )
-                },
-                enabled =
-                    !isBusy &&
-                        state.selectedSource != null &&
-                        state.selectedChatIds.isNotEmpty() &&
-                        state.mediaTypes.isNotEmpty(),
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 2.dp,
+        ) {
+            Column(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .height(56.dp),
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 8.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Upload,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
+                state.error?.let { error ->
+                    val errorText =
+                        if (error.requiredBytes != null && error.availableBytes != null) {
+                            stringResource(
+                                error.messageRes,
+                                toMegabytes(error.requiredBytes),
+                                toMegabytes(error.availableBytes),
+                            )
+                        } else {
+                            stringResource(error.messageRes)
+                        }
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = errorText,
+                                modifier = Modifier.weight(1f),
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            TextButton(onClick = viewModel::dismissError) {
+                                Text(stringResource(R.string.dialog_close))
+                            }
+                        }
+                    }
+                }
+                Button(
+                    onClick = {
+                        viewModel.startExport(
+                            port = port,
+                            pairingCode = pairingCode,
+                            passphrase = if (state.encryptArchive) passphrase.toCharArray() else null,
+                            confirmPassphrase = if (state.encryptArchive) confirmPassphrase.toCharArray() else null,
+                        )
+                    },
+                    enabled =
+                        !isBusy &&
+                            state.selectedSource != null &&
+                            state.selectedChatIds.isNotEmpty() &&
+                            state.mediaTypes.isNotEmpty(),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(56.dp),
+                ) {
+                    Text(stringResource(R.string.archive_export_prepare))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExportSourceOption(
+    source: ArchiveSource,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val sourceLabel =
+        stringResource(
+            if (source == ArchiveSource.ROOT) {
+                R.string.archive_export_source_root
+            } else {
+                R.string.archive_export_source_lite
+            },
+        )
+    Card(
+        modifier =
+            modifier
+                .heightIn(min = 64.dp)
+                .selectable(
+                    selected = selected,
+                    enabled = enabled,
+                    role = Role.RadioButton,
+                    onClick = onClick,
+                ),
+        border =
+            BorderStroke(
+                1.dp,
+                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+            ),
+        colors =
+            CardDefaults.cardColors(
+                containerColor =
+                    if (selected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainer
+                    },
+            ),
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = selected, onClick = null, enabled = enabled)
+                Text(
+                    text = sourceLabel,
+                    style = MaterialTheme.typography.titleSmall,
                 )
-                Spacer(Modifier.size(8.dp))
-                Text(stringResource(R.string.archive_export_start))
             }
         }
     }
@@ -519,11 +676,6 @@ private fun ExportProgressCard(progress: ArchiveExportProgress) {
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-            )
             val percent = progress.percent?.coerceIn(0f, 1f)
             if (percent != null) {
                 Row(modifier = Modifier.fillMaxWidth()) {
@@ -544,6 +696,11 @@ private fun ExportProgressCard(progress: ArchiveExportProgress) {
                     modifier = Modifier.fillMaxWidth(),
                 )
             } else {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
         }
@@ -611,6 +768,18 @@ private fun mediaTypeLabel(mediaType: ArchiveMediaType): String =
         },
     )
 
+@Composable
+private fun volumeSizeLabel(volumeBytes: Long): String =
+    when (volumeBytes) {
+        500L * 1024L * 1024L -> stringResource(R.string.archive_export_volume_mb, 500)
+        3584L * 1024L * 1024L -> stringResource(R.string.archive_export_volume_gb_35)
+        else ->
+            stringResource(
+                R.string.archive_export_volume_gb,
+                (volumeBytes / (1024L * 1024L * 1024L)).coerceAtLeast(1),
+            )
+    }
+
 private fun toMegabytes(bytes: Long): Long {
     val megabyte = 1024L * 1024L
     return bytes / megabyte + if (bytes % megabyte == 0L) 0L else 1L
@@ -619,6 +788,7 @@ private fun toMegabytes(bytes: Long): Long {
 @Composable
 private fun ExportSummaryDialog(
     summary: ArchiveExportSummary,
+    encrypted: Boolean,
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -663,11 +833,18 @@ private fun ExportSummaryDialog(
                         ),
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                if (!encrypted) {
+                    Text(
+                        text = stringResource(R.string.archive_export_guide_plaintext),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         },
         confirmButton = {
             Button(onClick = onConfirm) {
-                Text(stringResource(R.string.archive_export_summary_continue))
+                Text(stringResource(R.string.archive_export_start))
             }
         },
         dismissButton = {

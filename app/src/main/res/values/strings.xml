@@ -569,7 +569,10 @@
 
     <string name="archive_import_title">Restore ChatStat archive</string>
     <string name="archive_import_entry">Restore from archive</string>
-    <string name="archive_import_intro">Select one or more .chatstat files. Files from different archives are grouped separately. Import one group at a time.</string>
+    <string name="archive_import_intro">Choose where the archive files are stored. Import one archive group at a time.</string>
+    <string name="archive_import_source_files">Files on phone</string>
+    <string name="archive_import_source_pc">From PC</string>
+    <string name="archive_import_files_instructions">To restore a complete archive, select its core file and every media volume together. Different archives appear in separate groups; missing media can be imported later.</string>
     <string name="archive_import_select_files">Select archive files</string>
     <string name="archive_import_groups_title">Archive groups</string>
     <string name="archive_import_archive_id">Archive %1$s</string>
@@ -578,6 +581,8 @@
     <string name="archive_import_core_missing">not selected</string>
     <string name="archive_import_no_media">none</string>
     <string name="archive_import_import_button">Import group</string>
+    <string name="archive_import_total_size">Selected file size: %1$s</string>
+    <string name="archive_import_size_unavailable">Selected file size unavailable</string>
     <string name="archive_import_encrypted_notice">Encrypted archive (passphrase required).</string>
     <string name="archive_import_notification_title">Restoring ChatStat archive</string>
     <string name="archive_import_notification_starting">Starting archive import...</string>
@@ -618,7 +623,7 @@
 
     <string name="archive_export_title">Export ChatStat archive</string>
     <string name="archive_export_entry">Export to PC</string>
-    <string name="archive_export_intro">Send the selected chats and media to the desktop receiver over USB/ADB. Media volumes are streamed directly; the phone does not keep a copy.</string>
+    <string name="archive_export_intro">Choose chats and media to save on your PC. Connect the phone by USB; volumes stream directly without a full copy on the phone.</string>
     <string name="archive_export_requirements_title">Before export</string>
     <string name="archive_export_requirement_receiver">Start the ChatStat receiver on the PC. Choose a destination folder.</string>
     <string name="archive_export_requirement_usb">Connect the phone by USB and enable authorized USB debugging.</string>
@@ -664,9 +669,9 @@
     <string name="archive_export_volume_gb">%1$d GB</string>
     <string name="archive_export_volume_gb_35">3.5 GB</string>
     <string name="archive_export_pc_title">PC receiver</string>
-    <string name="archive_export_guide_title">How to receive the archive on your computer</string>
+    <string name="archive_export_guide_title">How to prepare the PC</string>
     <string name="archive_export_guide_step1">1. On your computer, download and open the ChatStat receiver from this page:</string>
-    <string name="archive_export_guide_step2">2. Connect this phone to the computer with a USB cable, turn on USB debugging and approve the computer. In the receiver choose an empty folder and press Start receiver.</string>
+    <string name="archive_export_guide_step2">2. Connect this phone to the computer with a USB cable, turn on USB debugging and approve the computer. In the receiver choose a destination folder and press Start receiver.</string>
     <string name="archive_export_guide_step3">3. Type the port and the code shown by the receiver in the fields below, then start the export.</string>
     <string name="archive_export_guide_unsigned">The receiver is not signed, so your computer may show a security warning the first time. The download page explains how to open it.</string>
     <string name="archive_export_guide_plaintext">The exported archive is not encrypted: it contains your chats in clear text. Keep it private and delete it when you no longer need it.</string>
@@ -678,6 +683,12 @@
     <string name="archive_export_port">Port</string>
     <string name="archive_export_code">8-digit pairing code</string>
     <string name="archive_export_start">Start export</string>
+    <string name="archive_export_prepare">Prepare export</string>
+    <string name="archive_export_protection_title">Archive protection</string>
+    <string name="archive_export_passphrase_disclosure">Keep this passphrase safe. You will need it to import the archive.</string>
+    <string name="archive_export_resume_passphrase_hint">Enter the passphrase used for this interrupted export.</string>
+    <string name="archive_export_delete_title">Delete interrupted export?</string>
+    <string name="archive_export_delete_message">This removes the saved export progress from this phone. Volumes already sent to the PC are not deleted.</string>
     <string name="archive_export_notification_title">Exporting ChatStat archive</string>
     <string name="archive_export_notification_planning">Preparing media plan...</string>
     <string name="archive_export_notification_media">Sending media volume %1$d...</string>
@@ -726,7 +737,11 @@
     <string name="merge_zip_into_chat">Merge ZIP into...</string>
     <string name="chat_actions_menu_desc">Chat actions</string>
     <string name="archive_import_pc_title">Import from PC</string>
-    <string name="archive_import_pc_instructions">Connect the phone to the computer by USB, enable USB debugging and authorize it. Start the ChatStat receiver with the folder containing the .chatstat files. Enter its port and pairing code, then list the archives.</string>
+    <string name="archive_import_pc_instructions">Run the ChatStat receiver on the PC in the folder containing the .chatstat files. Connect the phone by USB, then enter the receiver\'s port and pairing code.</string>
+    <string name="archive_import_pc_guide_title">How to prepare the PC</string>
+    <string name="archive_import_pc_guide_step2">Connect this phone by USB, enable USB debugging and approve the computer. Choose the folder that already contains the .chatstat files, then start the receiver.</string>
+    <string name="archive_import_pc_guide_step3">Enter the port and pairing code shown on the PC, then find the archives.</string>
+    <string name="archive_import_passphrase_disclosure">The passphrase is used only for this import and is not saved.</string>
     <string name="archive_import_pc_port">PC receiver port</string>
     <string name="archive_import_pc_code">8-digit pairing code</string>
     <string name="archive_import_pc_connect">Find PC archives</string>
