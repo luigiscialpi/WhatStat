@@ -13,6 +13,7 @@ application {
 }
 
 dependencies {
+    implementation("com.formdev:flatlaf:3.8")
     testImplementation("junit:junit:4.13.2")
 }
 

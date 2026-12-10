@@ -1,10 +1,14 @@
 package it.luigiscialpi.chatstat.receiver
 
 import java.awt.BorderLayout
+import java.awt.CardLayout
 import java.awt.Color
+import java.awt.Component
 import java.awt.Dimension
 import java.awt.FlowLayout
 import java.awt.Font
+import java.awt.GridLayout
+import java.awt.Insets
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.io.IOException
@@ -20,6 +24,7 @@ import javax.swing.BoxLayout
 import javax.swing.DefaultListModel
 import javax.swing.ImageIcon
 import javax.swing.JButton
+import javax.swing.JComponent
 import javax.swing.JFileChooser
 import javax.swing.JFrame
 import javax.swing.JLabel
@@ -34,15 +39,33 @@ import javax.swing.SwingConstants
 import javax.swing.SwingUtilities
 import javax.swing.WindowConstants
 
+private object ReceiverColors {
+    val window = Color(248, 250, 252)
+    val surface = Color.WHITE
+    val text = Color(15, 23, 42)
+    val muted = Color(71, 85, 105)
+    val border = Color(226, 232, 240)
+    val green = Color(12, 101, 91)
+    val greenSoft = Color(237, 247, 244)
+    val greenBorder = Color(168, 213, 202)
+    val warning = Color(114, 84, 0)
+    val warningSoft = Color(255, 247, 226)
+    val warningBorder = Color(217, 189, 111)
+    val red = Color(165, 44, 36)
+    val redSoft = Color(255, 243, 241)
+    val redBorder = Color(224, 181, 176)
+}
+
 class ReceiverWindow {
     private enum class PhoneStatusTone(
         val background: Color,
         val accent: Color,
+        val border: Color,
     ) {
-        CHECKING(Color(247, 248, 248), Color(95, 99, 104)),
-        READY(Color(237, 247, 244), Color(12, 101, 91)),
-        WARNING(Color(255, 247, 226), Color(114, 84, 0)),
-        ERROR(Color(255, 243, 241), Color(165, 44, 36)),
+        CHECKING(ReceiverColors.window, ReceiverColors.muted, ReceiverColors.border),
+        READY(ReceiverColors.greenSoft, ReceiverColors.green, ReceiverColors.greenBorder),
+        WARNING(ReceiverColors.warningSoft, ReceiverColors.warning, ReceiverColors.warningBorder),
+        ERROR(ReceiverColors.redSoft, ReceiverColors.red, ReceiverColors.redBorder),
     }
 
     private val messages = ResourceBundle.getBundle("messages")
@@ -51,18 +74,64 @@ class ReceiverWindow {
     private val frame =
         JFrame(messages.getString("window.title")).apply {
             iconImage = appIcon.image
+            background = ReceiverColors.window
         }
-    private val folderField = JTextField().apply { isEditable = false }
-    private val pairingCodeLabel = JLabel(messages.getString("pairing.code.value"))
-    private val portLabel = JLabel(messages.getString("pairing.port.value"))
-    private val statusLabel = JLabel(messages.getString("status.choose.folder"))
+    private val folderField =
+        JTextField().apply {
+            isEditable = false
+            background = ReceiverColors.surface
+            foreground = ReceiverColors.text
+            border =
+                BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(ReceiverColors.border),
+                    BorderFactory.createEmptyBorder(8, 10, 8, 10),
+                )
+        }
+    private val pairingCodeLabel = pairingLabel("pairing.code.value")
+    private val portLabel = pairingLabel("pairing.port.value")
+    private val statusLabel =
+        JLabel(messages.getString("status.choose.folder")).apply {
+            foreground = ReceiverColors.muted
+            font = font.deriveFont(13f)
+        }
     private val progressBar =
         JProgressBar(0, 100).apply {
             isStringPainted = true
             string = messages.getString("progress.waiting")
+            foreground = ReceiverColors.green
+            background = ReceiverColors.border
+            preferredSize = Dimension(0, 22)
         }
     private val receivedVolumes = DefaultListModel<String>()
-    private val receivedVolumesList = JList(receivedVolumes)
+    private val receivedVolumesList =
+        JList(receivedVolumes).apply {
+            background = ReceiverColors.surface
+            foreground = ReceiverColors.text
+            selectionBackground = ReceiverColors.greenSoft
+            selectionForeground = ReceiverColors.text
+            fixedCellHeight = 28
+        }
+    private val receivedListLayout = CardLayout()
+    private val receivedListPanel =
+        JPanel(receivedListLayout).apply {
+            background = ReceiverColors.surface
+            border = BorderFactory.createLineBorder(ReceiverColors.border)
+            add(
+                JLabel(messages.getString("received.empty"), SwingConstants.CENTER).apply {
+                    foreground = ReceiverColors.muted
+                    font = font.deriveFont(13f)
+                },
+                EMPTY_RECEIVED_CARD,
+            )
+            add(
+                JScrollPane(receivedVolumesList).apply {
+                    border = BorderFactory.createEmptyBorder()
+                    viewport.background = ReceiverColors.surface
+                },
+                RECEIVED_ITEMS_CARD,
+            )
+            preferredSize = Dimension(480, 120)
+        }
     private val chooseButton = JButton(messages.getString("button.choose.folder"))
     private val startButton = JButton(messages.getString("button.start"))
     private val stopButton = JButton(messages.getString("button.stop"))
@@ -80,13 +149,18 @@ class ReceiverWindow {
         JPanel(FlowLayout(FlowLayout.LEADING, 8, 4)).apply {
             isOpaque = true
             background = PhoneStatusTone.CHECKING.background
-            border = phoneStatusBorder(PhoneStatusTone.CHECKING.accent)
+            border = phoneStatusBorder(PhoneStatusTone.CHECKING)
             add(phoneLabel)
             add(adbHelpButton)
-            alignmentX = JLabel.LEFT_ALIGNMENT
+            alignmentX = Component.LEFT_ALIGNMENT
             maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
         }
-    private val spaceLabel = JLabel(" ")
+    private val spaceLabel =
+        JLabel(" ").apply {
+            foreground = ReceiverColors.muted
+            font = font.deriveFont(12f)
+            isVisible = false
+        }
     private val worker = Executors.newSingleThreadExecutor()
     private val phoneMonitor =
         Executors.newSingleThreadScheduledExecutor { task ->
@@ -120,8 +194,15 @@ class ReceiverWindow {
 
     private fun buildWindow() {
         frame.defaultCloseOperation = WindowConstants.DO_NOTHING_ON_CLOSE
-        frame.minimumSize = Dimension(560, 600)
-        frame.contentPane = buildContent()
+        frame.minimumSize = Dimension(640, 620)
+        frame.contentPane =
+            JScrollPane(buildContent()).apply {
+                border = BorderFactory.createEmptyBorder()
+                horizontalScrollBarPolicy = JScrollPane.HORIZONTAL_SCROLLBAR_NEVER
+                verticalScrollBarPolicy = JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED
+                viewport.background = ReceiverColors.window
+                preferredSize = Dimension(900, 720)
+            }
         frame.pack()
         frame.setLocationRelativeTo(null)
     }
@@ -130,68 +211,167 @@ class ReceiverWindow {
         val content =
             JPanel().apply {
                 layout = BoxLayout(this, BoxLayout.Y_AXIS)
-                border = BorderFactory.createEmptyBorder(18, 18, 18, 18)
+                background = ReceiverColors.window
+                border = BorderFactory.createEmptyBorder(22, 26, 18, 26)
             }
         val instructions =
-            JTextArea(messages.getString("instructions"), 6, 50).apply {
+            JTextArea(messages.getString("instructions"), 5, 65).apply {
                 isEditable = false
                 lineWrap = true
                 wrapStyleWord = true
                 isOpaque = false
-                alignmentX = JLabel.LEFT_ALIGNMENT
+                foreground = ReceiverColors.muted
+                font = font.deriveFont(13f)
+                border = BorderFactory.createEmptyBorder()
+                alignmentX = Component.LEFT_ALIGNMENT
             }
 
-        content.add(JLabel(messages.getString("heading")))
-        content.add(Box.createVerticalStrut(8))
-        content.add(instructions)
-        content.add(Box.createVerticalStrut(8))
-        content.add(phoneRow)
-        content.add(Box.createVerticalStrut(12))
-        content.add(JLabel(messages.getString("folder.label")))
-        content.add(Box.createVerticalStrut(6))
+        fun addFullWidth(component: JComponent) {
+            component.alignmentX = Component.LEFT_ALIGNMENT
+            component.maximumSize = Dimension(Int.MAX_VALUE, component.preferredSize.height)
+            content.add(component)
+        }
 
+        val heading =
+            JLabel(messages.getString("heading")).apply {
+                foreground = ReceiverColors.text
+                font = font.deriveFont(Font.BOLD, 22f)
+            }
+        addFullWidth(heading)
+        content.add(Box.createVerticalStrut(8))
+        addFullWidth(instructions)
+        content.add(Box.createVerticalStrut(12))
+        addFullWidth(phoneRow)
+        content.add(Box.createVerticalStrut(14))
+
+        val folderLabel =
+            JLabel(messages.getString("folder.label")).apply {
+                labelFor = folderField
+                foreground = ReceiverColors.text
+                font = font.deriveFont(Font.BOLD, 14f)
+                alignmentX = Component.LEFT_ALIGNMENT
+            }
         val folderRow =
-            JPanel(BorderLayout(8, 0)).apply {
+            JPanel(BorderLayout(10, 0)).apply {
+                background = ReceiverColors.surface
+                alignmentX = Component.LEFT_ALIGNMENT
                 add(folderField, BorderLayout.CENTER)
                 add(chooseButton, BorderLayout.EAST)
+                preferredSize = Dimension(600, 42)
+                maximumSize = Dimension(Int.MAX_VALUE, 42)
             }
-        content.add(folderRow)
-        content.add(Box.createVerticalStrut(4))
-        content.add(spaceLabel)
+        val folderSection =
+            JPanel().apply {
+                layout = BoxLayout(this, BoxLayout.Y_AXIS)
+                background = ReceiverColors.surface
+                border = cardBorder()
+                add(folderLabel)
+                add(Box.createVerticalStrut(8))
+                add(folderRow)
+                add(Box.createVerticalStrut(6))
+                spaceLabel.alignmentX = Component.LEFT_ALIGNMENT
+                add(spaceLabel)
+            }
+        addFullWidth(folderSection)
         content.add(Box.createVerticalStrut(12))
-        content.add(pairingCodeLabel)
-        content.add(Box.createVerticalStrut(4))
-        content.add(portLabel)
-        content.add(Box.createVerticalStrut(10))
-        content.add(progressBar)
+
+        val connectionPanel =
+            JPanel(GridLayout(1, 2, 12, 0)).apply {
+                background = ReceiverColors.window
+                add(pairingCodeLabel)
+                add(portLabel)
+            }
+        addFullWidth(connectionPanel)
+        content.add(Box.createVerticalStrut(12))
+
+        val transferPanel =
+            JPanel(BorderLayout(0, 8)).apply {
+                background = ReceiverColors.surface
+                border = cardBorder()
+                add(progressBar, BorderLayout.CENTER)
+                add(statusLabel, BorderLayout.SOUTH)
+            }
+        addFullWidth(transferPanel)
+        content.add(Box.createVerticalStrut(14))
+
+        val receivedLabel =
+            JLabel(messages.getString("received.label")).apply {
+                labelFor = receivedVolumesList
+                foreground = ReceiverColors.text
+                font = font.deriveFont(Font.BOLD, 14f)
+            }
+        addFullWidth(receivedLabel)
         content.add(Box.createVerticalStrut(8))
-        content.add(statusLabel)
+        addFullWidth(receivedListPanel)
         content.add(Box.createVerticalStrut(12))
-        content.add(JLabel(messages.getString("received.label")))
-        content.add(Box.createVerticalStrut(4))
-        content.add(JScrollPane(receivedVolumesList).apply { preferredSize = Dimension(480, 120) })
-        content.add(Box.createVerticalStrut(12))
+
+        styleButton(chooseButton)
+        styleButton(startButton, primary = true)
+        styleButton(stopButton)
+        styleButton(adbHelpButton, compact = true)
 
         val buttons =
             JPanel(FlowLayout(FlowLayout.TRAILING, 8, 0)).apply {
+                isOpaque = false
                 add(startButton)
                 add(stopButton)
             }
-        content.add(buttons)
-        content.add(Box.createVerticalStrut(12))
-        content.add(
+        addFullWidth(buttons)
+        content.add(Box.createVerticalStrut(14))
+
+        val warning =
             JTextArea(messages.getString("warning.plaintext"), 2, 50).apply {
                 isEditable = false
                 lineWrap = true
                 wrapStyleWord = true
-                isOpaque = false
-                alignmentX = JLabel.LEFT_ALIGNMENT
+                background = ReceiverColors.warningSoft
+                foreground = ReceiverColors.text
+                font = font.deriveFont(12f)
+                border =
+                    BorderFactory.createCompoundBorder(
+                        BorderFactory.createMatteBorder(0, 4, 0, 0, ReceiverColors.warningBorder),
+                        BorderFactory.createEmptyBorder(8, 10, 8, 10),
+                    )
+            }
+        addFullWidth(warning)
+        content.add(Box.createVerticalStrut(4))
+        addFullWidth(
+            JLabel(format("version.label", PcTransferReceiver.PROTOCOL_VERSION)).apply {
+                foreground = ReceiverColors.muted
+                font = font.deriveFont(11f)
             },
         )
-        content.add(Box.createVerticalStrut(4))
-        content.add(JLabel(format("version.label", PcTransferReceiver.PROTOCOL_VERSION)))
         statusLabel.horizontalAlignment = SwingConstants.LEFT
         return content
+    }
+
+    private fun pairingLabel(key: String) =
+        JLabel(messages.getString(key)).apply {
+            isOpaque = true
+            background = ReceiverColors.surface
+            foreground = ReceiverColors.text
+            font = font.deriveFont(Font.BOLD, 13f)
+            border = cardBorder()
+        }
+
+    private fun cardBorder() =
+        BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(ReceiverColors.border),
+            BorderFactory.createEmptyBorder(10, 12, 10, 12),
+        )
+
+    private fun styleButton(
+        button: JButton,
+        primary: Boolean = false,
+        compact: Boolean = false,
+    ) {
+        button.putClientProperty("JButton.buttonType", "roundRect")
+        button.font = button.font.deriveFont(Font.BOLD, if (compact) 12f else 13f)
+        button.margin = Insets(if (compact) 6 else 8, if (compact) 10 else 14, if (compact) 6 else 8, if (compact) 10 else 14)
+        if (primary) {
+            button.background = ReceiverColors.green
+            button.foreground = ReceiverColors.surface
+        }
     }
 
     private fun chooseDestination() {
@@ -207,6 +387,7 @@ class ReceiverWindow {
             destination = selected
             folderField.text = selected.toAbsolutePath().toString()
             spaceLabel.text = freeSpaceText(selected)
+            spaceLabel.isVisible = spaceLabel.text.isNotBlank()
             statusLabel.text = messages.getString("status.ready")
             updateButtons()
         }
@@ -362,6 +543,7 @@ class ReceiverWindow {
                     messages.getString("received.saved")
                 }
             receivedVolumes.addElement(format("received.item", volume.fileName, volume.bytes, suffix))
+            showReceivedState()
             progressBar.isIndeterminate = false
             progressBar.value = 100
             progressBar.string = messages.getString("progress.complete")
@@ -402,17 +584,29 @@ class ReceiverWindow {
             phoneLabel.text = messages.getString(key)
             phoneLabel.foreground = tone.accent
             phoneRow.background = tone.background
-            phoneRow.border = phoneStatusBorder(tone.accent)
+            phoneRow.border = phoneStatusBorder(tone)
             adbHelpButton.isVisible = status == PhoneStatus.ADB_UNAVAILABLE
             phoneRow.maximumSize = Dimension(Int.MAX_VALUE, phoneRow.preferredSize.height)
+            phoneRow.revalidate()
+            phoneRow.repaint()
         }
     }
 
-    private fun phoneStatusBorder(accent: Color) =
+    private fun phoneStatusBorder(tone: PhoneStatusTone) =
         BorderFactory.createCompoundBorder(
-            BorderFactory.createMatteBorder(1, 4, 1, 1, accent),
-            BorderFactory.createEmptyBorder(3, 8, 3, 8),
+            BorderFactory.createLineBorder(tone.border, 1, true),
+            BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 4, 0, 0, tone.accent),
+                BorderFactory.createEmptyBorder(8, 10, 8, 10),
+            ),
         )
+
+    private fun showReceivedState() {
+        receivedListLayout.show(
+            receivedListPanel,
+            if (receivedVolumes.isEmpty) EMPTY_RECEIVED_CARD else RECEIVED_ITEMS_CARD,
+        )
+    }
 
     private fun showAdbHelp() {
         val instructions =
@@ -451,7 +645,9 @@ class ReceiverWindow {
     ): String = MessageFormat.format(messages.getString(key), *arguments)
 
     private companion object {
+        const val EMPTY_RECEIVED_CARD = "empty"
         const val PHONE_REFRESH_SECONDS = 3L
+        const val RECEIVED_ITEMS_CARD = "items"
         const val BYTES_PER_GIB = 1024L * 1024L * 1024L
     }
 }

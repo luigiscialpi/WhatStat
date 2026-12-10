@@ -1,9 +1,12 @@
 package it.luigiscialpi.chatstat.receiver
 
+import com.formdev.flatlaf.FlatLightLaf
+import java.awt.Color
 import java.awt.GraphicsEnvironment
 import java.io.IOException
 import java.nio.file.Path
 import javax.swing.SwingUtilities
+import javax.swing.UIManager
 
 private const val HEADLESS_FLAG = "--headless"
 private const val MAX_ADB_REVERSE_ATTEMPTS = 5
@@ -16,6 +19,11 @@ fun main(args: Array<String>) {
         return
     }
     check(!GraphicsEnvironment.isHeadless()) { "A desktop environment is required to run the receiver" }
+    FlatLightLaf.setup()
+    UIManager.put("Button.arc", 8)
+    UIManager.put("Component.arc", 8)
+    UIManager.put("Component.focusColor", Color(18, 140, 126))
+    UIManager.put("TextComponent.arc", 6)
     SwingUtilities.invokeLater {
         ReceiverWindow().show()
     }
