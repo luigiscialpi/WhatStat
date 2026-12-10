@@ -19,10 +19,13 @@ import it.luigiscialpi.chatstat.data.root.FileExtractor
 import it.luigiscialpi.chatstat.domain.model.ChatStats
 import it.luigiscialpi.chatstat.ui.state.FilterStateHolder
 import it.luigiscialpi.chatstat.ui.theme.senderColorOverrideKey
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import javax.inject.Inject
@@ -158,6 +161,9 @@ class ChatDetailViewModel
         // Pool di 50 sticker caricato con slow stats — evita query DB per cambi di limite in modalità AGGREGATED
         private var stickerPool: List<it.luigiscialpi.chatstat.data.db.model.StickerStat> = emptyList()
 
+        // Un solo caricamento attivo: loadChatStats() annulla il precedente.
+        private var statsJob: Job? = null
+
         init {
             // In LiteMode, ricarica quando viene importato un nuovo ZIP
             if (analyticsRepository.isLiteMode.value) {
@@ -189,116 +195,127 @@ class ChatDetailViewModel
         }
 
         private fun loadChatStats() {
-            viewModelScope.launch {
-                _isLoading.value = true
-                _isLoadingSlow.value = true
-                _error.value = null
-
-                try {
-                    // 1. Carica subito nome+avatar per l'header
-                    if (_headerInfo.value == null && chatId != -1L) {
-                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            val basic = chatDao.getChatBasicInfo(chatId)
-                            val name =
-                                if (basic.isGroup) {
-                                    basic.subject ?: contactDao.resolveContactName(basic.jid) ?: basic.jid.substringBefore("@")
-                                } else {
-                                    contactDao.resolveContactName(basic.jid) ?: basic.jid.substringBefore("@")
-                                }
-                            _headerInfo.value =
-                                HeaderInfo(
-                                    name = name,
-                                    jid = basic.jid,
-                                    isGroup = basic.isGroup,
-                                    avatarPath = getAvatarPath(basic.jid),
-                                )
-                        }
-                    }
-
-                    val (startTime, endTime) = getTimeBounds()
-
-                    _loadingProgress.value = 0
-                    val quickStats =
-                        analyticsRepository.getQuickChatStats(
-                            chatId = chatId,
-                            startTime = startTime,
-                            endTime = endTime,
-                            onProgress = { progress -> _loadingProgress.value = progress },
-                        )
-
-                    val avatarPath = getAvatarPath(quickStats.jid)
-                    _chatStats.value = quickStats.copy(avatarPath = avatarPath)
-                    _isLoading.value = false
-                    _loadingProgress.value = null
-
+            statsJob?.cancel()
+            statsJob =
+                viewModelScope.launch {
+                    _isLoading.value = true
                     _isLoadingSlow.value = true
-                    _loadingProgressSlow.value = 0
+                    _error.value = null
 
                     try {
-                        val slowStats =
-                            analyticsRepository.getSlowChatStats(
+                        // 1. Carica subito nome+avatar per l'header
+                        if (_headerInfo.value == null && chatId != -1L) {
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                val basic = chatDao.getChatBasicInfo(chatId)
+                                val name =
+                                    if (basic.isGroup) {
+                                        basic.subject ?: contactDao.resolveContactName(basic.jid) ?: basic.jid.substringBefore("@")
+                                    } else {
+                                        contactDao.resolveContactName(basic.jid) ?: basic.jid.substringBefore("@")
+                                    }
+                                _headerInfo.value =
+                                    HeaderInfo(
+                                        name = name,
+                                        jid = basic.jid,
+                                        isGroup = basic.isGroup,
+                                        avatarPath = getAvatarPath(basic.jid),
+                                    )
+                            }
+                        }
+
+                        val (startTime, endTime) = getTimeBounds()
+
+                        _loadingProgress.value = 0
+                        val quickStats =
+                            analyticsRepository.getQuickChatStats(
                                 chatId = chatId,
                                 startTime = startTime,
                                 endTime = endTime,
-                                onProgress = { progress -> _loadingProgressSlow.value = progress },
+                                onProgress = { progress -> if (isActive) _loadingProgress.value = progress },
                             )
 
-                        _chatStats.value =
-                            quickStats.copy(
-                                topWords = slowStats.topWords,
-                                topEmojis = slowStats.topEmojis,
-                                senderBreakdown = slowStats.senderBreakdown,
-                                conversationStarterBreakdown = slowStats.conversationStarterBreakdown,
-                                averageResponseTimeMs = slowStats.averageResponseTimeMs,
-                                iStartedConversations = slowStats.iStartedConversations,
-                                theyStartedConversations = slowStats.theyStartedConversations,
-                                longestMessage = slowStats.longestMessage,
-                                sentEmojis = slowStats.sentEmojis,
-                                receivedEmojis = slowStats.receivedEmojis,
-                                avatarPath = avatarPath,
-                            )
-                        // Popola gli sticker AGGREGATED dal pool slow stats (stesso pattern di parole/emoji)
-                        stickerPool = slowStats.topStickers
-                        _topStickers.value = stickerPool.take(_topStickerLimit.value)
+                        val avatarPath = getAvatarPath(quickStats.jid)
+                        _chatStats.value = quickStats.copy(avatarPath = avatarPath)
+                        _isLoading.value = false
+                        _loadingProgress.value = null
 
-                        // Invalida i pool per-sender: i time bounds sono cambiati
-                        senderWordsPool = emptyList()
-                        senderWordsPoolSender = null
-                        senderWordsPoolStartTime = null
-                        senderWordsPoolEndTime = null
-                        senderEmojisPool = emptyList()
-                        senderEmojisPoolSender = null
-                        senderEmojisPoolStartTime = null
-                        senderEmojisPoolEndTime = null
-                        senderStickersPool = emptyList()
-                        senderStickersPoolSender = null
-                        senderStickersPoolStartTime = null
-                        senderStickersPoolEndTime = null
+                        _isLoadingSlow.value = true
+                        _loadingProgressSlow.value = 0
 
-                        // Ri-esegui query individuali se il view mode e' attivo
-                        if (_wordViewMode.value == WordViewMode.INDIVIDUAL) {
-                            loadSenderTopWords()
+                        try {
+                            val slowStats =
+                                analyticsRepository.getSlowChatStats(
+                                    chatId = chatId,
+                                    startTime = startTime,
+                                    endTime = endTime,
+                                    onProgress = { progress -> if (isActive) _loadingProgressSlow.value = progress },
+                                )
+
+                            _chatStats.value =
+                                quickStats.copy(
+                                    topWords = slowStats.topWords,
+                                    topEmojis = slowStats.topEmojis,
+                                    senderBreakdown = slowStats.senderBreakdown,
+                                    conversationStarterBreakdown = slowStats.conversationStarterBreakdown,
+                                    averageResponseTimeMs = slowStats.averageResponseTimeMs,
+                                    iStartedConversations = slowStats.iStartedConversations,
+                                    theyStartedConversations = slowStats.theyStartedConversations,
+                                    longestMessage = slowStats.longestMessage,
+                                    sentEmojis = slowStats.sentEmojis,
+                                    receivedEmojis = slowStats.receivedEmojis,
+                                    avatarPath = avatarPath,
+                                )
+                            // Popola gli sticker AGGREGATED dal pool slow stats (stesso pattern di parole/emoji)
+                            stickerPool = slowStats.topStickers
+                            _topStickers.value = stickerPool.take(_topStickerLimit.value)
+
+                            // Invalida i pool per-sender: i time bounds sono cambiati
+                            senderWordsPool = emptyList()
+                            senderWordsPoolSender = null
+                            senderWordsPoolStartTime = null
+                            senderWordsPoolEndTime = null
+                            senderEmojisPool = emptyList()
+                            senderEmojisPoolSender = null
+                            senderEmojisPoolStartTime = null
+                            senderEmojisPoolEndTime = null
+                            senderStickersPool = emptyList()
+                            senderStickersPoolSender = null
+                            senderStickersPoolStartTime = null
+                            senderStickersPoolEndTime = null
+
+                            // Ri-esegui query individuali se il view mode e' attivo
+                            if (_wordViewMode.value == WordViewMode.INDIVIDUAL) {
+                                loadSenderTopWords()
+                            }
+                            if (_emojiViewMode.value == EmojiViewMode.INDIVIDUAL) {
+                                loadSenderTopEmojis()
+                            }
+                            if (_stickerViewMode.value == StickerViewMode.INDIVIDUAL) {
+                                loadTopStickers()
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            android.util.Log.w("ChatStat", "Slow stats failed: ${e.message}")
+                        } finally {
+                            // Un job annullato non tocca lo stato: appartiene al job nuovo.
+                            if (isActive) {
+                                _isLoadingSlow.value = false
+                                _loadingProgressSlow.value = null
+                            }
                         }
-                        if (_emojiViewMode.value == EmojiViewMode.INDIVIDUAL) {
-                            loadSenderTopEmojis()
-                        }
-                        if (_stickerViewMode.value == StickerViewMode.INDIVIDUAL) {
-                            loadTopStickers()
-                        }
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
-                        android.util.Log.w("ChatStat", "Slow stats failed: ${e.message}")
-                    } finally {
-                        _isLoadingSlow.value = false
-                        _loadingProgressSlow.value = null
+                        if (isActive) {
+                            _error.value = e.message ?: "Errore nel caricamento delle statistiche"
+                            _isLoading.value = false
+                            _isLoadingSlow.value = false
+                            _loadingProgress.value = null
+                            _loadingProgressSlow.value = null
+                        }
                     }
-                } catch (e: Exception) {
-                    _error.value = e.message ?: "Errore nel caricamento delle statistiche"
-                    _isLoading.value = false
-                    _isLoadingSlow.value = false
-                    _loadingProgress.value = null
-                    _loadingProgressSlow.value = null
                 }
-            }
         }
 
         /**

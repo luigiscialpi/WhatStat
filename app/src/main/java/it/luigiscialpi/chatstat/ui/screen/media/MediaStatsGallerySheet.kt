@@ -168,6 +168,7 @@ internal fun MediaGallerySheet(
                 .build()
         }
 
+    // currentFiles arriva ordinata timestamp DESC da MessageDao.getMediaFiles: asReversed() da' l'ordine crescente.
     val sortedAll =
         remember(currentFiles, sortAscending) {
             if (sortAscending) currentFiles.asReversed() else currentFiles
