@@ -20,6 +20,12 @@
         <package android:name="com.whatsapp.w4b" />
         <package android:name="com.whatstats" />
         <package android:name="com.whatstats.debug" />
+        <!-- Some ZIP pickers return an exported provider without a URI grant. -->
+        <intent>
+            <action android:name="android.intent.action.GET_CONTENT" />
+            <category android:name="android.intent.category.OPENABLE" />
+            <data android:mimeType="application/zip" />
+        </intent>
     </queries>
 
     <application

@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -728,13 +730,13 @@ private fun AddChatZipScreen(
     // Lancia il picker automaticamente all'apertura della schermata.
     // L'URI rimane nell'Activity context — nessuna serializzazione nel route.
     val zipLauncher =
-        androidx.activity.compose.rememberLauncherForActivityResult(
-            contract = androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.GetContent(),
         ) { uri -> uri?.let { viewModel.onZipSelected(it) } }
 
     androidx.compose.runtime.LaunchedEffect(Unit) {
         if (incomingZipUri == null && !viewModel.state.value.isLoading) {
-            zipLauncher.launch(arrayOf("application/zip"))
+            zipLauncher.launch("application/zip")
         }
     }
 
@@ -787,7 +789,7 @@ private fun AddChatZipScreen(
                     )
                 } else {
                     androidx.compose.material3.Button(
-                        onClick = { zipLauncher.launch(arrayOf("application/zip")) },
+                        onClick = { zipLauncher.launch("application/zip") },
                         modifier =
                             androidx.compose.ui.Modifier
                                 .fillMaxWidth()

@@ -7,16 +7,19 @@ import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import it.luigiscialpi.chatstat.data.root.FileExtractor
+import it.luigiscialpi.chatstat.data.root.LiteZipSourceUnavailableException
 import it.luigiscialpi.chatstat.data.root.RootManager
 import it.luigiscialpi.chatstat.telemetry.InstallationIdRepository
 import it.luigiscialpi.chatstat.telemetry.TelemetryPrefsStore
 import it.luigiscialpi.chatstat.telemetry.TelemetryRepository
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.FileNotFoundException
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.UUID
@@ -91,6 +94,26 @@ class LiteZipImportRegressionTest {
             } finally {
                 liteDatabase.close()
                 assertTrue(workDirectory.deleteRecursively())
+            }
+        }
+
+    @Test
+    fun reportsUnavailableZipProviderWithoutCreatingImportFolder() =
+        runBlocking {
+            val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
+            val filesDirectory = File(baseContext.cacheDir, "missing_zip_${UUID.randomUUID()}")
+            val context =
+                object : ContextWrapper(baseContext) {
+                    override fun getFilesDir(): File = filesDirectory
+                }
+            val zipUri = Uri.parse("content://it.luigiscialpi.test_missing_zip_provider/chat.zip")
+            try {
+                val error = FileExtractor(context, RootManager()).extractFullChatFolder(zipUri).exceptionOrNull()
+                assertTrue("Unexpected failure: $error", error is LiteZipSourceUnavailableException)
+                assertTrue(error?.cause is FileNotFoundException)
+                assertFalse(filesDirectory.exists())
+            } finally {
+                if (filesDirectory.exists()) assertTrue(filesDirectory.deleteRecursively())
             }
         }
 

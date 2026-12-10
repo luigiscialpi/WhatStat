@@ -11,8 +11,10 @@ import it.luigiscialpi.chatstat.util.SecurityUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -532,18 +534,16 @@ class FileExtractor
             withContext(Dispatchers.IO) {
                 runCatching {
                     val mediaRoot = File(context.filesDir, "lite_media")
-                    if (!mediaRoot.exists()) mediaRoot.mkdirs()
-
                     val destFolder = File(mediaRoot, "lite_chat_${System.currentTimeMillis()}")
-                    destFolder.mkdirs()
 
                     // 1. Copia lo ZIP intero come sorgente per immagini/docs
                     val sourceZip = File(destFolder, "source.zip")
-                    context.contentResolver.openInputStream(zipUri)?.use { input ->
+                    openZipSource(zipUri).use { input ->
+                        destFolder.mkdirs()
                         FileOutputStream(sourceZip).use { output ->
                             input.copyTo(output)
                         }
-                    } ?: throw IOException("Impossibile aprire l'URI: $zipUri")
+                    }
 
                     // 2. Estrazione selettiva (solo video, audio, txt)
                     val mediaExtensions =
@@ -582,6 +582,15 @@ class FileExtractor
                     android.util.Log.d("ChatStat", "ZIP copiato ed estratto in: ${destFolder.absolutePath}")
                     destFolder
                 }
+            }
+
+        private fun openZipSource(uri: Uri): InputStream =
+            try {
+                context.contentResolver.openInputStream(uri) ?: throw LiteZipSourceUnavailableException()
+            } catch (e: FileNotFoundException) {
+                throw LiteZipSourceUnavailableException(e)
+            } catch (e: SecurityException) {
+                throw LiteZipSourceUnavailableException(e)
             }
 
         /**
@@ -649,3 +658,5 @@ data class LiveExtractedFiles(
 )
 
 class CryptVersionException(message: String) : Exception(message)
+
+internal class LiteZipSourceUnavailableException(cause: Throwable? = null) : IOException(cause)

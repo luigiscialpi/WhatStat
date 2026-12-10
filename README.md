@@ -883,7 +883,7 @@ Il back da queste schermate usa sempre `navController.popBackStack()`.
 
 ### Aggiunta chat in Lite (`LiteSetupAdd`)
 
-Disponibile solo in Lite Mode dalla ChatList. Naviga a `Screen.LiteSetupAdd` (route `lite_setup_add?zipUri={zipUri}`), che apre `AddChatZipScreen` e lancia automaticamente il file picker (`OpenDocument`). Al completamento dell'import, `navController.popBackStack()` torna alla ChatList. Il completamento è notificato da `LiteSetupViewModel.state.isComplete`.
+Disponibile solo in Lite Mode dalla ChatList. Naviga a `Screen.LiteSetupAdd` (route `lite_setup_add?zipUri={zipUri}`), che apre `AddChatZipScreen` e lancia automaticamente il file picker (`GetContent`). Al completamento dell'import, `navController.popBackStack()` torna alla ChatList. Il completamento è notificato da `LiteSetupViewModel.state.isComplete`.
 
 ### Componenti UI condivisi estratti
 
@@ -1134,6 +1134,8 @@ Le stringhe coprono navigazione, titoli, pulsanti, dialog, formati data/ora e la
 ## 18. Modalità Lite (non-root)
 
 La **Modalità Lite** permette di analizzare le chat WhatsApp senza permessi root. L'utente puo' importare uno o piu' **ZIP di esportazione WhatsApp** (generati da WhatsApp con "Esporta chat → Includi media") oppure ripristinare un **Archivio ChatStat** completo. Ogni ZIP aggiunge chat al database locale; l'archivio ripristina dati Root o Lite, media e preferenze.
+
+Da Setup > Lite e dalla lista chat puoi scegliere lo ZIP con il selettore di sistema o con un file manager compatibile con `GetContent`. ChatStat dichiara la visibilita' dei gestori ZIP, ma Android consente l'apertura solo se il provider espone il file o concede accesso in lettura all'URI restituito.
 
 ### Archivio ChatStat: export e ripristino
 

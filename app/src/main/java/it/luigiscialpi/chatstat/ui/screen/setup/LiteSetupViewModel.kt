@@ -16,6 +16,7 @@ import it.luigiscialpi.chatstat.data.lite.PreparedZipImport
 import it.luigiscialpi.chatstat.data.lite.importErrorDetail
 import it.luigiscialpi.chatstat.data.repository.AnalyticsRepository
 import it.luigiscialpi.chatstat.data.repository.WhatsAppRepository
+import it.luigiscialpi.chatstat.data.root.LiteZipSourceUnavailableException
 import it.luigiscialpi.chatstat.service.LiteImportService
 import it.luigiscialpi.chatstat.util.DebugLogManager
 import kotlinx.coroutines.Job
@@ -278,10 +279,10 @@ class LiteSetupViewModel
         }
 
         private fun importErrorMessage(error: Throwable?): String =
-            if (error == null) {
-                context.getString(R.string.error_unknown_simple)
-            } else {
-                context.getString(R.string.error_unknown, importErrorDetail(error))
+            when (error) {
+                null -> context.getString(R.string.error_unknown_simple)
+                is LiteZipSourceUnavailableException -> context.getString(R.string.error_open_file)
+                else -> context.getString(R.string.error_unknown, importErrorDetail(error))
             }
 
         fun consumeImportComplete() {
