@@ -13,7 +13,7 @@ I pacchetti Windows/macOS e la finestra del ricevitore usano l'icona principale 
 ## Pubblicare una release
 
 Nel repository WhatStat, esegui `./bootstrap_project.sh` e scegli "Pubblica PC Receiver".
-Inserisci la versione e conferma con `SI`: lo script crea e invia il tag dal commit corrente.
+Lo script propone la prossima patch dai tag `receiver-vX.Y.Z` locali e remoti. Premi Invio per accettarla o inserisci una versione diversa, poi conferma con `SI`: lo script crea e invia il tag dal commit corrente.
 Prima, esegui commit e push delle modifiche e verifica che il workflow manuale sia riuscito.
 
 In alternativa:

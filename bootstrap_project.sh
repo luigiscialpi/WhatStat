@@ -226,12 +226,62 @@ watch_loop() {
     done
 }
 
+suggest_next_receiver_version() {
+    local project_dir="$1"
+    local remote_tags
+    local local_tags
+    local versions
+    local version
+    local latest_major=-1
+    local latest_minor=-1
+    local latest_patch=-1
+    local major
+    local minor
+    local patch
+
+    if ! remote_tags=$(git -C "$project_dir" ls-remote --tags --refs origin "refs/tags/receiver-v*"); then
+        log_error "Impossibile leggere i tag receiver su origin."
+        return 1
+    fi
+    if ! local_tags=$(git -C "$project_dir" tag --list "receiver-v*"); then
+        log_error "Impossibile leggere i tag receiver locali."
+        return 1
+    fi
+
+    versions=$(
+        printf '%s\n' "$local_tags" | sed 's/^receiver-v//'
+        printf '%s\n' "$remote_tags" | awk '$2 ~ /^refs\/tags\/receiver-v/ {sub(/^refs\/tags\/receiver-v/, "", $2); print $2}'
+    )
+
+    while IFS= read -r version; do
+        if [[ "$version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            major=$((10#${BASH_REMATCH[1]}))
+            minor=$((10#${BASH_REMATCH[2]}))
+            patch=$((10#${BASH_REMATCH[3]}))
+            if ((major > latest_major ||
+                (major == latest_major && minor > latest_minor) ||
+                (major == latest_major && minor == latest_minor && patch > latest_patch))); then
+                latest_major="$major"
+                latest_minor="$minor"
+                latest_patch="$patch"
+            fi
+        fi
+    done <<< "$versions"
+
+    if [ "$latest_major" -lt 0 ]; then
+        printf '1.0.0\n'
+    else
+        printf '%d.%d.%d\n' "$latest_major" "$latest_minor" "$((latest_patch + 1))"
+    fi
+}
+
 publish_receiver() {
     local project_dir
     local branch
     local commit
     local remote_ref
     local version
+    local suggested_version
     local tag
     local confirmation
 
@@ -257,7 +307,11 @@ publish_receiver() {
         return 1
     fi
 
-    read -r -p "Versione receiver (es. 1.0.0): " version
+    if ! suggested_version=$(suggest_next_receiver_version "$project_dir"); then
+        return 1
+    fi
+    read -r -p "Versione receiver [prossima patch: $suggested_version]: " version
+    version="${version:-$suggested_version}"
     if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
         log_error "Versione non valida. Usa il formato X.Y.Z."
         return 1
