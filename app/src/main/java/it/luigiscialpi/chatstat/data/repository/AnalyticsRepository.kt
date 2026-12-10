@@ -812,21 +812,20 @@ class AnalyticsRepository
                         async {
                             messageDao.getTopStickers(chatId, null, startTime, endTime, 50, isPathAvailable = stickerPathFilter())
                         }
-                    val dAvgResp = async { messageDao.getAverageResponseTime(chatId, startTime, endTime) }
-                    val dSenders = async { messageDao.getMessageCountBySender(chatId, startTime, endTime) }
-                    val dStartersBySender = async { messageDao.getConversationStartersBySender(chatId, startTime, endTime) }
+                    val dSenderStats = async { messageDao.getChatSenderStats(chatId, startTime, endTime) }
                     val dLongest = async { messageDao.getLongestMessage(chatId) }
                     val dSenderEmojis = async { getEmojiStatsBySender(chatId, startTime, endTime, 50) }
 
                     reportProgress(20)
-                    val rawSenders = dSenders.await()
+                    val senderStats = dSenderStats.await()
+                    val rawSenders = senderStats.senders
                     reportProgress(50)
-                    val rawStarters = dStartersBySender.await()
+                    val rawStarters = senderStats.starters
                     reportProgress(65)
                     val (topWords, topEmojis) = dWordsAndEmojis.await()
                     val topStickers = dStickers.await()
                     reportProgress(95)
-                    val avgResp = dAvgResp.await()
+                    val avgResp = senderStats.averageResponseTimeMs
                     val longest = dLongest.await()
                     val senderEmojis = dSenderEmojis.await()
                     reportProgress(100)

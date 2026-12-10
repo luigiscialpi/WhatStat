@@ -116,6 +116,7 @@
     public *** getMessageCountBySender*(...);
     public *** getConversationStartersBySender*(...);
     public *** getAverageResponseTime*(...);
+    public *** getChatSenderStats*(...);
     public *** getMessageCountForChat*(...);
     public *** getAverageMessageLength*(...);
     public *** getLongestMessage(...);
@@ -126,6 +127,7 @@
 -keep class it.luigiscialpi.chatstat.data.db.model.LexicalDelta { *; }
 -keep class it.luigiscialpi.chatstat.data.db.model.SenderStat { *; }
 -keep class it.luigiscialpi.chatstat.data.db.model.StickerStat { *; }
+-keep class it.luigiscialpi.chatstat.domain.chatstats.ChatSenderStats { *; }
 -keep,allowoptimization,allowobfuscation class it.luigiscialpi.chatstat.data.db.RootIndexes {
     public *** createAll*(...);
 }

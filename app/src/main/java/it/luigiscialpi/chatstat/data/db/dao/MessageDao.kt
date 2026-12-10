@@ -23,6 +23,9 @@ import it.luigiscialpi.chatstat.data.db.model.WordSearchResult
 import it.luigiscialpi.chatstat.domain.activity.ActivityAggregates
 import it.luigiscialpi.chatstat.domain.activity.ActivityAggregator
 import it.luigiscialpi.chatstat.domain.activity.ActivityRow
+import it.luigiscialpi.chatstat.domain.chatstats.ChatSenderPassAccumulator
+import it.luigiscialpi.chatstat.domain.chatstats.ChatSenderStats
+import it.luigiscialpi.chatstat.domain.chatstats.resolveChatSenders
 import it.luigiscialpi.chatstat.domain.lexical.EmojiExtractor
 import it.luigiscialpi.chatstat.domain.lexical.LexicalAccumulator
 import it.luigiscialpi.chatstat.domain.lexical.LexicalRanking
@@ -57,6 +60,7 @@ class MessageDao
             private const val LEXICAL_PARALLEL_THRESHOLD = 50_000
             private const val MAX_LEXICAL_WORKERS = 3
             private const val MAX_PROGRESS_ROWS = 2_000
+            private const val JID_LOOKUP_CHUNK = 500
             private const val STICKER_PATH_SEPARATOR = '\u001F'
 
             val STOP_WORDS: Set<String> = LexicalTokenizer.STOP_WORDS
@@ -2547,6 +2551,95 @@ class MessageDao
                     onRow(cursor.getLong(0), cursor.getInt(1) == 1, cursor.getLong(2))
                 }
             }
+        }
+
+        /**
+         * Righe di una chat ordinate per (timestamp, _id), senza window function ne' JOIN
+         * (Android 8-10 usa SQLite < 3.25). Chiamare solo da Dispatchers.IO.
+         */
+        fun forEachChatSenderRow(
+            chatId: Long,
+            startTime: Long? = null,
+            endTime: Long? = null,
+            onRow: (fromMe: Int?, senderJidRowId: Long?, timestamp: Long?) -> Unit,
+        ) {
+            val conditions = mutableListOf("chat_row_id = ?", "message_type NOT IN (7, 15, 90)")
+            val args = mutableListOf(chatId.toString())
+            if (startTime != null) {
+                conditions.add("timestamp >= ?")
+                args.add(startTime.toString())
+            }
+            if (endTime != null) {
+                conditions.add("timestamp <= ?")
+                args.add(endTime.toString())
+            }
+            val query =
+                "SELECT from_me, sender_jid_row_id, timestamp FROM message " +
+                    "WHERE ${conditions.joinToString(" AND ")} ORDER BY timestamp, _id"
+            database.getMsgDb().rawQuery(query, args.toTypedArray()).use { cursor ->
+                while (cursor.moveToNext()) {
+                    onRow(
+                        if (cursor.isNull(0)) null else cursor.getInt(0),
+                        if (cursor.isNull(1)) null else cursor.getLong(1),
+                        if (cursor.isNull(2)) null else cursor.getLong(2),
+                    )
+                }
+            }
+        }
+
+        /**
+         * Messaggi per mittente, inizi di conversazione (dopo oltre 3 ore di silenzio)
+         * e tempo medio di risposta (entro 24 ore) con un solo passaggio sulla chat.
+         */
+        fun getChatSenderStats(
+            chatId: Long,
+            startTime: Long? = null,
+            endTime: Long? = null,
+        ): ChatSenderStats {
+            val accumulator = ChatSenderPassAccumulator()
+            forEachChatSenderRow(chatId, startTime, endTime, accumulator::add)
+            val pass = accumulator.result()
+
+            val db = database.getMsgDb()
+            val chatJid =
+                db.rawQuery(
+                    "SELECT j.raw_string FROM chat c LEFT JOIN jid j ON j._id = c.jid_row_id WHERE c._id = ?",
+                    arrayOf(chatId.toString()),
+                ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+
+            val rawJids = HashMap<Long, String?>()
+            val realJids = HashMap<Long, String>()
+            // Gli inizi di conversazione usano un sottoinsieme delle chiavi dei messaggi.
+            val senderIds = pass.messageCounts.keys.filter { it > ChatSenderPassAccumulator.CHAT_KEY }
+            for (chunk in senderIds.chunked(JID_LOOKUP_CHUNK)) {
+                val placeholders = chunk.joinToString(",") { "?" }
+                val args = chunk.map { it.toString() }.toTypedArray()
+                db.rawQuery("SELECT _id, raw_string FROM jid WHERE _id IN ($placeholders)", args).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        rawJids[cursor.getLong(0)] = cursor.getString(1)
+                    }
+                }
+                // In Lite l'unione di archivi puo' dare piu' righe per lo stesso lid: vale la prima.
+                db.rawQuery(
+                    "SELECT jm.lid_row_id, j.raw_string FROM jid_map jm JOIN jid j ON j._id = jm.jid_row_id " +
+                        "WHERE jm.lid_row_id IN ($placeholders) AND j.raw_string IS NOT NULL " +
+                        "ORDER BY jm.lid_row_id, jm.jid_row_id",
+                    args,
+                ).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val lidRowId = cursor.getLong(0)
+                        if (lidRowId !in realJids) realJids[lidRowId] = cursor.getString(1)
+                    }
+                }
+            }
+
+            return ChatSenderStats(
+                senders = resolveChatSenders(pass.messageCounts, chatJid, rawJids, realJids),
+                starters =
+                    resolveChatSenders(pass.starterCounts, chatJid, rawJids, realJids)
+                        .map { it.copy(displayName = it.jid) },
+                averageResponseTimeMs = pass.averageResponseTimeMs,
+            )
         }
 
         private fun hasColumn(
