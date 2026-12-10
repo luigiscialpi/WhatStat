@@ -30,7 +30,7 @@ android {
         applicationId = "it.luigiscialpi.chatstat"
         minSdk = 26
         targetSdk = 36
-        versionCode = 44
+        versionCode = 45
         versionName = "2.0.1"
         val admobAppId =
             project
