@@ -1,8 +1,10 @@
 package it.luigiscialpi.chatstat.receiver
 
 import java.awt.BorderLayout
+import java.awt.Color
 import java.awt.Dimension
 import java.awt.FlowLayout
+import java.awt.Font
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.io.IOException
@@ -16,6 +18,7 @@ import javax.swing.BorderFactory
 import javax.swing.Box
 import javax.swing.BoxLayout
 import javax.swing.DefaultListModel
+import javax.swing.ImageIcon
 import javax.swing.JButton
 import javax.swing.JFileChooser
 import javax.swing.JFrame
@@ -32,8 +35,23 @@ import javax.swing.SwingUtilities
 import javax.swing.WindowConstants
 
 class ReceiverWindow {
+    private enum class PhoneStatusTone(
+        val background: Color,
+        val accent: Color,
+    ) {
+        CHECKING(Color(247, 248, 248), Color(95, 99, 104)),
+        READY(Color(237, 247, 244), Color(12, 101, 91)),
+        WARNING(Color(255, 247, 226), Color(114, 84, 0)),
+        ERROR(Color(255, 243, 241), Color(165, 44, 36)),
+    }
+
     private val messages = ResourceBundle.getBundle("messages")
-    private val frame = JFrame(messages.getString("window.title"))
+    private val appIcon =
+        ImageIcon(requireNotNull(ReceiverWindow::class.java.getResource("/chatstat-icon.png")))
+    private val frame =
+        JFrame(messages.getString("window.title")).apply {
+            iconImage = appIcon.image
+        }
     private val folderField = JTextField().apply { isEditable = false }
     private val pairingCodeLabel = JLabel(messages.getString("pairing.code.value"))
     private val portLabel = JLabel(messages.getString("pairing.port.value"))
@@ -48,7 +66,26 @@ class ReceiverWindow {
     private val chooseButton = JButton(messages.getString("button.choose.folder"))
     private val startButton = JButton(messages.getString("button.start"))
     private val stopButton = JButton(messages.getString("button.stop"))
-    private val phoneLabel = JLabel(messages.getString("phone.checking"))
+    private val phoneLabel =
+        JLabel(messages.getString("phone.checking")).apply {
+            font = font.deriveFont(Font.BOLD)
+            foreground = PhoneStatusTone.CHECKING.accent
+        }
+    private val adbHelpButton =
+        JButton(messages.getString("button.adb.help")).apply {
+            isVisible = false
+            addActionListener { showAdbHelp() }
+        }
+    private val phoneRow =
+        JPanel(FlowLayout(FlowLayout.LEADING, 8, 4)).apply {
+            isOpaque = true
+            background = PhoneStatusTone.CHECKING.background
+            border = phoneStatusBorder(PhoneStatusTone.CHECKING.accent)
+            add(phoneLabel)
+            add(adbHelpButton)
+            alignmentX = JLabel.LEFT_ALIGNMENT
+            maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
+        }
     private val spaceLabel = JLabel(" ")
     private val worker = Executors.newSingleThreadExecutor()
     private val phoneMonitor =
@@ -108,7 +145,7 @@ class ReceiverWindow {
         content.add(Box.createVerticalStrut(8))
         content.add(instructions)
         content.add(Box.createVerticalStrut(8))
-        content.add(phoneLabel)
+        content.add(phoneRow)
         content.add(Box.createVerticalStrut(12))
         content.add(JLabel(messages.getString("folder.label")))
         content.add(Box.createVerticalStrut(6))
@@ -344,17 +381,55 @@ class ReceiverWindow {
             try {
                 AdbDevices.classify(AdbDevices.query())
             } catch (e: IOException) {
-                PhoneStatus.ADB_UNAVAILABLE
+                AdbDevices.classifyError(e)
             }
         val key =
             when (status) {
                 PhoneStatus.ADB_UNAVAILABLE -> "phone.adb.unavailable"
+                PhoneStatus.ADB_ERROR -> "phone.adb.error"
                 PhoneStatus.NONE -> "phone.none"
                 PhoneStatus.UNAUTHORIZED -> "phone.unauthorized"
                 PhoneStatus.MULTIPLE -> "phone.multiple"
                 PhoneStatus.READY -> "phone.ready"
             }
-        SwingUtilities.invokeLater { phoneLabel.text = messages.getString(key) }
+        val tone =
+            when (status) {
+                PhoneStatus.ADB_UNAVAILABLE, PhoneStatus.ADB_ERROR -> PhoneStatusTone.ERROR
+                PhoneStatus.NONE, PhoneStatus.UNAUTHORIZED, PhoneStatus.MULTIPLE -> PhoneStatusTone.WARNING
+                PhoneStatus.READY -> PhoneStatusTone.READY
+            }
+        SwingUtilities.invokeLater {
+            phoneLabel.text = messages.getString(key)
+            phoneLabel.foreground = tone.accent
+            phoneRow.background = tone.background
+            phoneRow.border = phoneStatusBorder(tone.accent)
+            adbHelpButton.isVisible = status == PhoneStatus.ADB_UNAVAILABLE
+            phoneRow.maximumSize = Dimension(Int.MAX_VALUE, phoneRow.preferredSize.height)
+        }
+    }
+
+    private fun phoneStatusBorder(accent: Color) =
+        BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(1, 4, 1, 1, accent),
+            BorderFactory.createEmptyBorder(3, 8, 3, 8),
+        )
+
+    private fun showAdbHelp() {
+        val instructions =
+            JTextArea(messages.getString(adbHelpMessageKey(System.getProperty("os.name").orEmpty()))).apply {
+                isEditable = false
+                lineWrap = true
+                wrapStyleWord = true
+                isOpaque = false
+                columns = 58
+                rows = 12
+            }
+        JOptionPane.showMessageDialog(
+            frame,
+            instructions,
+            messages.getString("dialog.adb.help.title"),
+            JOptionPane.INFORMATION_MESSAGE,
+        )
     }
 
     private fun freeSpaceText(folder: Path): String =
@@ -380,3 +455,10 @@ class ReceiverWindow {
         const val BYTES_PER_GIB = 1024L * 1024L * 1024L
     }
 }
+
+internal fun adbHelpMessageKey(osName: String): String =
+    when {
+        osName.contains("Windows", ignoreCase = true) -> "adb.help.windows"
+        osName.contains("Mac", ignoreCase = true) || osName.contains("Darwin", ignoreCase = true) -> "adb.help.macos"
+        else -> "adb.help.other"
+    }

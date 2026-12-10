@@ -8,13 +8,16 @@ object AdbCommand {
     private const val COMMAND_TIMEOUT_SECONDS = 15L
 
     fun run(vararg arguments: String): String {
+        val adb = AdbLocator.find()
         val process =
             try {
-                ProcessBuilder(AdbLocator.command(), *arguments)
+                ProcessBuilder(adb?.absolutePath ?: "adb", *arguments)
                     .redirectErrorStream(true)
                     .start()
             } catch (e: IOException) {
-                throw IOException("Unable to start adb. Install Android platform-tools (adb) and try again.", e)
+                val message = "Unable to start adb. Install Android platform-tools (adb) and try again."
+                if (adb == null) throw AdbNotFoundException(message, e)
+                throw IOException(message, e)
             }
 
         val completed =
@@ -37,3 +40,8 @@ object AdbCommand {
         return output
     }
 }
+
+internal class AdbNotFoundException(
+    message: String,
+    cause: IOException,
+) : IOException(message, cause)

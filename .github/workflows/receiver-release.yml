@@ -97,10 +97,16 @@ jobs:
         run: |
           LIB=pc-receiver/build/install/pc-receiver/lib
           MAIN_JAR="$(ls "$LIB" | grep '^pc-receiver.*\.jar$' | head -n 1)"
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            ICON=pc-receiver/icons/chatstat-icon.icns
+          else
+            ICON=pc-receiver/icons/chatstat-icon.ico
+          fi
           jpackage --type app-image --name ChatStatReceiver \
             --input "$LIB" --main-jar "$MAIN_JAR" \
             --main-class it.luigiscialpi.chatstat.receiver.MainKt \
             --runtime-image build-runtime --dest dist \
+            --icon "$ICON" \
             --app-version "${{ steps.version.outputs.version }}"
           ls dist
 

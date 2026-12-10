@@ -2,6 +2,7 @@
 
 Il workflow `.github/workflows/receiver-release.yml` costruisce il ricevitore con un Java ridotto incluso, quindi l'utente non installa Java.
 Le build del ricevitore usano `--configure-on-demand` per evitare la configurazione della firma dell'app Android.
+I pacchetti Windows/macOS e la finestra del ricevitore usano l'icona principale di WhatStat.
 
 ## Prova senza pubblicare
 
@@ -32,4 +33,4 @@ Il tag deve avere la forma `receiver-vX.Y.Z`. Il workflow esegue i test, costrui
 - Windows non e' verificato su un PC reale: va presentato come beta.
 - Le etichette dei runner macOS (`macos-15`, `macos-15-intel`) cambiano nel tempo. Se un lavoro fallisce subito per etichetta sconosciuta, aggiorna la matrice.
 - Se cambia il protocollo, alza `PROTOCOL_VERSION` nel ricevitore e nell'app: vecchio ricevitore e app nuova si rifiutano con un messaggio chiaro.
-- `adb` non e' incluso: la finestra del ricevitore lo cerca e spiega dove scaricarlo.
+- `adb` non e' incluso: se non viene trovato, la finestra mostra istruzioni specifiche per Windows/macOS e il link ufficiale.

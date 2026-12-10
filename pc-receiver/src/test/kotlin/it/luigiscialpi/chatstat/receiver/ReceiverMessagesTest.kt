@@ -9,6 +9,14 @@ import java.util.ResourceBundle
 
 class ReceiverMessagesTest {
     @Test
+    fun adbHelpInstructionsMatchOperatingSystem() {
+        assertEquals("adb.help.windows", adbHelpMessageKey("Windows 11"))
+        assertEquals("adb.help.macos", adbHelpMessageKey("Mac OS X"))
+        assertEquals("adb.help.macos", adbHelpMessageKey("Darwin"))
+        assertEquals("adb.help.other", adbHelpMessageKey("Linux"))
+    }
+
+    @Test
     fun supportedLocaleBundlesKeepCompleteReceiverCopy() {
         val english = ResourceBundle.getBundle("messages", Locale.ROOT)
         val locales = listOf("de", "es", "fr", "hi", "id", "in", "kk", "pt-BR", "ro", "ru", "tr", "it")

@@ -2,6 +2,7 @@ package it.luigiscialpi.chatstat.receiver
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.io.IOException
 
 class AdbDevicesTest {
     @Test
@@ -26,5 +27,14 @@ class AdbDevicesTest {
         assertEquals(PhoneStatus.UNAUTHORIZED, AdbDevices.classify(listOf(AdbDevice("A", "unauthorized"))))
         assertEquals(PhoneStatus.READY, AdbDevices.classify(listOf(AdbDevice("A", "device"), AdbDevice("B", "unauthorized"))))
         assertEquals(PhoneStatus.MULTIPLE, AdbDevices.classify(listOf(AdbDevice("A", "device"), AdbDevice("B", "device"))))
+    }
+
+    @Test
+    fun classifyErrorShowsAdbNotFoundOnlyWhenExecutableIsMissing() {
+        assertEquals(
+            PhoneStatus.ADB_UNAVAILABLE,
+            AdbDevices.classifyError(AdbNotFoundException("adb missing", IOException())),
+        )
+        assertEquals(PhoneStatus.ADB_ERROR, AdbDevices.classifyError(IOException("adb command failed")))
     }
 }
