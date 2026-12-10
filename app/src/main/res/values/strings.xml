@@ -184,6 +184,9 @@
     <string name="error_database_open">Could not open database: %s</string>
     <string name="error_extraction">File extraction error: %s</string>
     <string name="error_unknown">Unexpected error: %s</string>
+    <string name="error_details_copy">Copy error details</string>
+    <string name="error_details_copied">Error details copied</string>
+    <string name="error_details_copy_failed">Could not copy error details</string>
     <string name="error_unknown_simple">Unknown error</string>
     <string name="error_db_unavailable">Database unavailable</string>
     <string name="error_file_read_detail">File read error: %s</string>
@@ -468,6 +471,9 @@
     <!-- Feedback -->
     <string name="drawer_feedback">Feedback</string>
     <string name="feedback_dialog_title">Send Feedback</string>
+    <string name="feedback_report_error">Report error</string>
+    <string name="feedback_error_location">Setup &gt; %1$s &gt; %2$s</string>
+    <string name="feedback_error_prefill">Details: %1$s\nWhere: %2$s</string>
     <string name="feedback_tab_new">New Message</string>
     <string name="feedback_tab_history">History</string>
     <string name="feedback_type_bug">Bug Report</string>

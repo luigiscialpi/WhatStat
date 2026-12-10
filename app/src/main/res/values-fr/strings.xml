@@ -149,6 +149,9 @@
     <string name="error_decryption_failed">Échec du déchiffrement : %s</string>
     <string name="error_database_open">Impossible d\'ouvrir la base de données : %s</string>
     <string name="error_unknown">Erreur inattendue : %s</string>
+    <string name="error_details_copy">Copier les détails de l\'erreur</string>
+    <string name="error_details_copied">Détails de l\'erreur copiés</string>
+    <string name="error_details_copy_failed">Impossible de copier les détails de l\'erreur</string>
 
     <!-- Chat List -->
     <string name="chatlist_title">Vos discussions</string>
@@ -467,6 +470,9 @@
     <!-- Feedback -->
     <string name="drawer_feedback">Commentaires</string>
     <string name="feedback_dialog_title">Envoyer un commentaire</string>
+    <string name="feedback_report_error">Signaler un problème</string>
+    <string name="feedback_error_location">Setup &gt; %1$s &gt; %2$s</string>
+    <string name="feedback_error_prefill">Détail : %1$s\nEmplacement : %2$s</string>
     <string name="feedback_tab_new">Nouveau message</string>
     <string name="feedback_tab_history">Historique</string>
     <string name="feedback_type_bug">Rapport d\'erreur</string>

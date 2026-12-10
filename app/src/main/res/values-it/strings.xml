@@ -149,6 +149,9 @@
     <string name="error_decryption_failed">Decifratura fallita: %s</string>
     <string name="error_database_open">Impossibile aprire il database: %s</string>
     <string name="error_unknown">Errore imprevisto: %s</string>
+    <string name="error_details_copy">Copia dettagli errore</string>
+    <string name="error_details_copied">Dettagli errore copiati</string>
+    <string name="error_details_copy_failed">Impossibile copiare i dettagli dell\'errore</string>
 
     <!-- Chat List -->
     <string name="chatlist_title">Le tue chat</string>
@@ -470,6 +473,9 @@
     <!-- Feedback -->
     <string name="drawer_feedback">Feedback</string>
     <string name="feedback_dialog_title">Invia Feedback</string>
+    <string name="feedback_report_error">Segnala problema</string>
+    <string name="feedback_error_location">Setup &gt; %1$s &gt; %2$s</string>
+    <string name="feedback_error_prefill">Dettaglio: %1$s\nDove: %2$s</string>
     <string name="feedback_tab_new">Nuovo Messaggio</string>
     <string name="feedback_tab_history">Cronologia</string>
     <string name="feedback_type_bug">Segnalazione Bug</string>

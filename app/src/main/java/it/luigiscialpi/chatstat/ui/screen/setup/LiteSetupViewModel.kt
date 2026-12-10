@@ -13,17 +13,21 @@ import it.luigiscialpi.chatstat.data.lite.LiteDbWriter
 import it.luigiscialpi.chatstat.data.lite.LiteModeManager
 import it.luigiscialpi.chatstat.data.lite.MergeCandidate
 import it.luigiscialpi.chatstat.data.lite.PreparedZipImport
+import it.luigiscialpi.chatstat.data.lite.importErrorDetail
 import it.luigiscialpi.chatstat.data.repository.AnalyticsRepository
 import it.luigiscialpi.chatstat.data.repository.WhatsAppRepository
 import it.luigiscialpi.chatstat.service.LiteImportService
+import it.luigiscialpi.chatstat.util.DebugLogManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.ZoneId
 import javax.inject.Inject
 
@@ -40,6 +44,9 @@ class LiteSetupViewModel
         companion object {
             private const val PREFS_NAME = "whatstat_lite_prefs"
             private const val LAST_OWNER_KEY = "last_owner_name"
+
+            /** How long to wait for the service to reach the foreground before stopping it anyway. */
+            private const val FOREGROUND_START_WAIT_MS = 3_000L
         }
 
         private val _state = MutableStateFlow(LiteSetupState())
@@ -52,6 +59,7 @@ class LiteSetupViewModel
         private var pendingPreparedImport: PreparedZipImport? = null
         private var pendingOwnerName: String? = null
         private var forcedTargetChatId: Long? = null
+        private var foregroundServiceRequested = false
 
         fun setForcedTargetChatId(chatId: Long?) {
             forcedTargetChatId = chatId?.takeIf { it > 0L }
@@ -120,10 +128,10 @@ class LiteSetupViewModel
                             }
                         }
                     }
-                    .onFailure {
+                    .onFailure { error ->
                         progressJob?.cancel()
                         stopForegroundService()
-                        _state.update { it.copy(isLoading = false, error = context.getString(R.string.error_unknown_simple)) }
+                        _state.update { it.copy(isLoading = false, error = importErrorMessage(error)) }
                     }
             }
         }
@@ -134,6 +142,7 @@ class LiteSetupViewModel
             }
             val prepared =
                 pendingPreparedImport ?: run {
+                    DebugLogManager.log("LiteImport.onSenderSelected | no prepared import to commit")
                     _state.update { it.copy(error = context.getString(R.string.error_unknown_simple)) }
                     return
                 }
@@ -264,9 +273,16 @@ class LiteSetupViewModel
                 prefs.edit().putString(LAST_OWNER_KEY, ownerName).apply()
                 _state.update { it.copy(isLoading = false, isComplete = true) }
             } else {
-                _state.update { it.copy(isLoading = false, error = context.getString(R.string.error_unknown_simple)) }
+                _state.update { it.copy(isLoading = false, error = importErrorMessage(commitResult.exceptionOrNull())) }
             }
         }
+
+        private fun importErrorMessage(error: Throwable?): String =
+            if (error == null) {
+                context.getString(R.string.error_unknown_simple)
+            } else {
+                context.getString(R.string.error_unknown, importErrorDetail(error))
+            }
 
         fun consumeImportComplete() {
             _state.update { state ->
@@ -278,11 +294,33 @@ class LiteSetupViewModel
             val intent =
                 Intent(context, LiteImportService::class.java)
                     .setAction(LiteImportService.ACTION_START)
-            context.startForegroundService(intent)
+            LiteImportService.isForeground.value = false
+            foregroundServiceRequested =
+                try {
+                    context.startForegroundService(intent)
+                    true
+                } catch (e: Exception) {
+                    // The import can still run without the notification: do not take the app down.
+                    DebugLogManager.log("LiteImport.startForegroundService failed | ${importErrorDetail(e)}", e)
+                    false
+                }
         }
 
-        private fun stopForegroundService() {
-            context.stopService(Intent(context, LiteImportService::class.java))
+        /**
+         * startForegroundService() obliges the service to call startForeground(). Stopping it before it
+         * did (a fast or immediately failing import) makes Android crash the app, so wait for it first.
+         */
+        private suspend fun stopForegroundService() {
+            try {
+                if (foregroundServiceRequested) {
+                    withContext(NonCancellable) {
+                        withTimeoutOrNull(FOREGROUND_START_WAIT_MS) { LiteImportService.isForeground.first { it } }
+                    }
+                }
+            } finally {
+                foregroundServiceRequested = false
+                context.stopService(Intent(context, LiteImportService::class.java))
+            }
         }
     }
 

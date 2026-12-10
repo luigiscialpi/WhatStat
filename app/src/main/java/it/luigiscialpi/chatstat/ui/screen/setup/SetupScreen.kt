@@ -1,6 +1,8 @@
 package it.luigiscialpi.chatstat.ui.screen.setup
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -50,7 +52,9 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Contacts
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Key
@@ -111,6 +115,7 @@ import it.luigiscialpi.chatstat.data.root.FileExtractor
 import it.luigiscialpi.chatstat.telemetry.TrackOverlayView
 import it.luigiscialpi.chatstat.ui.component.AnimatedInfoButton
 import it.luigiscialpi.chatstat.ui.component.DoubleBackToExitHandler
+import it.luigiscialpi.chatstat.ui.component.FeedbackDialog
 import it.luigiscialpi.chatstat.ui.component.LocalDrawerState
 import it.luigiscialpi.chatstat.ui.component.ads.BottomBannerAd
 import kotlinx.coroutines.launch
@@ -132,6 +137,7 @@ fun setupScreen(
     val liteState by liteViewModel.state.collectAsState()
 
     var awaitLiteImport by remember { mutableStateOf(false) }
+    var feedbackInitialMessage by remember { mutableStateOf<String?>(null) }
     // Flag one-shot: una volta navigato, non navigare più.
     var hasNavigated by remember { mutableStateOf(false) }
     // Memorizza l'URI che abbiamo GIÀ processato per non ri-processarlo al ritorno.
@@ -222,6 +228,14 @@ fun setupScreen(
             }
         }
     var selectedTab by remember { mutableIntStateOf(initialTab) }
+    feedbackInitialMessage?.let { initialMessage ->
+        FeedbackDialog(
+            isLiteMode = selectedTab == 0,
+            onDismiss = { feedbackInitialMessage = null },
+            initialMessage = initialMessage,
+        )
+    }
+
     // Aggiorna la tab predefinita quando il check asincrono completa (cold start)
     var hasAutoSwitched by remember { mutableStateOf(false) }
     LaunchedEffect(state.isRootReady) {
@@ -446,6 +460,7 @@ fun setupScreen(
                             progressPercent = liteState.progressPercent,
                             progressLabel = liteState.progressLabel,
                             error = liteState.error,
+                            onReportError = { feedbackInitialMessage = it },
                             onNavigateToDashboard = {
                                 viewModel.activateLiteMode()
                                 onNavigateToDashboard()
@@ -480,6 +495,7 @@ fun setupScreen(
                             onManualFileSelected = { uri, type ->
                                 viewModel.handleManualFileSelected(uri, type)
                             },
+                            onReportError = { feedbackInitialMessage = it },
                         )
                     }
                 }
@@ -652,6 +668,7 @@ private fun liteTabContent(
     progressPercent: Float,
     progressLabel: String,
     error: String?,
+    onReportError: (String) -> Unit,
     onNavigateToDashboard: () -> Unit,
     onOpenWhatsApp: () -> Unit,
     onImportZip: () -> Unit,
@@ -831,10 +848,15 @@ private fun liteTabContent(
         }
 
         if (!error.isNullOrBlank()) {
-            Text(
+            CopyableErrorMessage(
                 text = error,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+                location =
+                    stringResource(
+                        R.string.feedback_error_location,
+                        stringResource(R.string.tab_lite),
+                        stringResource(R.string.import_zip_button),
+                    ),
+                onReport = onReportError,
             )
         }
     }
@@ -967,6 +989,7 @@ private fun rootTabContent(
     onResumeRoot: () -> Unit,
     onClearRoot: () -> Unit,
     onManualFileSelected: (Uri, String) -> Unit,
+    onReportError: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val resolvedError = state.appError?.resolveMessage(context) ?: state.error
@@ -987,12 +1010,14 @@ private fun rootTabContent(
                 status = state.rootStatus,
                 icon = Icons.Outlined.AdminPanelSettings,
                 errorMessage = if (state.rootStatus == StepStatus.ERROR) resolvedError else null,
+                onReportError = onReportError,
             )
             SetupStep(
                 label = stringResource(R.string.root_step_extraction),
                 status = state.extractionStatus,
                 icon = Icons.Outlined.FolderOpen,
                 errorMessage = if (state.extractionStatus == StepStatus.ERROR) resolvedError else null,
+                onReportError = onReportError,
             )
             SetupStep(
                 label = stringResource(R.string.root_step_decryption),
@@ -1000,12 +1025,14 @@ private fun rootTabContent(
                 icon = Icons.Outlined.Key,
                 progress = if (state.decryptionStatus == StepStatus.LOADING) state.decryptionProgress else null,
                 errorMessage = if (state.decryptionStatus == StepStatus.ERROR) resolvedError else null,
+                onReportError = onReportError,
             )
             SetupStep(
                 label = stringResource(R.string.root_step_contacts),
                 status = state.contactsStatus,
                 icon = Icons.Outlined.Contacts,
                 errorMessage = if (state.contactsStatus == StepStatus.ERROR) resolvedError else null,
+                onReportError = onReportError,
             )
         }
 
@@ -1276,6 +1303,7 @@ private fun SetupStep(
     label: String,
     status: StepStatus,
     icon: ImageVector,
+    onReportError: (String) -> Unit,
     progress: Float? = null,
     // Messaggio di errore da mostrare inline sotto lo step quando status == ERROR.
     // Viene valorizzato solo dallo step che ha effettivamente fallito.
@@ -1345,17 +1373,18 @@ private fun SetupStep(
 
         // ── Messaggio di errore inline ────────────────────────────
         if (status == StepStatus.ERROR && !errorMessage.isNullOrBlank()) {
-            SelectionContainer {
-                Text(
-                    text = errorMessage,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(start = 36.dp, end = 4.dp, bottom = 10.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+            val errorLocation =
+                stringResource(
+                    R.string.feedback_error_location,
+                    stringResource(R.string.tab_root),
+                    label,
                 )
-            }
+            CopyableErrorMessage(
+                text = errorMessage,
+                location = errorLocation,
+                onReport = onReportError,
+                modifier = Modifier.padding(start = 36.dp, end = 4.dp, bottom = 10.dp),
+            )
         }
 
         // ── Barra di progresso decifratura ───────────────────────
@@ -1384,6 +1413,67 @@ private fun SetupStep(
                 )
             }
             Spacer(Modifier.height(48.dp))
+        }
+    }
+}
+
+@Composable
+private fun CopyableErrorMessage(
+    text: String,
+    location: String,
+    onReport: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val prefilledMessage = stringResource(R.string.feedback_error_prefill, text, location)
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SelectionContainer(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            IconButton(
+                onClick = {
+                    val clipboard = context.getSystemService(ClipboardManager::class.java)
+                    if (clipboard == null) {
+                        Toast.makeText(context, R.string.error_details_copy_failed, Toast.LENGTH_SHORT).show()
+                    } else {
+                        clipboard.setPrimaryClip(
+                            ClipData.newPlainText(context.getString(R.string.error_details_copy), text),
+                        )
+                        Toast.makeText(context, R.string.error_details_copied, Toast.LENGTH_SHORT).show()
+                    }
+                },
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.ContentCopy,
+                    contentDescription = stringResource(R.string.error_details_copy),
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+        TextButton(
+            onClick = { onReport(prefilledMessage) },
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.BugReport,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.feedback_report_error))
         }
     }
 }

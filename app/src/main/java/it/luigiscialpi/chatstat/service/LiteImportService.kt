@@ -18,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -39,6 +40,13 @@ class LiteImportService : Service() {
         // Usa lo stesso canale del SetupService root (già creato in App/SetupService)
         private const val CHANNEL_ID = SetupService.CHANNEL_ID
         private const val NOTIFICATION_ID = 1002
+
+        /**
+         * True from the moment the service has called startForeground() until it is destroyed.
+         * The caller must not stop the service before this is true: startForegroundService() promises
+         * a startForeground() call, and Android kills the app if the service is stopped first.
+         */
+        val isForeground = MutableStateFlow(false)
     }
 
     override fun onCreate() {
@@ -62,6 +70,7 @@ class LiteImportService : Service() {
                         ),
                     ),
                 )
+                isForeground.value = true
                 if (progressJob == null) {
                     observeProgress()
                 }
@@ -78,6 +87,7 @@ class LiteImportService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        isForeground.value = false
         progressJob?.cancel()
         serviceScope.cancel()
         notificationManager.cancel(NOTIFICATION_ID)

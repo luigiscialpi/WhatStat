@@ -149,6 +149,9 @@
     <string name="error_decryption_failed">डिक्रिप्शन विफल: %s</string>
     <string name="error_database_open">डेटाबेस नहीं खुला: %s</string>
     <string name="error_unknown">अप्रत्याशित त्रुटि: %s</string>
+    <string name="error_details_copy">त्रुटि विवरण कॉपी करें</string>
+    <string name="error_details_copied">त्रुटि विवरण कॉपी किया गया</string>
+    <string name="error_details_copy_failed">त्रुटि विवरण कॉपी नहीं किया जा सका</string>
 
     <!-- Chat List -->
     <string name="chatlist_title">आपकी चैट्स</string>
@@ -468,6 +471,9 @@
     <!-- Feedback -->
     <string name="drawer_feedback">फ़ीडबैक</string>
     <string name="feedback_dialog_title">फ़ीडबैक भेजें</string>
+    <string name="feedback_report_error">समस्या की रिपोर्ट करें</string>
+    <string name="feedback_error_location">Setup &gt; %1$s &gt; %2$s</string>
+    <string name="feedback_error_prefill">विवरण: %1$s\nस्थान: %2$s</string>
     <string name="feedback_tab_new">नया संदेश</string>
     <string name="feedback_tab_history">इतिहास</string>
     <string name="feedback_type_bug">बग रिपोर्ट</string>

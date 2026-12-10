@@ -149,6 +149,9 @@
     <string name="error_decryption_failed">Şifre çözme başarısız: %s</string>
     <string name="error_database_open">Veritabanı açılamadı: %s</string>
     <string name="error_unknown">Beklenmeyen hata: %s</string>
+    <string name="error_details_copy">Hata ayrıntılarını kopyala</string>
+    <string name="error_details_copied">Hata ayrıntıları kopyalandı</string>
+    <string name="error_details_copy_failed">Hata ayrıntıları kopyalanamadı</string>
 
     <!-- Chat List -->
     <string name="chatlist_title">Sohbetlerin</string>
@@ -468,6 +471,9 @@
     <!-- Feedback -->
     <string name="drawer_feedback">Geri Bildirim</string>
     <string name="feedback_dialog_title">Geri Bildirim Gönder</string>
+    <string name="feedback_report_error">Sorunu bildir</string>
+    <string name="feedback_error_location">Setup &gt; %1$s &gt; %2$s</string>
+    <string name="feedback_error_prefill">Ayrıntı: %1$s\nKonum: %2$s</string>
     <string name="feedback_tab_new">Yeni Mesaj</string>
     <string name="feedback_tab_history">Geçmiş</string>
     <string name="feedback_type_bug">Hata Bildirimi</string>

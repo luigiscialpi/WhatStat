@@ -149,6 +149,9 @@
     <string name="error_decryption_failed">Ошибка расшифровки: %s</string>
     <string name="error_database_open">Не удалось открыть базу данных: %s</string>
     <string name="error_unknown">Непредвиденная ошибка: %s</string>
+    <string name="error_details_copy">Копировать сведения об ошибке</string>
+    <string name="error_details_copied">Сведения об ошибке скопированы</string>
+    <string name="error_details_copy_failed">Не удалось скопировать сведения об ошибке</string>
 
     <!-- Chat List -->
     <string name="chatlist_title">Ваши чаты</string>
@@ -470,6 +473,9 @@
     <!-- Feedback -->
     <string name="drawer_feedback">Обратная связь</string>
     <string name="feedback_dialog_title">Отправить отзыв</string>
+    <string name="feedback_report_error">Сообщить о проблеме</string>
+    <string name="feedback_error_location">Setup &gt; %1$s &gt; %2$s</string>
+    <string name="feedback_error_prefill">Подробности: %1$s\nГде: %2$s</string>
     <string name="feedback_tab_new">Новое сообщение</string>
     <string name="feedback_tab_history">История</string>
     <string name="feedback_type_bug">Сообщить об ошибке</string>

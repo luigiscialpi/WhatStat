@@ -149,6 +149,9 @@
     <string name="error_decryption_failed">Falha na descriptografia: %s</string>
     <string name="error_database_open">Não foi possível abrir o banco de dados: %s</string>
     <string name="error_unknown">Erro inesperado: %s</string>
+    <string name="error_details_copy">Copiar detalhes do erro</string>
+    <string name="error_details_copied">Detalhes do erro copiados</string>
+    <string name="error_details_copy_failed">Não foi possível copiar os detalhes do erro</string>
 
     <!-- Chat List -->
     <string name="chatlist_title">Suas conversas</string>
@@ -468,6 +471,9 @@
     <!-- Feedback -->
     <string name="drawer_feedback">Feedback</string>
     <string name="feedback_dialog_title">Enviar Feedback</string>
+    <string name="feedback_report_error">Relatar problema</string>
+    <string name="feedback_error_location">Setup &gt; %1$s &gt; %2$s</string>
+    <string name="feedback_error_prefill">Detalhes: %1$s\nOnde: %2$s</string>
     <string name="feedback_tab_new">Nova Mensagem</string>
     <string name="feedback_tab_history">Histórico</string>
     <string name="feedback_type_bug">Relatar Bug</string>

@@ -80,12 +80,13 @@ fun FeedbackDialog(
     isLiteMode: Boolean = false,
     onDismiss: () -> Unit,
     feedbackViewModel: FeedbackViewModel = hiltViewModel(),
+    initialMessage: String = "",
 ) {
     TrackOverlayView("feedback_dialog")
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(initialTab) }
     var selectedType by remember { mutableStateOf(FeedbackType.BUG) }
-    var messageText by remember { mutableStateOf("") }
+    var messageText by remember(initialMessage) { mutableStateOf(initialMessage) }
 
     val userFeedbacks by feedbackViewModel.userFeedbacks.collectAsState()
     val sendState by feedbackViewModel.sendState.collectAsState()

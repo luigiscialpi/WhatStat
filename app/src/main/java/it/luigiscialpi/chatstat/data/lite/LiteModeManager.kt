@@ -6,6 +6,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import it.luigiscialpi.chatstat.R
 import it.luigiscialpi.chatstat.data.root.FileExtractor
 import it.luigiscialpi.chatstat.telemetry.TelemetryRepository
+import it.luigiscialpi.chatstat.util.DebugLogManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -137,9 +139,7 @@ class LiteModeManager
 
                     // 5. Slim in background: rimuove video/audio dal source.zip (già estratti su disco).
                     //    Fire-and-forget: il dato è già nel DB, l'utente può procedere subito.
-                    CoroutineScope(Dispatchers.IO).launch {
-                        fileExtractor.slimSourceZip(folder)
-                    }
+                    slimSourceZipInBackground(folder)
 
                     _importProgress.value = LiteImportProgress(0.92f, context.getString(R.string.lite_import_select_owner))
 
@@ -210,7 +210,7 @@ class LiteModeManager
                         zipSizeMb = zipSizeMb,
                         startTimeMs = startTime,
                     )
-                }
+                }.onFailure { reportImportFailure("prepare", it) }
             }
 
         suspend fun findMergeCandidates(
@@ -353,9 +353,7 @@ class LiteModeManager
                         appendedCount = messagesWithOwner.size
                     }
 
-                    CoroutineScope(Dispatchers.IO).launch {
-                        fileExtractor.slimSourceZip(prepared.folder)
-                    }
+                    slimSourceZipInBackground(prepared.folder)
 
                     val durationMs = System.currentTimeMillis() - prepared.startTimeMs
                     telemetryRepository.trackDbParseDuration(
@@ -370,7 +368,7 @@ class LiteModeManager
                         appendedCount = appendedCount,
                         wasMerged = targetChatId != null,
                     )
-                }
+                }.onFailure { reportImportFailure("commit", it) }
             }
 
         suspend fun discardPreparedImport(prepared: PreparedZipImport) {
@@ -445,13 +443,46 @@ class LiteModeManager
             liteDatabase.deleteAll()
         }
 
+        /**
+         * The import used to hide the real reason behind a generic error. Now the full detail goes to the
+         * debug log (attached to feedback) and only the exception class to the consent-gated telemetry:
+         * messages can contain file paths, and so chat names.
+         */
+        private fun reportImportFailure(
+            stage: String,
+            error: Throwable,
+        ) {
+            if (error is CancellationException) return
+            DebugLogManager.log("LiteImport.$stage failed | ${importErrorDetail(error)}", error)
+            telemetryRepository.trackDbParseError(reason = "lite_zip_$stage", exceptionMessage = error.javaClass.simpleName)
+        }
+
+        /**
+         * Fire-and-forget: an exception escaping this job would reach the thread's uncaught-exception
+         * handler and close the app, for a clean-up that only saves disk space.
+         */
+        private fun slimSourceZipInBackground(folder: File) {
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    fileExtractor.slimSourceZip(folder)
+                } catch (e: Exception) {
+                    DebugLogManager.log("LiteImport.slim failed | ${importErrorDetail(e)}", e)
+                }
+            }
+        }
+
         private fun getFileName(uri: Uri): String? {
             if (uri.scheme == "content") {
-                liteDatabase.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                        if (index != -1) return cursor.getString(index)
+                try {
+                    liteDatabase.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                            if (index != -1) return cursor.getString(index)
+                        }
                     }
+                } catch (e: Exception) {
+                    // Some providers refuse the query: the name is only used to label the chat.
+                    DebugLogManager.log("LiteImport.getFileName failed | ${importErrorDetail(e)}", e)
                 }
             }
             return uri.path?.let { java.io.File(it).name }

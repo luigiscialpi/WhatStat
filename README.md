@@ -650,7 +650,9 @@ Gli errori sono modellati con la sealed class `AppError` in `domain/model/AppErr
 - **`DatabaseError(message)`** — Il file SQLite è corrotto o ha uno schema non riconosciuto. Può accadere con versioni molto recenti di WhatsApp che modificano lo schema del database.
 - **`UnknownError(throwable)`** — Errore imprevisto, con stacktrace.
 
-Tutti gli errori vengono mostrati nella schermata di Setup come card con sfondo `errorContainer` (Material 3) e testo descrittivo.
+Gli errori compaiono accanto allo step Root fallito o sotto i controlli Lite.
+I dettagli restano selezionabili e si copiano con l'icona dedicata.
+Il pulsante di segnalazione apre il Feedback con tipo, errore e posizione precompilati; l'invio resta manuale.
 
 ---
 

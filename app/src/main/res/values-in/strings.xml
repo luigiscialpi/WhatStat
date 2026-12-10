@@ -149,6 +149,9 @@
     <string name="error_decryption_failed">Dekripsi gagal: %s</string>
     <string name="error_database_open">Tidak dapat membuka database: %s</string>
     <string name="error_unknown">Kesalahan tidak terduga: %s</string>
+    <string name="error_details_copy">Salin detail error</string>
+    <string name="error_details_copied">Detail error disalin</string>
+    <string name="error_details_copy_failed">Detail error tidak dapat disalin</string>
 
     <!-- Chat List -->
     <string name="chatlist_title">Chat Anda</string>
@@ -470,6 +473,9 @@
     <!-- Feedback -->
     <string name="drawer_feedback">Masukan</string>
     <string name="feedback_dialog_title">Kirim Masukan</string>
+    <string name="feedback_report_error">Laporkan masalah</string>
+    <string name="feedback_error_location">Setup &gt; %1$s &gt; %2$s</string>
+    <string name="feedback_error_prefill">Detail: %1$s\nLokasi: %2$s</string>
     <string name="feedback_tab_new">Pesan Baru</string>
     <string name="feedback_tab_history">Riwayat</string>
     <string name="feedback_type_bug">Laporkan Bug</string>

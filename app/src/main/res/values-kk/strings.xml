@@ -149,6 +149,9 @@
     <string name="error_decryption_failed">Шифрды шешу сәтсіз аяқталды: %s</string>
     <string name="error_database_open">Деректер базасын ашу мүмкін емес: %s</string>
     <string name="error_unknown">Күтпеген қате: %s</string>
+    <string name="error_details_copy">Қате мәліметтерін көшіру</string>
+    <string name="error_details_copied">Қате мәліметтері көшірілді</string>
+    <string name="error_details_copy_failed">Қате мәліметтерін көшіру мүмкін болмады</string>
 
     <!-- Chat List -->
     <string name="chatlist_title">Чаттарыңыз</string>
@@ -470,6 +473,9 @@
     <!-- Feedback -->
     <string name="drawer_feedback">Кері байланыс</string>
     <string name="feedback_dialog_title">Кері байланыс жіберу</string>
+    <string name="feedback_report_error">Қате туралы хабарлау</string>
+    <string name="feedback_error_location">Setup &gt; %1$s &gt; %2$s</string>
+    <string name="feedback_error_prefill">Мәлімет: %1$s\nОрны: %2$s</string>
     <string name="feedback_tab_new">Жаңа хабарлама</string>
     <string name="feedback_tab_history">Тарихы</string>
     <string name="feedback_type_bug">Қате туралы хабарлау</string>
