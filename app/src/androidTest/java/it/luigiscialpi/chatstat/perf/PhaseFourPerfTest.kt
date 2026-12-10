@@ -18,6 +18,24 @@ import java.util.regex.Pattern
 @RunWith(AndroidJUnit4::class)
 class PhaseFourPerfTest {
     @Test
+    fun globalMediaQueriesMatchLegacyOnSmallDatabases() {
+        for (schema in arrayOf("root", "lite")) {
+            withPerfDatabase(schema, "S") { dao, database ->
+                for (includeStickers in listOf(false, true)) {
+                    assertEquals(
+                        legacyMediaCount(database, includeStickers),
+                        dao.getMediaCount(includeStickers = includeStickers),
+                    )
+                    assertEquals(
+                        legacyLinkStats(database, null, includeStickers).toSet(),
+                        dao.getLinkStats(includeStickers = includeStickers).toSet(),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
     fun recordsPhaseFourBaselineAndParityOnSmallDatabases() {
         for (schema in arrayOf("root", "lite")) {
             withPerfDatabase(schema, "S") { dao, database ->
@@ -299,13 +317,14 @@ class PhaseFourPerfTest {
                 COUNT(DISTINCT CASE WHEN m.text_data LIKE 'http%' OR m.text_data LIKE 'https%' THEN m._id END) AS total_links,
                 COUNT(DISTINCT CASE WHEN mm.mime_type LIKE 'image/%' OR mm.mime_type LIKE 'video/%'
                     OR mm.mime_type LIKE 'audio/%' OR (mm.mime_type IS NULL AND m.message_type IN (1, 2, 3, 13))
-                    $stickerCase THEN m._id END) AS media_count
+                    $stickerCase THEN m._id END) AS media_count,
+                c._id AS chat_id
             FROM message m
             JOIN chat c ON m.chat_row_id = c._id
             JOIN jid j ON c.jid_row_id = j._id
             LEFT JOIN all_media mm ON m._id = mm.message_row_id $stickerFilter
             WHERE ${conditions.joinToString(" AND ")}
-            GROUP BY j.raw_string HAVING COUNT(DISTINCT CASE
+            GROUP BY c._id HAVING COUNT(DISTINCT CASE
                 WHEN m.text_data LIKE 'http%' OR m.text_data LIKE 'https%' THEN m._id END) > 0
                 OR COUNT(DISTINCT CASE WHEN mm.mime_type LIKE 'image/%' OR mm.mime_type LIKE 'video/%'
                     OR mm.mime_type LIKE 'audio/%' OR (mm.mime_type IS NULL AND m.message_type IN (1, 2, 3, 13))
@@ -315,7 +334,15 @@ class PhaseFourPerfTest {
         return database.rawQuery(sql, args.toTypedArray()).use { cursor ->
             buildList {
                 while (cursor.moveToNext()) {
-                    add(LinkStat(cursor.getString(0), cursor.getString(1), cursor.getInt(2), cursor.getInt(3)))
+                    add(
+                        LinkStat(
+                            cursor.getString(0),
+                            cursor.getString(1),
+                            cursor.getInt(2),
+                            cursor.getInt(3),
+                            chatId = cursor.getLong(4),
+                        ),
+                    )
                 }
             }
         }

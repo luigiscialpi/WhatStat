@@ -1,10 +1,11 @@
 # WhatStat / ChatStat - Piano di ottimizzazione prestazioni (DB grandi)
 
-Data: 2026-11-27 (aggiornato 2026-12-04 per misure Redmi M1-M3 e ottimizzazione avatar; precedente 2026-12-03 per patch 4.3, C-8 Release e C-9; pianificata la Fase 5)
+Data: 2026-11-27 (aggiornato 2026-12-10 per report Fase 5; misure Redmi M1-M3 e ottimizzazione avatar aggiornate il 2026-12-04; precedente 2026-12-03 per patch 4.3, C-8 Release e C-9)
 Stato: FASI 0-2 COMPLETATE; FASE 3 SOSPESA/NON PRIORITARIA; FASE 4 CORE COMPLETATA (passi 4.0-4.3, C-7/C-8/C-9, Livello D e check finali). 4.5 resta bloccata dalla decisione UI D10; 4.6 non aperta secondo D11. Patch 4.1: A-9 e check manuale debounce su Redmi Note 9 Pro con DB Root reale (`1.145.075` messaggi) passano. Patch 4.2: A-10, C-7, ktlint, compilazioni Debug/Release e test JVM passano. Patch 4.3: B-5, B-6, parita' Android S (`5` test) e indici Root/Lite passano; sistemata ABI R8 in `app/proguard-android-test-target.pro` (`ed0c40ff`) e misurato C-8 Release R8 su Redmi Note 9 Pro (`getMediaFilesSmall` `4` ms, `getMediaStatsSmall` `4` ms, `getLinkStatsBySenderSmall` `14` ms; baseline 4.0 Release era su Samsung SM-A366B). C-9 misurato su Root reale (`1.152.163` messaggi): le soglie end-to-end ed exact match passano; la ricerca substring DAO resta a circa 1,4 s. Fase 0 completata secondo i criteri espliciti; cache fredda controllata non misurata. C-2 confrontato con `origin/master` precedente a entrambe le fasi, non con uno snapshot tra Fase 1 e Fase 2. Patch 1.1-1.6 e 2.1-2.6 implementate. Fase 1: test A/C lessicali, C-3 e C-6 passano; soglie lessicali a 1 e 3 worker raggiunte con il percorso baseline. Il confronto di apertura Dashboard da cache e' nella sezione 8, con i limiti della strumentazione indicati. Fase 2 A-6/A-7, B-1..B-4 e C-2 passano; C-1 verifica i golden legacy S/M dopo la rimozione DAO. D4, D5 e D8 decise; D6 (Fase 3) rimandata fuori da quel merge e rivalutata come sospesa il 2026-12-02. Livello D completato per le voci eseguite su Redmi con DB reale (`1.144.844` messaggi): parita' 0 differenze (`global_stats_v5`, `global_slow_v4`, chat 80, `senderBreakdown` 172 barre), "Per Persona" chiuso come non riprodotto, analisi lessicale e chiusura forzata OK, anomalia Dashboard chiarita (immagini sticker Root pre-esistente fuori ambito), Lite stesso ZIP riuscito; non eseguiti a rischio basso (intervallo personalizzato, grafici/tooltip, rinomina/eliminazione Lite). Build type di misura rimossi dal repo; casi limite coperti da test JVM (`ba50c046`).
 Riferimento codice Fasi 0-2 (storico): branch `master`, commit `0e05756` (package `com.whatstats`).
 Riferimento codice Fase 4 (corrente): branch `chatstat`, commit `a899f8af` (package `it.luigiscialpi.chatstat`).
-Riferimento codice Fase 5 (pianificata): branch `perf-all`, commit di partenza `c420d99e` (stesso package). Nessuna patch della Fase 5 e' stata ancora eseguita.
+Stato Fase 5 (2026-12-10): patch 5.0-5.2 implementate; A-11 e B-7 PASS; C-10 sintetico Root/Lite PASS su Samsung Android 17; C-10 su DB reale non eseguito. C-12 A/B Debug simmetrico su Redmi conferma la regressione delle query media globali a `c420d99e`; dopo approvazione, `getMediaCount` e `getLinkStats` globali ripristinate al piano `all_media`. Misure L post-rollback tornano ai tempi legacy o li migliorano; query `getLinkStats` per chat invariata.
+Riferimento codice Fase 5: branch di partenza `perf-all`, commit `c420d99e`; patch 5.0-5.2 integrate in `master` nei commit `8480eb39`, `c063c02c`, `9f87509e`, `0b7ca8cf`.
 Task o Jira: da associare.
 
 Obiettivo: DB da circa 1M messaggi. Dashboard, ChatDetailScreen e "Analisi lessicale" sono state misurate su Redmi Note 9 Pro con DB WhatsApp reale. Le misure e i limiti Debug sono in sezione 8. La Fase 4 estende le ottimizzazioni a Radar Parole (`WordSearch`) e Media Gallery / Media & Link (`MediaStats` e query `all_media`). La Fase 5 riguarda le statistiche lente per mittente di ChatDetail, la coerenza dei suoi caricamenti e le misure mancanti.
@@ -350,7 +351,7 @@ Contesto e regole specifiche per questa fase:
 | 5.1 | `ChatDetailViewModel.kt`. (a) Aggiungi `private var statsJob: Job? = null` (import `kotlinx.coroutines.Job`). In `loadChatStats()` chiama `statsJob?.cancel()` e assegna il nuovo `viewModelScope.launch { ... }` a `statsJob`. NON cambiare i chiamanti (`init`, collector Lite, `syncFilterState`, `setTimeRange`, `setCustomDateRange`). (b) TRAPPOLA 1: i due `catch (e: Exception)` (slow stats ~288, esterno ~294) inghiottirebbero `CancellationException`. Aggiungi PRIMA di ciascuno `catch (e: CancellationException) { throw e }` (usa l'import gia' presente in `DashboardViewModel`). (c) TRAPPOLA 2: un job annullato non deve toccare `_isLoading`, `_isLoadingSlow`, `_loadingProgress`, `_loadingProgressSlow` ne' `_error` (appartengono al job nuovo): nei `finally` e negli altri punti che li azzerano proteggi con `if (isActive)`. (d) Solo commento, in `MediaStatsGallerySheet.kt` sopra `sortedAll`: `currentFiles` arriva ordinata `timestamp DESC` da `MessageDao.getMediaFiles` (3.7.12). (e) NON toccare `DashboardViewModel` (stesso difetto nel `finally`, 3.7.1): proporlo al proprietario in una patch separata. | Livello D (cambio rapido filtro). Nessun test JVM: D7 esclude Robolectric/MockK. |
 | 5.2 | Un solo passaggio al posto delle tre query. Valore atteso: (1) funziona su Android 8-10 (3.7.4); (2) meno lavoro DB totale (~14-17 s cumulati sulla chat 80); (3) un tempo totale piu' basso SOLO se 5.0(e) mostra che la contesa conta, non e' garantito (3.7.3). (a) `MessageDao.kt`: nuovo `forEachChatSenderRow(chatId: Long, startTime: Long?, endTime: Long?, onRow: (fromMe: Int?, senderJidRowId: Long?, timestamp: Long?) -> Unit)` con `SELECT from_me, sender_jid_row_id, timestamp FROM message WHERE chat_row_id = ? AND message_type NOT IN (7, 15, 90) [AND timestamp >= ?] [AND timestamp <= ?] ORDER BY timestamp, _id`. Leggi le tre colonne con `cursor.isNull(i)` -> `null` (D14). Nessuna window function, nessuna JOIN. Piano atteso in 3.7.7. Solo da `Dispatchers.IO`. (b) Nuovo `domain/chatstats/ChatSenderPassAccumulator.kt` (puro, nessuna dipendenza Android). Stato: `prevTimestamp: Long? = null`, `prevFromMe: Int? = null`, `sumResponse: Long = 0`, `nResponse: Long = 0`, mappe `counts` e `starters` per chiave. Chiave: `ME` se `fromMe == 1`; altrimenti `senderJidRowId` se non null e > 0; altrimenti `0` (mittente sconosciuto = jid della chat). Per ogni riga, in ordine: `counts[key]++`; se `prevTimestamp == null || (timestamp != null && timestamp - prevTimestamp > 10_800_000)` allora `starters[key]++`; se `prevFromMe != null && fromMe != null && fromMe != prevFromMe && timestamp != null && prevTimestamp != null` e `d = timestamp - prevTimestamp` con `d > 0 && d < 86_400_000` allora `sumResponse += d; nResponse++`; poi `prevTimestamp = timestamp; prevFromMe = fromMe` ANCHE se sono `null` (replica `LAG`). Tempo medio: `if (nResponse == 0L) 0L else (sumResponse.toDouble() / nResponse).toLong()` (replica `AVG` + `getLong`). (c) Nello stesso package, funzione pura `resolveChatSenders(...)` (mappe in ingresso, nessun accesso DB) che trasforma le chiavi in `SenderStat(jid, displayName, count)` secondo 3.7.5 e unisce le chiavi con lo stesso jid canonico sommando i conteggi (e' il `GROUP BY` legacy). Ordine in uscita: conteggio decrescente, poi jid decrescente (D13). Negli starter `displayName` = jid. (d) Dopo il passaggio, in `AnalyticsRepository` (o helper nel DAO) carica con query SEPARATE, non per riga: il jid della chat (`SELECT j.raw_string FROM chat c LEFT JOIN jid j ON j._id = c.jid_row_id WHERE c._id = ?`), le righe `jid` dei soli `sender_jid_row_id > 0` incontrati e `jid_map` per quei lid (blocchi da 500 id al massimo: mai oltre 999 variabili), piu' i `raw_string` dei jid reali mappati. (e) `AnalyticsRepository.getSlowChatStats`: sostituisci i tre `async` (~803-805) con UN `async` che esegue passaggio e risoluzione e restituisce `rawSenders`, `rawStarters` e `avgResp`; lascia invariati i punti di `reportProgress`, la risoluzione nomi con `contactDao` e il formato di `SlowChatStats` (cache DataStore invariata, D2). (f) Solo dopo che C-10 passa: rimuovi dal DAO le tre query legacy e `getConversationStarters(chatId)` (codice morto). | A-11, B-7, C-10, C-11 |
 | 5.3 | **BLOCCATA**, condizionale a 5.0(b) e 5.0(e). `getEmojiStatsBySender` (3.7.3b): se l'ablazione mostra che e' sul percorso critico, prima suddividere il tempo (SQL, JOIN, parsing) e poi scegliere tra: chiave `sender_jid_row_id` senza `LEFT JOIN` per riga con risoluzione dei jid dopo; passaggio unico dei testi condiviso con il rebuild lessicale (attenzione a D2: il formato dell'indice `.gz` non cambia). Non implementare senza ok. | A/C parita' |
-| 5.4 | **BLOCCATA**, condizionale a 5.0(d). Se `getMediaCountGlobal` o `getLinkStatsGlobal` risultano piu' lente del legacy sullo stesso device: design separato (conteggio link separato dal conteggio media, scansioni guidate dalle tabelle media invece di sottoquery correlate per riga). Non implementare senza ok. | C-12 |
+| 5.4 | Mitigazione applicata dopo C-12 e approvazione: ripristinate le query globali legacy `all_media` per `getMediaCount` e `getLinkStats`; invariata la query `getLinkStats` filtrata per chat. Il design di una nuova query 5.4 resta rinviato finche' le misure post-rollback non mostrano un bisogno residuo. | C-12 |
 | 5.5 | **BLOCCATA**, condizionale a 5.2 e alla misura 5.0(b). Una sola scansione dei testi della chat per `getMessageCountForChat` (parole), `getAverageMessageLength` e `getLongestMessage`. Solo se risultano sul percorso critico dopo 5.2. Attenzione: sono divise tra `getQuickChatStats` e `getSlowChatStats`. | A/C parita' |
 | 5.6 | **BLOCCATA**. PRAGMA sul DB Root (`cache_size`, `mmap_size`, `temp_store`). Un PRAGMA per-connessione non si propaga alle connessioni del pool (3.3.3). Solo con test A/B su device e ok del proprietario (D17). | C (A/B) |
 | 5.7 | **BLOCCATA**. Ottimizzazione di `getActivityAggregates`: aprire solo dopo i numeri di 5.0(c) (3.7.10). | C-2 |
@@ -1285,19 +1286,55 @@ Dubbi del report: `ro.build.version.release=12` ma il fingerprint dice Android 1
 
 ### Fase 5 - Patch 5.0-5.2 (2026-12-10, base `master` `968009e2`)
 
-Ambiente dell'esecutore: senza Android SDK, Maven e adb. Compilazione Gradle, ktlint e test su device NON ESEGUITI.
-La logica Kotlin e' stata compilata con il Kotlin 2.0.21 incluso in Gradle; `MessageDao` e `PhaseFivePerfTest` con stub di `android.database` collegati a SQLite 3.53.1 desktop. Non sostituisce i livelli A e C.
+Ambiente durante l'implementazione: senza Android SDK, Maven e adb. Le verifiche Android non furono eseguite allora.
+La logica Kotlin fu compilata con il Kotlin 2.0.21 incluso in Gradle; `MessageDao` e `PhaseFivePerfTest` con stub di `android.database` collegati a SQLite 3.53.1 desktop. Non sostituisce i livelli A e C.
+Aggiornamento verifiche 2026-12-10: `ktlintCheck`, compilazioni Debug/Release, test JVM e installazione/test Debug su device PASS. I risultati device seguono sotto.
 
 | Test | Livello | Comando | Esito | Evidenza |
 |---|---|---|---|---|
-| B-7 | B | `python3 tools/perf/phase5_oracle.py root_S.db lite_S.db root_M.db` | PASS | 0 differenze su 200 DB avversari e su S/M; `COVERING INDEX idx_message_cover_chat` |
+| B-7 | B | `python3 tools/perf/phase5_oracle.py root_S.db lite_S.db root_M.db` | PASS | 0 differenze su 200 DB avversari e su S/M; `COVERING INDEX idx_message_cover_chat`. Run locale aggiuntivo: root_S/lite_S, 29 confronti ciascuno, 0 differenze |
 | B-7 tempi (Python, solo indicativi) | B | come sopra | - | chat da 66.769 messaggi: legacy 193 ms, passaggio unico 45 ms |
-| A-11 | A (JVM fuori da Gradle) | `./gradlew :app:testDebugUnitTest` | PASS fuori Gradle; via Gradle NON ESEGUITO | 5 test, 2.000 chat casuali |
-| C-10 | C | `PhaseFivePerfTest#matchesLegacySenderQueries` | NON ESEGUITO su device | in JVM con stub: 0 differenze su `root_S`, `lite_S` e 60 DB avversari |
+| A-11 | A | `./gradlew :app:testDebugUnitTest` | PASS via Gradle | 5 test, 2.000 chat casuali |
+| C-10 sintetico | C | `PhaseFivePerfTest#matchesLegacySenderQueries`, dataset S | PASS | Samsung SM-A366B, Android 17/API 37; Root/Lite S, nessuna differenza sui campioni e filtri temporali |
+| C-10 reale | C | stesso test con `-e schema root -e dataset R -e chatId 80` | NON ESEGUITO | Ultimo conteggio documentato chat 80: 429.218 messaggi (misurato 2026-12-01); DB live non letto |
 | C-11 | C | vedi sotto | NON ESEGUITO | serve Android 8-10 |
-| C-12 e 5.0(d) | C | vedi sotto | NON ESEGUITO | serve il Redmi |
-| 5.0(b), 5.0(c), 5.0(e) | C | vedi sotto | NON ESEGUITO | strumentazione pronta |
+| C-12 e 5.0(d) | C | metodi `PhaseFourPerfTest` indicati sotto | PASS A/B | Redmi Note 9 Pro, Android 12/API 31, Debug; root_L/lite_L, 1.000.000 messaggi per DB; mediane sotto |
+| 5.0(b) | C | `PhaseFivePerfTest#measuresSlowChatQueriesOneAtATime`, dataset S | SMOKE PASS | Samsung; Root/Lite S da 50.000 messaggi, non sostituisce misure L/DB reale |
+| 5.0(c) | C | log `ChatStatPerf` aprendo Dashboard senza cache | NON ESEGUITO | misura di `getActivityAggregates` ancora mancante |
+| 5.0(e) | C | `PhaseFivePerfTest#measuresSlowChatStatsAblation`, dataset S | SMOKE PASS | Samsung; Root/Lite S, non sostituisce ablation su Redmi/chat 80 |
 | 5.1 cambio rapido filtro | D | checklist 6.5 | NON ESEGUITO su device | harness JVM temporaneo: il codice precedente lascia i dati del filtro sbagliato, il nuovo no |
+
+Mediane C-12, millisecondi (run 1/2/3; mediana):
+
+| Schema | Query | `d3d7ca2b` legacy | `c420d99e` ottimizzata | Rapporto |
+|---|---|---:|---:|---:|
+| Root | `getMediaCountGlobal` | 233/232/237; **233** | 525/526/524; **525** | 2,25x piu' lenta |
+| Root | `getLinkStatsGlobal` | 4466/4475/4520; **4475** | 7125/7002/7012; **7012** | 1,57x piu' lenta |
+| Lite | `getMediaCountGlobal` | 221/225/226; **225** | 520/518/535; **520** | 2,31x piu' lenta |
+| Lite | `getLinkStatsGlobal` | 3850/3810/3804; **3810** | 8436/8634/7926; **8436** | 2,21x piu' lenta |
+
+Conferma C-12 simmetrica: stesso test media-only temporaneo su entrambe le revisioni, stesso dataset Root/Lite L (seed 1), indice `idx_addon_media_row` creato in entrambe le copie, warmup e 3 run; ordine `c420d99e` poi `d3d7ca2b`, Debug sullo stesso Redmi. Mediane in millisecondi:
+
+| Schema | Query | `d3d7ca2b` legacy | `c420d99e` ottimizzata | Rapporto |
+|---|---|---:|---:|---:|
+| Root | `getMediaCountGlobal` | 604/246/241; **246** | 834/557/545; **557** | 2,26x |
+| Root | `getLinkStatsGlobal` | 4733/4727/4555; **4727** | 10091/7215/7016; **7215** | 1,53x |
+| Lite | `getMediaCountGlobal` | 380/253/217; **253** | 538/641/546; **546** | 2,16x |
+| Lite | `getLinkStatsGlobal` | 5698/4537/4764; **4764** | 8495/8314/8842; **8495** | 1,78x |
+
+Entrambi i test: `OK (1 test)`; cache del dispositivo non azzerata. Una prima prova con test privo dell'indice si e' interrotta: esclusa dal confronto.
+
+Mitigazione post-C-12: ripristinate le due query globali `all_media`; mantenuta l'aggregazione per `chat_id` per non perdere l'identita' delle chat con JID duplicato. `getLinkStats(chatId != null)` e le query media per chat non cambiano. Parita' globale su Root/Lite S (50.000 messaggi), sticker inclusi/esclusi: PASS. `ktlintCheck`, compilazioni Debug/Release e test JVM: PASS. Misura post-rollback L sul Redmi, 3 run per schema, `OK (1 test)` in 47,583 s:
+
+| Schema | Query | Legacy C-12 | Post-rollback | Delta |
+|---|---|---:|---:|---:|
+| Root | `getMediaCountGlobal` | 246 ms | 234 ms | 5% piu' veloce |
+| Root | `getLinkStatsGlobal` | 4727 ms | 3348 ms | 29% piu' veloce |
+| Lite | `getMediaCountGlobal` | 253 ms | 221 ms | 13% piu' veloce |
+| Lite | `getLinkStatsGlobal` | 4764 ms | 3794 ms | 20% piu' veloce |
+
+Post-rollback: Redmi Note 9 Pro, Debug, warmup + 3 run; cache dispositivo non azzerata.
+Il test generale `recordsPhaseFourBaselineAndParityOnSmallDatabases` resta non valido come verifica complessiva: fallisce prima di arrivare alle query globali, per campi aggiunti a `MediaStat` non aggiornati nel suo expected. Il test mirato globale sopra passa.
 
 Comandi (APK app e test installati, DB in `/sdcard/Android/data/it.luigiscialpi.chatstat/files/perf/`):
 
@@ -1320,6 +1357,8 @@ Note:
 
 - 5.0(c): `adb logcat -s ChatStatPerf` su build Debug, aprendo la Dashboard senza cache. I log vanno rimossi dopo la misura.
 - 5.0(e): il test replica il lavoro DAO parallelo di `getSlowChatStats`, non chiama il repository (esclusi nomi contatti, filtro path sticker, DataStore).
+- C-12: entrambi i test hanno `OK (1 test)`. Il metodo legacy include anche WordSearch e ha impiegato `1.990,551 s`; il test c420 solo media ha impiegato `78,86 s`. Il lavoro WordSearch e' fuori misura C-12; le mediane riportano solo le due query globali richieste.
+- C-12: la regressione su entrambi gli schemi soddisfa la condizione 5.4. La conferma media-only simmetrica elimina la differenza WordSearch tra i test originali; cache del dispositivo e ordine delle revisioni restano possibili fattori. Il rollback mirato e' approvato e applicato; la misura L post-rollback torna ai tempi legacy o li migliora.
 - B-7: la chat avversaria e' un DB minimale dedicato, non una copia di un DB sintetico, perche' gli schemi dell'app vietano `timestamp` e `from_me` `NULL`.
 - 3.7.6 superata: dopo F8 `ArchiveDatabaseMerger` scrive `jid_map` anche in Lite. Se un lid avesse due righe, le query legacy contavano due volte i suoi messaggi; il passaggio unico li conta una volta (prima riga per `jid_row_id`). Da confermare dal proprietario.
 - Patch di rimozione delle query legacy: da applicare solo dopo C-10 PASS su device.
@@ -1360,8 +1399,8 @@ Note:
 - [x] Fase 4, C-9 su telefono reale: misure prima/dopo registrate e soglie `WordSearchViewModel.search` / exact passano. Raccomandazione D11: lasciare 4.6 fuori dalla patch; 4.5 resta bloccata da D10.
 - [x] Fase 4, Livello D manuale: Radar Parole e Media Gallery / Media & Link verificati dal proprietario dopo `ad91a8f9`, tutto OK. Check finali 2026-12-03: `ktlintCheck`, `:app:compileDebugKotlin`, `:app:compileReleaseKotlin`, `:app:testDebugUnitTest` e `:app:assembleRelease` senza `-PreleaseAndroidTest=true` passano.
 - [x] Nessun commit fatto senza autorizzazione esplicita.
-- [ ] Fase 5, passo 5.0: `phase5_oracle.py`, `PhaseFivePerfTest`, log `ChatStatPerf` e A/B media (C-12) con baseline registrate in sezione 8.
+- [ ] Fase 5, passo 5.0: `phase5_oracle.py`, `PhaseFivePerfTest`, log `ChatStatPerf` e misure complete registrate in sezione 8. C-12 A/B eseguito; restano 5.0(b/e) su L/Redmi e 5.0(c).
 - [ ] Fase 5, patch 5.1: `loadChatStats` con cancellazione del job precedente, `CancellationException` rilanciata e stato UI protetto con `isActive`; Livello D del cambio rapido di filtro.
 - [ ] Fase 5, patch 5.2: passaggio unico per mittenti, starter e tempo di risposta; A-11, B-7 e C-10 con 0 differenze (liste ordinate incluse); query legacy e `getConversationStarters(chatId)` rimosse dopo il PASS.
 - [ ] Fase 5, C-11: Android 8-10 eseguito oppure `NON ESEGUITO` con comando.
-- [ ] Fase 5: decisione del proprietario su 5.3-5.7 (restano bloccate).
+- [ ] Fase 5: decisione del proprietario su 5.3 e 5.5-5.7. Mitigazione mirata 5.4 applicata e misurata; nessun redesign 5.4 necessario per ora.

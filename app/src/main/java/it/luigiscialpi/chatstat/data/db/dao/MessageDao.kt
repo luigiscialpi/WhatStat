@@ -857,31 +857,32 @@ class MessageDao
             // La clausola base esclude sempre i messaggi di sistema (type 7).
             // La condizione sugli sticker (type 20) viene aggiunta solo in Root Mode;
             // in Lite Mode gli sticker hanno mime_type e devono essere conteggiati.
-            val conditions = mutableListOf("m.message_type != 7")
-            if (!includeStickers) conditions.add("m.message_type != 20")
+            val stickerFilter = if (includeStickers) "" else "AND m.message_type != 20"
+            val queryBuilder =
+                StringBuilder(
+                    """
+                    WITH all_media AS (
+                        SELECT message_row_id FROM message_media
+                        UNION ALL
+                        SELECT message_row_id FROM addon_message_media
+                    )
+                    SELECT COUNT(*)
+                    FROM message m
+                    JOIN all_media mm ON m._id = mm.message_row_id
+                    WHERE m.message_type != 7 $stickerFilter
+                    """.trimIndent(),
+                )
             val args = mutableListOf<String>()
             if (startTime != null) {
-                conditions.add("m.timestamp >= ?")
+                queryBuilder.append(" AND m.timestamp >= ?")
                 args.add(startTime.toString())
             }
             if (endTime != null) {
-                conditions.add("m.timestamp <= ?")
+                queryBuilder.append(" AND m.timestamp <= ?")
                 args.add(endTime.toString())
             }
 
-            val whereClause = conditions.joinToString(" AND ")
-            val query =
-                """
-                SELECT
-                    (SELECT COUNT(*) FROM message m
-                     JOIN message_media mm ON m._id = mm.message_row_id
-                     WHERE $whereClause)
-                    +
-                    (SELECT COUNT(*) FROM message m
-                     JOIN addon_message_media mm ON m._id = mm.message_row_id
-                     WHERE $whereClause)
-                """.trimIndent()
-            val cursor = database.getMsgDb().rawQuery(query, (args + args).toTypedArray())
+            val cursor = database.getMsgDb().rawQuery(queryBuilder.toString(), args.toTypedArray())
             return cursor.use { if (it.moveToFirst()) it.getInt(0) else 0 }
         }
 
@@ -1484,22 +1485,56 @@ class MessageDao
             val mediaCondition = linkMediaExistsCondition(includeStickers)
 
             val query =
-                """
-                SELECT
-                    j.raw_string AS jid,
-                    j.raw_string AS display_name,
-                    SUM(CASE WHEN m.text_data LIKE 'http%' OR m.text_data LIKE 'https%' THEN 1 ELSE 0 END) AS total_links,
-                    SUM(CASE WHEN $mediaCondition THEN 1 ELSE 0 END) AS media_count,
-                    c._id AS chat_id
-                FROM message m
-                INNER JOIN chat c ON m.chat_row_id = c._id
-                INNER JOIN jid j ON c.jid_row_id = j._id
-                WHERE ${conditions.joinToString(" AND ")}
-                GROUP BY c._id
-                HAVING total_links > 0 OR media_count > 0
-                ORDER BY (total_links + media_count) DESC
-                LIMIT $limit
-                """.trimIndent()
+                if (chatId == null) {
+                    val stickerJoin = if (includeStickers) "" else "AND m.message_type != 20"
+                    val stickerCase = if (includeStickers) "OR m.message_type = 20" else ""
+                    """
+                    WITH all_media AS (
+                        SELECT message_row_id, mime_type FROM message_media
+                        UNION ALL
+                        SELECT message_row_id, mime_type FROM addon_message_media
+                    )
+                    SELECT
+                        j.raw_string AS jid,
+                        j.raw_string AS display_name,
+                        COUNT(DISTINCT CASE
+                            WHEN m.text_data LIKE 'http%' OR m.text_data LIKE 'https%' THEN m._id
+                        END) AS total_links,
+                        COUNT(DISTINCT CASE
+                            WHEN mm.mime_type LIKE 'image/%' OR mm.mime_type LIKE 'video/%'
+                                OR mm.mime_type LIKE 'audio/%'
+                                OR (mm.mime_type IS NULL AND m.message_type IN (1, 2, 3, 13))
+                                $stickerCase THEN m._id
+                        END) AS media_count,
+                        c._id AS chat_id
+                    FROM message m
+                    INNER JOIN chat c ON m.chat_row_id = c._id
+                    INNER JOIN jid j ON c.jid_row_id = j._id
+                    LEFT JOIN all_media mm ON m._id = mm.message_row_id $stickerJoin
+                    WHERE ${conditions.joinToString(" AND ")}
+                    GROUP BY c._id
+                    HAVING total_links > 0 OR media_count > 0
+                    ORDER BY (total_links + media_count) DESC
+                    LIMIT $limit
+                    """.trimIndent()
+                } else {
+                    """
+                    SELECT
+                        j.raw_string AS jid,
+                        j.raw_string AS display_name,
+                        SUM(CASE WHEN m.text_data LIKE 'http%' OR m.text_data LIKE 'https%' THEN 1 ELSE 0 END) AS total_links,
+                        SUM(CASE WHEN $mediaCondition THEN 1 ELSE 0 END) AS media_count,
+                        c._id AS chat_id
+                    FROM message m
+                    INNER JOIN chat c ON m.chat_row_id = c._id
+                    INNER JOIN jid j ON c.jid_row_id = j._id
+                    WHERE ${conditions.joinToString(" AND ")}
+                    GROUP BY c._id
+                    HAVING total_links > 0 OR media_count > 0
+                    ORDER BY (total_links + media_count) DESC
+                    LIMIT $limit
+                    """.trimIndent()
+                }
 
             val cursor = database.getMsgDb().rawQuery(query, args.toTypedArray())
             return cursor.use { cursor ->
