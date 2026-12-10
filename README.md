@@ -1,4 +1,4 @@
-# WhatStat — Documentazione funzionale
+# ChatStat — Documentazione funzionale
 
 > App Android nativa che legge, decifra e analizza il database di WhatsApp direttamente sul dispositivo. I contenuti delle chat non vengono mai inviati a server esterni. La versione Free utilizza Google AdMob per gli annunci; la versione Pro rimuove completamente la pubblicità.
 
@@ -67,6 +67,7 @@ Comportamento:
     3. avvio di un nuovo AVD (con scelta interattiva)
 - Dopo l'installazione, lo script tenta l'avvio automatico dell'app sul target.
 - Dal menu, "Pubblica PC Receiver" suggerisce la prossima patch dai tag `receiver-vX.Y.Z` locali e remoti. Invio accetta la proposta; puoi inserire una versione diversa. Richiede un branch pulito e sincronizzato con `origin`.
+- L'ID Android Release e `com.whatstats`; Debug aggiunge `.debug`. Il namespace Kotlin resta `it.luigiscialpi.chatstat`. Il nome visibile resta ChatStat.
 
 ### Schermata di setup (`SetupScreen` / `SetupViewModel`)
 
@@ -1497,7 +1498,7 @@ Quel file è la fonte di verità — questa sezione è deprecata.
 
 ## 20. Monetizzazione: Ads
 
-WhatStat usa un modello **Free con pubblicità** all'interno di un'unica app su Google Play. Non esistono versioni Pro separate: tutte le funzionalità sono disponibili gratuitamente con annunci AdMob.
+ChatStat usa un modello **Free con pubblicità** all'interno di un'unica app su Google Play. Non esistono versioni Pro separate: tutte le funzionalità sono disponibili gratuitamente con annunci AdMob.
 
 ### Modello di monetizzazione
 
@@ -1865,7 +1866,7 @@ Il rate limit è differenziato automaticamente tramite `BuildConfig.DEBUG` e il 
 | `data/feedback/FeedbackItem.kt` | Data model `FeedbackItem`, enum `FeedbackType` e `FeedbackStatus` |
 | `data/feedback/FeedbackRepository.kt` | Scrittura Firestore, recupero FCM token, rilevamento modello reale device, osservazione Flow unread/cronologia, notifica Worker |
 | `di/FeedbackModule.kt` | Modulo Hilt per singleton `FirebaseFirestore` |
-| `service/WhatStatFirebaseMessagingService.kt` | Ricezione notifiche push Firebase Cloud Messaging (FCM) |
+| `service/ChatStatFirebaseMessagingService.kt` | Ricezione notifiche push Firebase Cloud Messaging (FCM) |
 | `ui/feedback/FeedbackNotificationHelper.kt` | Helper per canale notifica `feedback_reply_channel` e intent tap-to-open |
 | `ui/feedback/FeedbackPollingWorker.kt` | Worker periodico WorkManager (fallback ogni 15 min per risposte non lette) |
 | `ui/feedback/FeedbackViewModel.kt` | ViewModel per unread reply, storico ticket e gestione stati invio/cooldown |
@@ -1881,7 +1882,7 @@ Il rate limit è differenziato automaticamente tramite `BuildConfig.DEBUG` e il 
 
 ## 24. Highlights e Badges — Storie e Trofei
 
-Le funzionalità di engagement e gamification di WhatStat offrono all'utente una visualizzazione accattivante delle metriche salienti e un percorso di traguardi sbloccabili basati sulle proprie abitudini di messaggistica.
+Le funzionalità di engagement e gamification di ChatStat offrono all'utente una visualizzazione accattivante delle metriche salienti e un percorso di traguardi sbloccabili basati sulle proprie abitudini di messaggistica.
 
 ---
 
@@ -2035,7 +2036,7 @@ Il calcolo delle metriche relazionali è ottimizzato per database di grandi dime
 
 ## 25. Promemoria Mensile di Inattività
 
-> Sistema proattivo di retention che invia una notifica push locale all'utente dopo un periodo prolungato di mancato utilizzo dell'app (30 giorni di inattività), invitandolo ad aprire WhatStat per aggiornare e consultare le statistiche aggiornate delle proprie chat.
+> Sistema proattivo di retention che invia una notifica push locale all'utente dopo un periodo prolungato di mancato utilizzo dell'app (30 giorni di inattività), invitandolo ad aprire ChatStat per aggiornare e consultare le statistiche aggiornate delle proprie chat.
 
 ---
 

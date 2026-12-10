@@ -121,10 +121,10 @@ install_release_on_target() {
 launch_app_on_target() {
     local target_serial="$1"
     local build_variant="$2"
-    local app_id="it.luigiscialpi.chatstat.debug"
+    local app_id="com.whatstats.debug"
 
     if [ "$build_variant" = "release" ]; then
-        app_id="it.luigiscialpi.chatstat"
+        app_id="com.whatstats"
     fi
 
     log_info "Avvio automatico app su $target_serial"
@@ -144,9 +144,9 @@ set_firebase_analytics_debug() {
     local build_variant="$2"
     local mode="$3"
 
-    local app_id="it.luigiscialpi.chatstat.debug"
+    local app_id="com.whatstats.debug"
     if [ "$build_variant" = "release" ]; then
-        app_id="it.luigiscialpi.chatstat"
+        app_id="com.whatstats"
     fi
 
     if [ "$mode" = "on" ]; then

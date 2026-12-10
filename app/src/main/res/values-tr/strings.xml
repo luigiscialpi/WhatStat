@@ -342,8 +342,6 @@
     <string name="tutorial_next_wait">Bekle %ds</string>
     <string name="tutorial_title_welcome">ChatStat\'e hos geldiniz</string>
     <string name="tutorial_desc_welcome">WhatsApp sohbetlerinizi guvenle analiz edin. Verileriniz cihazdan cikmaz.</string>
-    <string name="tutorial_migration_note_title">WhatStat artık ChatStat</string>
-    <string name="tutorial_migration_note">ChatStat, WhatStat\'in devamıdır: aynı uygulama, ama daha iyisi. Verileriniz aktarılmaz; istatistiklerinize yeniden ulaşmak için sohbetlerinizi tekrar içe aktarın. Ardından WhatStat\'i kaldırabilirsiniz.</string>
     <string name="tutorial_title_modes">Iki mod</string>
     <string name="tutorial_desc_modes">Root: canli veritabanindan tam analiz. Lite: root olmadan WhatsApp disa aktarim ZIP dosyasini ice aktar.</string>
     <string name="tutorial_title_import">Sohbet nasil ice aktarilir</string>

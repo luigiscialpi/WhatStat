@@ -1,21 +1,21 @@
 {
   "project_info": {
-    "project_number": "850541865362",
-    "project_id": "chatstat-1421d",
-    "storage_bucket": "chatstat-1421d.firebasestorage.app"
+    "project_number": "879843077360",
+    "project_id": "whatstat-c1a23",
+    "storage_bucket": "whatstat-c1a23.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:850541865362:android:eac05272f7e9e8a41c394b",
+        "mobilesdk_app_id": "1:879843077360:android:2fe7e2f63e2732adc5e635",
         "android_client_info": {
-          "package_name": "it.luigiscialpi.chatstat"
+          "package_name": "com.whatstats"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyD9vk0JqHORqItW44h9Kg-I8pVSNNbYE68"
+          "current_key": "AIzaSyAgr3AjEDqZ9ZNQUhm1FYpT8ZV-nsprkv0"
         }
       ],
       "services": {

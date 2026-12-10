@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -33,12 +32,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.navArgument
 import androidx.navigation.navigation
-import it.luigiscialpi.chatstat.BuildConfig
 import it.luigiscialpi.chatstat.R
 import it.luigiscialpi.chatstat.data.repository.WhatsAppRepository
-import it.luigiscialpi.chatstat.migration.isLegacyAppInstalled
-import it.luigiscialpi.chatstat.migration.isPackageInstalled
-import it.luigiscialpi.chatstat.migration.shouldShowMigrationNote
 import it.luigiscialpi.chatstat.ui.MainViewModel
 import it.luigiscialpi.chatstat.ui.screen.archive.ArchiveExportScreen
 import it.luigiscialpi.chatstat.ui.screen.archive.ArchiveImportScreen
@@ -186,19 +181,6 @@ fun appNavigation(
         }
     }
 
-    val context = LocalContext.current
-    val showMigrationNote =
-        remember(showTutorial, hasSeenTutorial) {
-            shouldShowMigrationNote(
-                isDebugBuild = BuildConfig.DEBUG,
-                isFirstView = !hasSeenTutorial,
-                legacyAppInstalled =
-                    isLegacyAppInstalled { name ->
-                        context.packageManager.isPackageInstalled(name)
-                    },
-            )
-        }
-
     Box(modifier = Modifier.fillMaxSize()) {
         AppScaffold(
             navController = navController,
@@ -251,7 +233,6 @@ fun appNavigation(
         if (showTutorial) {
             TutorialOverlay(
                 isFirstView = !hasSeenTutorial,
-                showMigrationNote = showMigrationNote,
                 onComplete = { mainViewModel.completeTutorial() },
             )
         }

@@ -3,6 +3,8 @@
 Data: 2026-12-01 (aggiornato il 2026-12-02)
 Stato: piano operativo, da eseguire
 
+> Stato 2026-12-10: documento storico. Nel branch `restore-original-play-app-id`, la build Release torna a `com.whatstats` e il tutorial non mostra piu' la nota di migrazione. Non usare le checklist di questo documento per inviare quella build a Google Play.
+
 ## Indice
 
 - [1. Contesto e obiettivo](#1-contesto-e-obiettivo)

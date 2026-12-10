@@ -344,8 +344,6 @@
     <string name="tutorial_next_wait">Подождите %dс</string>
     <string name="tutorial_title_welcome">Добро пожаловать в ChatStat</string>
     <string name="tutorial_desc_welcome">Безопасный анализ ваших чатов WhatsApp. Ваши данные никогда не покидают устройство.</string>
-    <string name="tutorial_migration_note_title">WhatStat теперь называется ChatStat</string>
-    <string name="tutorial_migration_note">ChatStat — это продолжение WhatStat: то же приложение, но лучше. Ваши данные не переносятся, поэтому, чтобы вернуть статистику, импортируйте чаты заново. После этого можно удалить WhatStat.</string>
     <string name="tutorial_title_modes">Два режима</string>
     <string name="tutorial_desc_modes">Root: полный анализ напрямую из базы данных приложения. Lite: импорт ZIP-архивов, созданных встроенным экспортом WhatsApp без root-прав.</string>
     <string name="tutorial_title_import">Как импортировать чат</string>

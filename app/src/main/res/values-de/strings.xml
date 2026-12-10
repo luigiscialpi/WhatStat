@@ -342,8 +342,6 @@
     <string name="tutorial_next_wait">Warten %ds</string>
     <string name="tutorial_title_welcome">Willkommen bei ChatStat</string>
     <string name="tutorial_desc_welcome">Analysieren Sie Ihre WhatsApp-Chats sicher. Ihre Daten verlassen das Geraet nie.</string>
-    <string name="tutorial_migration_note_title">WhatStat heißt jetzt ChatStat</string>
-    <string name="tutorial_migration_note">ChatStat ist die Fortsetzung von WhatStat: dieselbe App, nur besser. Deine Daten werden nicht übertragen, importiere deshalb deine Chats erneut, um deine Statistiken wiederzubekommen. Danach kannst du WhatStat deinstallieren.</string>
     <string name="tutorial_title_modes">Zwei Modi</string>
     <string name="tutorial_desc_modes">Root: vollstaendige Analyse aus der Live-Datenbank. Lite: WhatsApp-Export-ZIP ohne Root importieren.</string>
     <string name="tutorial_title_import">So importieren Sie einen Chat</string>

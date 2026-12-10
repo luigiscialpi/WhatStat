@@ -344,8 +344,6 @@
     <string name="tutorial_next_wait">Așteaptă %ds</string>
     <string name="tutorial_title_welcome">Bun venit la ChatStat</string>
     <string name="tutorial_desc_welcome">Analizează chaturile WhatsApp în siguranță. Datele tale nu părăsesc niciodată dispozitivul.</string>
-    <string name="tutorial_migration_note_title">WhatStat se numește acum ChatStat</string>
-    <string name="tutorial_migration_note">ChatStat este continuarea lui WhatStat: aceeași aplicație, dar îmbunătățită. Datele tale nu se transferă, așa că importă din nou conversațiile pentru a-ți recupera statisticile. Apoi poți dezinstala WhatStat.</string>
     <string name="tutorial_title_modes">Două moduri</string>
     <string name="tutorial_desc_modes">Root: analiză completă din baza de date directă. Lite: importă fișiere ZIP create din WhatsApp prin Exportați chatul, fără root.</string>
     <string name="tutorial_title_import">Cum se importă un chat</string>
