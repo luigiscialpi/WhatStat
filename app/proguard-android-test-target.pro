@@ -113,7 +113,19 @@
     public int getMediaCount*(...);
     public *** getLinkStats*(...);
     public *** getLinkStatsBySender*(...);
+    public *** getMessageCountBySender*(...);
+    public *** getConversationStartersBySender*(...);
+    public *** getAverageResponseTime*(...);
+    public *** getMessageCountForChat*(...);
+    public *** getAverageMessageLength*(...);
+    public *** getLongestMessage(...);
+    public *** getTopStickers*(...);
+    public int getChatTextMessageCount(long);
 }
+-keep class it.luigiscialpi.chatstat.data.db.model.ChatMessageCount { *; }
+-keep class it.luigiscialpi.chatstat.data.db.model.LexicalDelta { *; }
+-keep class it.luigiscialpi.chatstat.data.db.model.SenderStat { *; }
+-keep class it.luigiscialpi.chatstat.data.db.model.StickerStat { *; }
 -keep,allowoptimization,allowobfuscation class it.luigiscialpi.chatstat.data.db.RootIndexes {
     public *** createAll*(...);
 }

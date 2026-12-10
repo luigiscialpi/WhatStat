@@ -1,6 +1,8 @@
 package it.luigiscialpi.chatstat.data.db.dao
 
 import android.database.Cursor
+import android.util.Log
+import it.luigiscialpi.chatstat.BuildConfig
 import it.luigiscialpi.chatstat.data.db.DatabaseProvider
 import it.luigiscialpi.chatstat.data.db.model.CallStat
 import it.luigiscialpi.chatstat.data.db.model.ChatMessageCount
@@ -204,19 +206,48 @@ class MessageDao
                 "SELECT timestamp, from_me, sender_jid_row_id, chat_row_id " +
                     "FROM message WHERE ${conditions.joinToString(" AND ")} ORDER BY timestamp"
             val aggregator = ActivityAggregator(ZoneId.systemDefault(), chatJidRowIds)
+            // Log temporanei Fase 5 (passo 5.0c): solo build Debug.
+            val trace = BuildConfig.DEBUG
+            var aggregatorNanos = 0L
+            var rows = 0
+            val queryStart = if (trace) System.nanoTime() else 0L
+            var firstRowAt = 0L
+            var loopEnd = 0L
             db.rawQuery(query, args.toTypedArray()).use { cursor ->
-                while (cursor.moveToNext()) {
-                    aggregator.add(
+                var hasRow = cursor.moveToNext()
+                if (trace) firstRowAt = System.nanoTime()
+                while (hasRow) {
+                    val row =
                         ActivityRow(
                             timestamp = if (cursor.isNull(0)) null else cursor.getLong(0),
                             fromMe = cursor.getInt(1) == 1,
                             senderJidRowId = if (cursor.isNull(2)) 0L else cursor.getLong(2),
                             chatRowId = if (cursor.isNull(3)) null else cursor.getLong(3),
-                        ),
-                    )
+                        )
+                    if (trace) {
+                        val addStart = System.nanoTime()
+                        aggregator.add(row)
+                        aggregatorNanos += System.nanoTime() - addStart
+                        rows++
+                    } else {
+                        aggregator.add(row)
+                    }
+                    hasRow = cursor.moveToNext()
                 }
+                if (trace) loopEnd = System.nanoTime()
             }
-            return aggregator.aggregates(jidByRowId)
+            if (!trace) return aggregator.aggregates(jidByRowId)
+
+            val buildStart = System.nanoTime()
+            val result = aggregator.aggregates(jidByRowId)
+            val buildNanos = System.nanoTime() - buildStart
+            Log.d(
+                "ChatStatPerf",
+                "getActivityAggregates rows=$rows firstRowMs=${(firstRowAt - queryStart) / 1_000_000} " +
+                    "loopMs=${(loopEnd - firstRowAt) / 1_000_000} " +
+                    "aggregatorAddMs=${aggregatorNanos / 1_000_000} aggregatorBuildMs=${buildNanos / 1_000_000}",
+            )
+            return result
         }
 
         fun getGlobalTopEmojis(
