@@ -113,9 +113,6 @@
     public int getMediaCount*(...);
     public *** getLinkStats*(...);
     public *** getLinkStatsBySender*(...);
-    public *** getMessageCountBySender*(...);
-    public *** getConversationStartersBySender*(...);
-    public *** getAverageResponseTime*(...);
     public *** getChatSenderStats*(...);
     public *** getMessageCountForChat*(...);
     public *** getAverageMessageLength*(...);

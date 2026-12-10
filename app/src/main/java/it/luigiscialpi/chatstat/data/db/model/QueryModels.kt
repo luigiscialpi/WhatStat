@@ -93,12 +93,6 @@ data class MediaTypeStat(
     val totalSize: Long,
 )
 
-/** Chi ha iniziato le conversazioni */
-data class ConversationStarterStats(
-    val startedByMe: Int,
-    val startedByThem: Int,
-)
-
 /** Info base di una chat */
 data class ChatBasicInfo(
     val chatId: Long,

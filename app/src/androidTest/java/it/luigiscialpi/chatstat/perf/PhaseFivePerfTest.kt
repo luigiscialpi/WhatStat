@@ -37,11 +37,11 @@ class PhaseFivePerfTest {
     @Test
     fun measuresSlowChatStatsAblation() {
         forEachSelectedDatabase { dao, chatId, label ->
-            runParallelParts(dao, chatId, withSenderQueries = true, withSenderEmojis = true)
+            runParallelParts(dao, chatId, withSenderStats = true, withSenderEmojis = true)
             repeat(3) { iteration ->
                 for (configuration in ABLATIONS) {
                     PerfTrace.measure("slowParts-${configuration.name}", "$label-r${iteration + 1}") {
-                        runParallelParts(dao, chatId, configuration.senderQueries, configuration.senderEmojis)
+                        runParallelParts(dao, chatId, configuration.senderStats, configuration.senderEmojis)
                     }
                 }
             }
@@ -229,9 +229,6 @@ class PhaseFivePerfTest {
         chatId: Long,
         tag: String,
     ) {
-        PerfTrace.measure("getMessageCountBySender", tag) { dao.getMessageCountBySender(chatId) }
-        PerfTrace.measure("getConversationStartersBySender", tag) { dao.getConversationStartersBySender(chatId) }
-        PerfTrace.measure("getAverageResponseTime", tag) { dao.getAverageResponseTime(chatId) }
         PerfTrace.measure("getChatSenderStats", tag) { dao.getChatSenderStats(chatId) }
         PerfTrace.measure("getEmojiStatsBySender", tag) { dao.getEmojiStatsBySender(chatId) }
         PerfTrace.measure("getLongestMessage", tag) { dao.getLongestMessage(chatId) }
@@ -242,23 +239,19 @@ class PhaseFivePerfTest {
     private fun runParallelParts(
         dao: MessageDao,
         chatId: Long,
-        withSenderQueries: Boolean,
+        withSenderStats: Boolean,
         withSenderEmojis: Boolean,
     ) {
         runBlocking(Dispatchers.IO) {
             val words = async { dao.buildLexicalDeltaStream(chatId = chatId) }
             val stickers = async { dao.getTopStickers(chatId = chatId, limit = 50) }
             val longest = async { dao.getLongestMessage(chatId) }
-            val senders = async { if (withSenderQueries) dao.getMessageCountBySender(chatId) else emptyList() }
-            val starters = async { if (withSenderQueries) dao.getConversationStartersBySender(chatId) else emptyList() }
-            val response = async { if (withSenderQueries) dao.getAverageResponseTime(chatId) else 0L }
+            val senders = async { if (withSenderStats) dao.getChatSenderStats(chatId) else null }
             val emojis = async { if (withSenderEmojis) dao.getEmojiStatsBySender(chatId) else emptyList() }
             words.await()
             stickers.await()
             longest.await()
             senders.await()
-            starters.await()
-            response.await()
             emojis.await()
         }
     }
@@ -338,17 +331,17 @@ class PhaseFivePerfTest {
 
     private class Ablation(
         val name: String,
-        val senderQueries: Boolean,
+        val senderStats: Boolean,
         val senderEmojis: Boolean,
     )
 
     private companion object {
         val ABLATIONS =
             listOf(
-                Ablation("full", senderQueries = true, senderEmojis = true),
-                Ablation("noSenderQueries", senderQueries = false, senderEmojis = true),
-                Ablation("noSenderEmojis", senderQueries = true, senderEmojis = false),
-                Ablation("neither", senderQueries = false, senderEmojis = false),
+                Ablation("full", senderStats = true, senderEmojis = true),
+                Ablation("noSenderStats", senderStats = false, senderEmojis = true),
+                Ablation("noSenderEmojis", senderStats = true, senderEmojis = false),
+                Ablation("neither", senderStats = false, senderEmojis = false),
             )
     }
 }
