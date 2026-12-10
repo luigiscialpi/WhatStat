@@ -1283,9 +1283,47 @@ Redmi Note 9 Pro, build Debug, base `c420d99e` piu' patch di strumentazione `Per
 
 Dubbi del report: `ro.build.version.release=12` ma il fingerprint dice Android 10; log raw M1 run 1-3 riformattati (`db.index nome=ms`); M1b non ha emesso `db.indexes_total`.
 
-### Fase 5 (da riempire)
+### Fase 5 - Patch 5.0-5.2 (2026-12-10, base `master` `968009e2`)
 
-Usare il template di 6.7. Registrare: baseline B-7 e C-10 (5.0), log `ChatStatPerf` di `getActivityAggregates` (5.0 punto c), A/B media (5.0 punto d, C-12), ablazione di `getSlowChatStats` (5.0 punto e), tempi dopo 5.2 e esito C-11.
+Ambiente dell'esecutore: senza Android SDK, Maven e adb. Compilazione Gradle, ktlint e test su device NON ESEGUITI.
+La logica Kotlin e' stata compilata con il Kotlin 2.0.21 incluso in Gradle; `MessageDao` e `PhaseFivePerfTest` con stub di `android.database` collegati a SQLite 3.53.1 desktop. Non sostituisce i livelli A e C.
+
+| Test | Livello | Comando | Esito | Evidenza |
+|---|---|---|---|---|
+| B-7 | B | `python3 tools/perf/phase5_oracle.py root_S.db lite_S.db root_M.db` | PASS | 0 differenze su 200 DB avversari e su S/M; `COVERING INDEX idx_message_cover_chat` |
+| B-7 tempi (Python, solo indicativi) | B | come sopra | - | chat da 66.769 messaggi: legacy 193 ms, passaggio unico 45 ms |
+| A-11 | A (JVM fuori da Gradle) | `./gradlew :app:testDebugUnitTest` | PASS fuori Gradle; via Gradle NON ESEGUITO | 5 test, 2.000 chat casuali |
+| C-10 | C | `PhaseFivePerfTest#matchesLegacySenderQueries` | NON ESEGUITO su device | in JVM con stub: 0 differenze su `root_S`, `lite_S` e 60 DB avversari |
+| C-11 | C | vedi sotto | NON ESEGUITO | serve Android 8-10 |
+| C-12 e 5.0(d) | C | vedi sotto | NON ESEGUITO | serve il Redmi |
+| 5.0(b), 5.0(c), 5.0(e) | C | vedi sotto | NON ESEGUITO | strumentazione pronta |
+| 5.1 cambio rapido filtro | D | checklist 6.5 | NON ESEGUITO su device | harness JVM temporaneo: il codice precedente lascia i dati del filtro sbagliato, il nuovo no |
+
+Comandi (APK app e test installati, DB in `/sdcard/Android/data/it.luigiscialpi.chatstat/files/perf/`):
+
+```bash
+RUNNER=it.luigiscialpi.chatstat.test/androidx.test.runner.AndroidJUnitRunner
+CLASS=it.luigiscialpi.chatstat.perf.PhaseFivePerfTest
+# C-10 (Android 11+). Per il DB reale: copia come root_R.db e aggiungi -e schema root -e dataset R -e chatId 80
+adb shell am instrument -w -r -e class "$CLASS#matchesLegacySenderQueries" -e dataset S $RUNNER
+# 5.0(b) e 5.0(e)
+adb shell am instrument -w -r -e class "$CLASS#measuresSlowChatQueriesOneAtATime" $RUNNER
+adb shell am instrument -w -r -e class "$CLASS#measuresSlowChatStatsAblation" $RUNNER
+adb logcat -d -s ChatStatPerf:D System.out:I | grep ChatStatPerf
+# 5.0(d) / C-12: stesso build, a d3d7ca2b e a c420d99e
+#   PhaseFourPerfTest#measuresPhaseFourMediaAndWordSearchOnLargeDatabases (d3d7ca2b)
+#   PhaseFourPerfTest#measuresPhaseFourMediaQueriesOnLargeDatabases (c420d99e)
+# C-11: su Android 8-10 aprire una chat e controllare parole, emoji, mittenti e starter.
+```
+
+Note:
+
+- 5.0(c): `adb logcat -s ChatStatPerf` su build Debug, aprendo la Dashboard senza cache. I log vanno rimossi dopo la misura.
+- 5.0(e): il test replica il lavoro DAO parallelo di `getSlowChatStats`, non chiama il repository (esclusi nomi contatti, filtro path sticker, DataStore).
+- B-7: la chat avversaria e' un DB minimale dedicato, non una copia di un DB sintetico, perche' gli schemi dell'app vietano `timestamp` e `from_me` `NULL`.
+- 3.7.6 superata: dopo F8 `ArchiveDatabaseMerger` scrive `jid_map` anche in Lite. Se un lid avesse due righe, le query legacy contavano due volte i suoi messaggi; il passaggio unico li conta una volta (prima riga per `jid_row_id`). Da confermare dal proprietario.
+- Patch di rimozione delle query legacy: da applicare solo dopo C-10 PASS su device.
+- Il target di Release strumentabile potrebbe richiedere altre regole in `proguard-android-test-target.pro` (6.8): non verificato.
 
 ---
 
