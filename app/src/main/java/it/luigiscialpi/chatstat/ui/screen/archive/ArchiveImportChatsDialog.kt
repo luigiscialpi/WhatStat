@@ -2,6 +2,8 @@ package it.luigiscialpi.chatstat.ui.screen.archive
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -42,6 +44,7 @@ private data class ArchiveImportChatChoice(
  * Scelta per chat dell'archivio che coincidono con chat gia' presenti. Salta e' il default per
  * account non verificati; Unisci, Sostituisci e chat distinta richiedono una scelta esplicita.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 @Suppress("FunctionName")
 fun ArchiveImportChatsDialog(
@@ -76,7 +79,11 @@ fun ArchiveImportChatsDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     TextButton(
                         onClick = {
                             prompt.conflicts.forEach { conflict ->

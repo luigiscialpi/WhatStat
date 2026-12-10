@@ -80,6 +80,8 @@ class ArchiveExportViewModel
         }
 
         fun selectSource(source: ArchiveSource) {
+            if (mutableState.value.selectedSource == source) return
+
             mutableState.update {
                 it.copy(
                     selectedSource = source,

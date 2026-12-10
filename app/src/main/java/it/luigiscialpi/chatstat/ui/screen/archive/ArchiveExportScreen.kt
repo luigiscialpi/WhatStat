@@ -5,6 +5,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -70,6 +72,7 @@ import it.luigiscialpi.chatstat.ui.component.SimpleScreenHeader
 import java.util.Locale
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 @Suppress("FunctionName")
 fun ArchiveExportScreen(
@@ -182,10 +185,6 @@ fun ArchiveExportScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                if (running != null) {
-                    ExportProgressCard(progress = running.progress)
-                }
-
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -199,28 +198,20 @@ fun ArchiveExportScreen(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        when {
-                            state.availableSources.size == 1 -> {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            listOf(ArchiveSource.LITE, ArchiveSource.ROOT).forEach { source ->
+                                val isAvailable = source in state.availableSources
                                 ExportSourceOption(
-                                    source = state.availableSources.single(),
-                                    selected = state.selectedSource == state.availableSources.single(),
-                                    enabled = !isBusy,
-                                    onClick = { viewModel.selectSource(state.availableSources.single()) },
-                                    modifier = Modifier.fillMaxWidth(),
+                                    source = source,
+                                    selected = state.selectedSource == source,
+                                    enabled = !isBusy && isAvailable,
+                                    onClick = { viewModel.selectSource(source) },
+                                    modifier = Modifier.weight(1f),
                                 )
-                            }
-                            state.availableSources.isNotEmpty() -> {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    state.availableSources.forEach { source ->
-                                        ExportSourceOption(
-                                            source = source,
-                                            selected = state.selectedSource == source,
-                                            enabled = !isBusy,
-                                            onClick = { viewModel.selectSource(source) },
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    }
-                                }
                             }
                         }
                         HorizontalDivider()
@@ -565,6 +556,9 @@ fun ArchiveExportScreen(
                         }
                     }
                 }
+                if (running != null) {
+                    ExportProgressCard(progress = running.progress)
+                }
                 Button(
                     onClick = {
                         viewModel.startExport(
@@ -599,6 +593,24 @@ private fun ExportSourceOption(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val containerColor =
+        when {
+            selected -> MaterialTheme.colorScheme.primaryContainer
+            enabled -> MaterialTheme.colorScheme.surfaceContainer
+            else -> MaterialTheme.colorScheme.surface
+        }
+    val borderColor =
+        when {
+            selected -> MaterialTheme.colorScheme.primary
+            enabled -> MaterialTheme.colorScheme.outlineVariant
+            else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
+        }
+    val labelColor =
+        when {
+            selected -> MaterialTheme.colorScheme.onPrimaryContainer
+            enabled -> MaterialTheme.colorScheme.onSurface
+            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        }
     val sourceLabel =
         stringResource(
             if (source == ArchiveSource.ROOT) {
@@ -617,20 +629,8 @@ private fun ExportSourceOption(
                     role = Role.RadioButton,
                     onClick = onClick,
                 ),
-        border =
-            BorderStroke(
-                1.dp,
-                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-            ),
-        colors =
-            CardDefaults.cardColors(
-                containerColor =
-                    if (selected) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainer
-                    },
-            ),
+        border = BorderStroke(1.dp, borderColor),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
     ) {
         Box(
             modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
@@ -645,6 +645,7 @@ private fun ExportSourceOption(
                 Text(
                     text = sourceLabel,
                     style = MaterialTheme.typography.titleSmall,
+                    color = labelColor,
                 )
             }
         }
@@ -707,6 +708,7 @@ private fun ExportProgressCard(progress: ArchiveExportProgress) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ResumableExportCard(
     job: ArchiveExportJob,
@@ -739,7 +741,11 @@ private fun ResumableExportCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Button(
                     onClick = onResume,
                     enabled = enabled && port.isNotBlank() && pairingCode.isNotBlank(),

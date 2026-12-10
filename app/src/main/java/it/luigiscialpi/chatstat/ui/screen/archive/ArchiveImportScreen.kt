@@ -31,7 +31,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -155,7 +155,10 @@ fun ArchiveImportScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 ) {
                     Column {
-                        SecondaryTabRow(selectedTabIndex = selectedSourceTab) {
+                        SecondaryScrollableTabRow(
+                            selectedTabIndex = selectedSourceTab,
+                            edgePadding = 0.dp,
+                        ) {
                             Tab(
                                 selected = selectedSourceTab == 0,
                                 onClick = { if (!state.isScanning && !jobBusy) selectedSourceTab = 0 },
