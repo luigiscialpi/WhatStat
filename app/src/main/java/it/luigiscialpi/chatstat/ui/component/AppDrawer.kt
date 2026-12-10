@@ -355,7 +355,10 @@ fun AppDrawerContent(
                 title = { Text(stringResource(R.string.dialog_about_title)) },
                 text = {
                     Text(
-                        stringResource(R.string.dialog_about_message, BuildConfig.VERSION_NAME),
+                        stringResource(
+                            R.string.dialog_about_message,
+                            "${BuildConfig.VERSION_NAME} - ${BuildConfig.VERSION_CODE}",
+                        ),
                     )
                 },
                 confirmButton = {
