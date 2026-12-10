@@ -164,7 +164,7 @@ La prova ha eseguito tre metodi sullo stesso campione. I tempi includono una sol
 
 La misura `tar` usa page cache calda e non e' confrontabile come throughput a freddo. Il test non misura `RootFileFetcher`, il dispatch di `Shell.cmd` dall'app o `libsu:nio`; all'epoca il progetto non includeva `libsu:nio`. S1 restava parziale.
 
-`DeviceRootReadBenchmarkTest` (T5 di `docs/archive_export_device_tests.md`) era stato eseguito sul Redmi in due giri da 5000 file, 1515,0 MB per giro. `cp` aveva impiegato 173,0-176,1 s; `tar` 27,4-33,3 s. Entrambi avevano letto 5000 file in ogni prova. La prova `RootService` era ancora aperta.
+`DeviceRootReadBenchmarkTest` (T5 di `docs/Archive Export/archive_export_device_tests.md`) era stato eseguito sul Redmi in due giri da 5000 file, 1515,0 MB per giro. `cp` aveva impiegato 173,0-176,1 s; `tar` 27,4-33,3 s. Entrambi avevano letto 5000 file in ogni prova. La prova `RootService` era ancora aperta.
 
 **Esito S1 completato (2026-12-06, Redmi Note 9 Pro Android 12):** T5 ha confrontato `cp` per file, `RootService` + `libsu:nio` e `tar` sullo stesso campione di 5000 file non vuoti sotto 20 MiB. Entrambi i giri hanno letto 1561,4 MB; `available=40575`. Tutte le sei misure per giro hanno letto 5000 file e prodotto gli stessi byte. Esiti: `OK (1 test)`, `Time: 605,772 s` e `Time: 577,303 s`. Il bind RootService ha impiegato 2,3 s in entrambi i giri. Nomi e contenuti non sono stati stampati o salvati nel report.
 
@@ -443,7 +443,7 @@ Mette in uno ZIP (DEFLATED normale, e' piccolo) `manifest.json`, i due DB, `avat
 2. Esporta il `core`. Importalo (dopo F3) su emulatore/telefono senza root.
 3. Confronta i numeri. Differenze ammesse e da annotare: conteggio media (sticker inclusi in Lite, T19), sezioni nascoste in Lite (chiamate, milestone). Tutto il resto deve coincidere. Se un numero base (messaggi, chat, parole) differisce: BUG di conversione, non ammesso.
 
-`DeviceCoreExportTest` ha confrontato sul device le statistiche Root con quelle del core importato in una cartella isolata (passo T2 di `docs/archive_export_device_tests.md`): metriche uguali. Non sostituisce il confronto a occhio della Dashboard.
+`DeviceCoreExportTest` ha confrontato sul device le statistiche Root con quelle del core importato in una cartella isolata (passo T2 di `docs/Archive Export/archive_export_device_tests.md`): metriche uguali. Non sostituisce il confronto a occhio della Dashboard.
 
 **Test automatici implementati:** `RootToLiteConverterTest` copre JID duplicati, rimappatura chat e JID, tabelle correlate, sticker/media, contatti e warning; `LiteCoreExporterTest` verifica checkpoint e copia dei DB Lite; `ArchiveCoreBuilderTest` verifica ZIP, manifest, DB, avatar e preferenze su emulatore; `LiteZipImportRegressionTest` importa uno ZIP sintetico in directory isolate e confronta righe, mittente, metadati, contatti e media prima/dopo il refactor.
 

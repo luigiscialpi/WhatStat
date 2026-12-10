@@ -1064,7 +1064,7 @@ In basso: indicatori dot animati (dot attivo = `width 20 dp`, inattivo = `8 dp`)
 - Confronto tra due periodi temporali
 - Supporto WhatsApp Business
 - Backup automatico delle statistiche (non dei messaggi)
-- Archivio ChatStat: export/import Root o Lite, cifratura opzionale, export PC e import PC in streaming implementati. P8 verifica SHA-256 e usa `Range` per riprendere i download. Bundle macOS locale con runtime incluso avviato senza Java di sistema. Test sintetici: media entro 512 KiB sopra lo ZIP finale; core da 16 MiB con picco uguale al finale. Staging del core Root misurato. Restano picco multi-GB, interruzione durante l'export del core, verifica dell'artefatto release macOS e test Windows. SAF e cloud restano sospesi. Dettagli e limiti in [docs/archive_export_plan.md](docs/archive_export_plan.md).
+- Archivio ChatStat: export/import Root o Lite, cifratura opzionale, export PC e import PC in streaming implementati. P8 verifica SHA-256 e usa `Range` per riprendere i download. Bundle macOS locale con runtime incluso avviato senza Java di sistema. Test sintetici: media entro 512 KiB sopra lo ZIP finale; core da 16 MiB con picco uguale al finale. Staging del core Root misurato. Restano picco multi-GB, interruzione durante l'export del core, verifica dell'artefatto release macOS e test Windows. SAF e cloud restano sospesi. Dettagli e limiti in [docs/Archive Export/archive_export_plan.md](docs/Archive%20Export/archive_export_plan.md).
 
 ### Monetizzazione ads — TODO da audit AdMob (non ancora scelti/implementati)
 

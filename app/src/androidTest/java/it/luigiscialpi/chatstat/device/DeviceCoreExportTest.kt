@@ -42,7 +42,7 @@ import java.util.UUID
 
 /**
  * Manual tests on the real Root databases already copied by the debug app.
- * Skipped unless `-e chatstatDevice true` is passed. See docs/archive_export_device_tests.md.
+ * Skipped unless `-e chatstatDevice true` is passed. See docs/Archive Export/archive_export_device_tests.md.
  */
 @RunWith(AndroidJUnit4::class)
 class DeviceCoreExportTest {

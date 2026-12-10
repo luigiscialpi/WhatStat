@@ -119,7 +119,7 @@ class ArchiveHeaderTest {
     @Test
     fun clearHeaderPrefixLayoutIsFrozenForThePcReceiver() {
         // The PC receiver parses these first 33 bytes without sharing code with the app. Changing this
-        // layout needs a new PcArchiveTransferClient.PROTOCOL_VERSION (see docs/archive_export_plan.md 4.2.1).
+        // layout needs a new PcArchiveTransferClient.PROTOCOL_VERSION (see docs/Archive Export/archive_export_plan.md 4.2.1).
         val archiveId = UUID.fromString(ARCHIVE_ID)
         val bytes =
             ByteArrayOutputStream().apply {
