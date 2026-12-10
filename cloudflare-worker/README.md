@@ -48,6 +48,14 @@ npx wrangler secret put TELEGRAM_CHAT_ID
 npx wrangler secret put FIREBASE_SERVICE_ACCOUNT_KEY
 ```
 
+`FIREBASE_SERVICE_ACCOUNT_KEY` deve appartenere al progetto Firebase attuale (`project_info.project_id` in `app/google-services.json`). Per rispondere anche agli utenti con versioni vecchie dell'app, imposta anche il Service Account del progetto precedente:
+
+```bash
+npx wrangler secret put FIREBASE_SERVICE_ACCOUNT_KEY_LEGACY
+```
+
+Il webhook cerca il feedback in entrambi i progetti e risponde (Firestore + FCM) in quello che lo contiene.
+
 ---
 
 ## 3. Configurazione Webhook Telegram

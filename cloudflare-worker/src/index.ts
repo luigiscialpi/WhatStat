@@ -3,6 +3,7 @@ export interface Env {
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_CHAT_ID?: string;
   FIREBASE_SERVICE_ACCOUNT_KEY?: string;
+  FIREBASE_SERVICE_ACCOUNT_KEY_LEGACY?: string;
 }
 
 interface NotifyPayload {
@@ -129,10 +130,13 @@ async function handleNotify(request: Request, env: Env): Promise<Response> {
       const messageId = tgData.result?.message_id;
 
       // Aggiorna Firestore con telegramMessageId se service account presente
-      if (messageId && env.FIREBASE_SERVICE_ACCOUNT_KEY) {
-        await updateFirestoreDoc(env.FIREBASE_SERVICE_ACCOUNT_KEY, payload.feedbackId, {
-          telegramMessageId: { integerValue: String(messageId) },
-        });
+      if (messageId) {
+        const saKey = await findDocServiceAccount(env, payload.feedbackId);
+        if (saKey) {
+          await updateFirestoreDoc(saKey, payload.feedbackId, {
+            telegramMessageId: { integerValue: String(messageId) },
+          });
+        }
       }
 
       return new Response(JSON.stringify({ ok: true, messageId }), {
@@ -204,7 +208,12 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
     }
 
     try {
-      await updateFirestoreDoc(env.FIREBASE_SERVICE_ACCOUNT_KEY, feedbackId, {
+      // Il feedback vive nel progetto Firebase dell'app che l'ha inviato (nuovo o legacy)
+      const saKey = await findDocServiceAccount(env, feedbackId);
+      if (!saKey) {
+        throw new Error("feedback non trovato in nessun progetto Firebase");
+      }
+      await updateFirestoreDoc(saKey, feedbackId, {
         replyMessage: { stringValue: replyText },
         repliedAt: { integerValue: String(now) },
         status: { stringValue: "REPLIED" },
@@ -222,10 +231,10 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
 
       // Invia notifica push istantanea tramite Firebase Cloud Messaging (FCM v1)
       try {
-        const doc = await getFirestoreDoc(env.FIREBASE_SERVICE_ACCOUNT_KEY, feedbackId);
+        const doc = await getFirestoreDoc(saKey, feedbackId);
         const fcmToken = doc?.fields?.fcmToken?.stringValue;
         if (fcmToken) {
-          await sendFcmPush(env.FIREBASE_SERVICE_ACCOUNT_KEY, fcmToken, feedbackId);
+          await sendFcmPush(saKey, fcmToken, feedbackId);
         }
       } catch (fcmErr: any) {
         console.error("FCM send error:", fcmErr?.message || fcmErr);
@@ -245,6 +254,13 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
   } catch (err: any) {
     return new Response(`Webhook error: ${err.message}`, { status: 500 });
   }
+}
+
+async function findDocServiceAccount(env: Env, docId: string): Promise<string | null> {
+  for (const key of [env.FIREBASE_SERVICE_ACCOUNT_KEY, env.FIREBASE_SERVICE_ACCOUNT_KEY_LEGACY]) {
+    if (key && (await getFirestoreDoc(key, docId))) return key;
+  }
+  return null;
 }
 
 async function sendTelegramMessage(
