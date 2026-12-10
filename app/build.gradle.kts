@@ -27,7 +27,7 @@ android {
     testBuildType = if (releaseAndroidTest) "release" else "debug"
 
     defaultConfig {
-        applicationId = "it.luigiscialpi.chatstat"
+        applicationId = "com.whatstats"
         minSdk = 26
         targetSdk = 36
         versionCode = 45

@@ -9,7 +9,7 @@
       "client_info": {
         "mobilesdk_app_id": "1:879843077360:android:2fe7e2f63e2732adc5e635",
         "android_client_info": {
-          "package_name": "it.luigiscialpi.chatstat.debug"
+          "package_name": "com.whatstats"
         }
       },
       "oauth_client": [],
