@@ -98,12 +98,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         mainViewModel = ViewModelProvider(this)[MainViewModel::class.java]
         DebugLogManager.log("MainActivity.onCreate | action=${intent?.action ?: "-"} type=${intent?.type ?: "-"}")
-
-        enableEdgeToEdge()
 
         // Gestisci l'intent PRIMA di setContent:
         // SetupViewModel.init legge isLiteMode durante la prima composizione,

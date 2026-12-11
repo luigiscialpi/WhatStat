@@ -203,7 +203,10 @@ dependencies {
     ksp("androidx.room:room-compiler:2.8.4")
 
     // ── Grafici (Vico — Compose-native) ──────────────────────────
-    implementation("com.patrykandpatrick.vico:compose-m3:1.13.1")
+    implementation("com.patrykandpatrick.vico:compose-m3:1.13.1") {
+        // vico:compose 1.13.1 espone ui-tooling come dipendenza runtime; debugImplementation lo mantiene nei build debug.
+        exclude(group = "androidx.compose.ui", module = "ui-tooling")
+    }
     implementation("com.patrykandpatrick.vico:core:1.13.1")
 
     // ── DataStore (preferenze) ───────────────────────────────────
@@ -220,7 +223,7 @@ dependencies {
     // Rimosso: app gratuita senza acquisti in-app
 
     // ── AdMob + UMP ───────────────────────────────────────────────
-    implementation("com.google.android.gms:play-services-ads:24.8.0")
+    implementation("com.google.android.gms:play-services-ads:25.0.0")
     implementation("com.google.android.ump:user-messaging-platform:4.0.0")
 
     // ── Test ─────────────────────────────────────────────────────
