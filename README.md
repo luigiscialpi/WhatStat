@@ -1012,7 +1012,7 @@ Un overlay a 7 pagine (`HorizontalPager`) mostra il tutorial interattivo al prim
 | Primo avvio | `LaunchedEffect` in `AppNavigation.kt` rileva `hasSeenTutorial = false` → chiama `mainViewModel.requestTutorial()` |
 | Voce drawer "Tutorial" | `DrawerItem` con `Icons.AutoMirrored.Outlined.HelpOutline` → `mainViewModel.requestTutorial()` |
 | Completamento | `mainViewModel.completeTutorial()` → salva `tutorial_seen = true` in DataStore e chiude l'overlay |
-| "Salta" | Chiude senza salvare il flag (il tutorial riappare al prossimo avvio) |
+| "Salta" | Chiude il tutorial e salva il flag; disponibile alla riapertura e, solo in Debug, anche al primo avvio |
 
 **Persistenza** — chiave `booleanPreferencesKey("tutorial_seen")` in `AppPreferencesStore`, stesso DataStore (`"app_preferences"`) delle altre preferenze. Esposta come `hasSeenTutorial: StateFlow<Boolean>` in `MainViewModel` (initialValue = `true` per evitare flash durante la raccolta iniziale).
 
@@ -1042,7 +1042,7 @@ Ogni pagina è una `@Composable private fun` dedicata. Non esiste un template ge
 
 ### Barra di navigazione pager
 
-In basso: indicatori dot animati (dot attivo = `width 20 dp`, inattivo = `8 dp`) + pulsante **Avanti** (diventa **Inizia** sull'ultima pagina). Il pulsante "Salta" è sempre visibile in alto a destra.
+In basso: indicatori dot animati (dot attivo = `width 20 dp`, inattivo = `8 dp`) + pulsante **Avanti** (diventa **Inizia** sull'ultima pagina). Il pulsante "Salta" appare in alto a destra alla riapertura e, solo in Debug, al primo avvio.
 
 ### File coinvolti
 

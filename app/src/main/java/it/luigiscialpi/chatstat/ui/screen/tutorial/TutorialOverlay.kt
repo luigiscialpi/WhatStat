@@ -72,6 +72,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import it.luigiscialpi.chatstat.BuildConfig
 import it.luigiscialpi.chatstat.R
 import it.luigiscialpi.chatstat.telemetry.TrackOverlayView
 import kotlinx.coroutines.launch
@@ -132,9 +133,9 @@ fun TutorialOverlay(
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = colorScheme.surface) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Skip button: hidden on first-ever view, visible on re-open from drawer.
+                // In debug, allow skipping even on the first view.
                 AnimatedVisibility(
-                    visible = !isFirstView,
+                    visible = BuildConfig.DEBUG || !isFirstView,
                     enter = fadeIn(),
                     exit = fadeOut(),
                 ) {
