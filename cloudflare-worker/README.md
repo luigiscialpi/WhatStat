@@ -48,13 +48,15 @@ npx wrangler secret put TELEGRAM_CHAT_ID
 npx wrangler secret put FIREBASE_SERVICE_ACCOUNT_KEY
 ```
 
-`FIREBASE_SERVICE_ACCOUNT_KEY` deve appartenere al progetto Firebase attuale (`project_info.project_id` in `app/google-services.json`). Per rispondere anche agli utenti con versioni vecchie dell'app, imposta anche il Service Account del progetto precedente:
+Per ChatStat (`it.luigiscialpi.chatstat`), imposta `FIREBASE_SERVICE_ACCOUNT_KEY` con il Service Account del progetto `chatstat-1421d`. Per WhatStat (`com.whatstats`), imposta il Service Account del progetto precedente `whatstat-c1a23`:
 
 ```bash
 npx wrangler secret put FIREBASE_SERVICE_ACCOUNT_KEY_LEGACY
 ```
 
-Il webhook cerca il feedback in entrambi i progetti e risponde (Firestore + FCM) in quello che lo contiene.
+Il webhook cerca il feedback in entrambi i progetti configurati e risponde (Firestore + FCM) in quello che lo contiene. Verifica il campo `project_id` di ogni JSON prima di impostare i secret: Cloudflare non ne mostra il contenuto dopo il caricamento.
+
+Se Telegram segnala un errore OAuth o Firestore, controlla il progetto e i permessi del Service Account indicato. Se il feedback non viene trovato, controlla che la lista dei progetti includa quello dell'app e verifica il documento `feedbacks/{feedbackId}` nella sua console Firestore: la notifica Telegram puo arrivare anche quando la scrittura Firestore dell'app non e riuscita. Dopo ogni modifica al Worker, esegui il deploy.
 
 ---
 

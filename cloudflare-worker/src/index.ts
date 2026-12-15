@@ -166,7 +166,7 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
       return new Response("OK", { status: 200 });
     }
 
-    const originalText = msg.reply_to_message.text || msg.reply_to_message.caption || "";
+    const originalText: string = msg.reply_to_message.text || msg.reply_to_message.caption || "";
     
     // Cerca pattern: #fb_123_456, fb_123_456, o fb con cifre
     let feedbackId: string | null = null;
@@ -211,7 +211,10 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
       // Il feedback vive nel progetto Firebase dell'app che l'ha inviato (nuovo o legacy)
       const saKey = await findDocServiceAccount(env, feedbackId);
       if (!saKey) {
-        throw new Error("feedback non trovato in nessun progetto Firebase");
+        const projects = [env.FIREBASE_SERVICE_ACCOUNT_KEY, env.FIREBASE_SERVICE_ACCOUNT_KEY_LEGACY]
+          .filter((key): key is string => !!key)
+          .map((key) => JSON.parse(key).project_id);
+        throw new Error(`feedback non trovato nei progetti Firebase: ${projects.join(", ")}`);
       }
       await updateFirestoreDoc(saKey, feedbackId, {
         replyMessage: { stringValue: replyText },
@@ -257,9 +260,19 @@ async function handleTelegramWebhook(request: Request, env: Env): Promise<Respon
 }
 
 async function findDocServiceAccount(env: Env, docId: string): Promise<string | null> {
-  for (const key of [env.FIREBASE_SERVICE_ACCOUNT_KEY, env.FIREBASE_SERVICE_ACCOUNT_KEY_LEGACY]) {
-    if (key && (await getFirestoreDoc(key, docId))) return key;
+  const errors: string[] = [];
+  for (const [name, key] of [
+    ["FIREBASE_SERVICE_ACCOUNT_KEY", env.FIREBASE_SERVICE_ACCOUNT_KEY],
+    ["FIREBASE_SERVICE_ACCOUNT_KEY_LEGACY", env.FIREBASE_SERVICE_ACCOUNT_KEY_LEGACY],
+  ]) {
+    if (!key) continue;
+    try {
+      if (await getFirestoreDoc(key, docId)) return key;
+    } catch (error) {
+      errors.push(`${name}: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
+  if (errors.length) throw new Error(errors.join("; "));
   return null;
 }
 
@@ -298,9 +311,8 @@ async function getFirestoreDoc(
     },
   });
 
-  if (!res.ok) {
-    return null;
-  }
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Firestore ${projectId}: HTTP ${res.status}`);
   return await res.json();
 }
 
@@ -408,7 +420,9 @@ async function getGoogleAuthToken(creds: any): Promise<string> {
     body: `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${signedJwt}`,
   });
 
-  const data = (await res.json()) as { access_token: string };
+  if (!res.ok) throw new Error(`OAuth ${creds.project_id}: HTTP ${res.status}`);
+  const data = (await res.json()) as { access_token?: string };
+  if (!data.access_token) throw new Error(`OAuth ${creds.project_id}: access_token mancante`);
   return data.access_token;
 }
 
