@@ -20,16 +20,7 @@ class RootManager
          */
         suspend fun checkRootAccess(): RootStatus =
             withContext(Dispatchers.IO) {
-                try {
-                    val shell = Shell.getShell()
-                    when {
-                        !shell.isAlive -> RootStatus.NOT_AVAILABLE
-                        !shell.isRoot -> RootStatus.NOT_GRANTED
-                        else -> RootStatus.GRANTED
-                    }
-                } catch (e: Exception) {
-                    RootStatus.NOT_AVAILABLE
-                }
+                checkRootShell(Shell.getCachedShell(), Shell::getShell)
             }
 
         /**
@@ -55,6 +46,21 @@ class RootManager
                 result.out.firstOrNull()?.trim() == "yes"
             }
     }
+
+internal fun checkRootShell(
+    cachedShell: Shell?,
+    getShell: () -> Shell,
+): RootStatus {
+    if (cachedShell != null && !cachedShell.isRoot) {
+        cachedShell.close()
+    }
+    val shell = getShell()
+    return when {
+        !shell.isAlive -> RootStatus.NOT_AVAILABLE
+        !shell.isRoot -> RootStatus.NOT_GRANTED
+        else -> RootStatus.GRANTED
+    }
+}
 
 enum class RootStatus {
     GRANTED,

@@ -141,8 +141,9 @@
     <string name="no_data_for_period">Sin datos para este período</string>
 
     <!-- Errors (Service) -->
-    <string name="error_root_not_available">Root no disponible. Asegúrate de que Magisk esté instalado y de que la app tenga permisos root.</string>
-    <string name="error_root_not_granted">Permisos root denegados. Abre Magisk y concede permisos a ChatStat.</string>
+    <string name="error_root_not_available">Acceso root no disponible. Si tu dispositivo tiene root, revisa los permisos en el gestor de root.</string>
+    <string name="error_root_not_granted">Acceso root no disponible. Si tu dispositivo tiene root, revisa los permisos en el gestor de root.</string>
+    <string name="go_to_lite">Ir a Lite</string>
     <string name="error_key_not_found">Archivo de clave no encontrado. ¿Está instalado WhatsApp?</string>
     <string name="error_crypt14_not_found">Base de datos cifrada no encontrada. Asegúrate de que la copia de seguridad local esté activa en WhatsApp.</string>
     <string name="error_crypt15_detected">Se detectó copia de seguridad crypt15 (E2E). Desactiva la copia de seguridad cifrada de extremo a extremo en la configuración de WhatsApp.</string>

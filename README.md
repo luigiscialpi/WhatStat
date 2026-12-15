@@ -642,7 +642,7 @@ Funzione di ricerca che conta le occorrenze di una parola o frase in una chat sp
 
 Gli errori sono modellati con la sealed class `AppError` in `domain/model/AppError.kt`. I casi gestiti:
 
-- **`RootNotAvailable`** — Root non presente o permessi negati. L'app mostra istruzioni per verificare Magisk.
+- **`RootNotAvailable` / `RootNotGranted`** — Accesso root non disponibile. L'app suggerisce di controllare il gestore root, consente di riprovare o passare a Lite e non propone la segnalazione. Al nuovo tentativo libsu rinnova la shell condivisa se non dispone di privilegi root.
 - **`KeyFileNotFound`** — Il file `/data/data/com.whatsapp/files/key` non esiste. Può accadere se il percorso è cambiato con un aggiornamento di WhatsApp.
 - **`Crypt14NotFound`** — Il file `msgstore.db.crypt14` non è presente. Emesso solo se anche il flusso Live DB ha fallito. Può indicare che il backup locale è disabilitato.
 - **`Crypt15Detected`** — Rilevato un file `msgstore.db.crypt15` (backup E2E attivo). L'app mostra un messaggio che spiega come disattivare il backup E2E in WhatsApp.
@@ -652,7 +652,7 @@ Gli errori sono modellati con la sealed class `AppError` in `domain/model/AppErr
 
 Gli errori compaiono accanto allo step Root fallito o sotto i controlli Lite.
 I dettagli restano selezionabili e si copiano con l'icona dedicata.
-Il pulsante di segnalazione apre il Feedback con tipo, errore e posizione precompilati; l'invio resta manuale.
+Per gli altri errori, il pulsante di segnalazione apre il Feedback con tipo, errore e posizione precompilati; l'invio resta manuale. Un'eccezione inattesa durante la verifica root viene registrata e resta segnalabile.
 
 ---
 

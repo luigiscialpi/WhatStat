@@ -141,8 +141,9 @@
     <string name="no_data_for_period">इस अवधि के लिए कोई डेटा नहीं</string>
 
     <!-- Errors (Service) -->
-    <string name="error_root_not_available">Root उपलब्ध नहीं है। सुनिश्चित करें कि Magisk इंस्टॉल है और ऐप को Root अनुमतियां मिली हैं।</string>
-    <string name="error_root_not_granted">Root अनुमतियां अस्वीकृत। Magisk खोलें और ChatStat को अनुमतियां दें।</string>
+    <string name="error_root_not_available">Root एक्सेस उपलब्ध नहीं है। यदि आपका डिवाइस रूटेड है, तो रूट मैनेजर में अनुमतियां जांचें।</string>
+    <string name="error_root_not_granted">Root एक्सेस उपलब्ध नहीं है। यदि आपका डिवाइस रूटेड है, तो रूट मैनेजर में अनुमतियां जांचें।</string>
+    <string name="go_to_lite">Lite पर जाएं</string>
     <string name="error_key_not_found">की फ़ाइल नहीं मिली। क्या WhatsApp इंस्टॉल है?</string>
     <string name="error_crypt14_not_found">एन्क्रिप्टेड डेटाबेस नहीं मिला। सुनिश्चित करें कि WhatsApp में लोकल बैकअप चालू है।</string>
     <string name="error_crypt15_detected">Crypt15 (E2E) बैकअप मिला। WhatsApp सेटिंग में एंड-टू-एंड एन्क्रिप्टेड बैकअप बंद करें।</string>

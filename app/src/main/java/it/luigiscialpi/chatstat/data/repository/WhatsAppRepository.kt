@@ -12,6 +12,8 @@ import it.luigiscialpi.chatstat.data.root.FileExtractor
 import it.luigiscialpi.chatstat.data.root.RootManager
 import it.luigiscialpi.chatstat.data.root.RootStatus
 import it.luigiscialpi.chatstat.domain.model.AppError
+import it.luigiscialpi.chatstat.util.DebugLogManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -81,7 +83,16 @@ class WhatsAppRepository
 
                     // Step 1: Verifica root
                     _setupState.update { it.copy(rootStatus = GlobalStepStatus.LOADING) }
-                    val rootStatus = rootManager.checkRootAccess()
+                    val rootStatus =
+                        try {
+                            rootManager.checkRootAccess()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            DebugLogManager.log("Root access check failed", e)
+                            _setupState.update { it.copy(rootStatus = GlobalStepStatus.ERROR) }
+                            throw AppErrorException(AppError.UnknownError(e))
+                        }
                     when (rootStatus) {
                         RootStatus.NOT_AVAILABLE -> {
                             // Marca lo step come ERROR prima di propagare, altrimenti

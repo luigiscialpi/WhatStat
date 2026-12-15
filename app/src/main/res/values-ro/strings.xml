@@ -141,8 +141,9 @@
     <string name="no_data_for_period">Nu există date pentru această perioadă</string>
 
     <!-- Errors (Service) -->
-    <string name="error_root_not_available">Root-ul nu este disponibil. Asigură-te că Magisk este instalat și că aplicația are permisiuni de root.</string>
-    <string name="error_root_not_granted">Permisiunea de root a fost refuzată. Deschide Magisk și acordă permisiunea pentru ChatStat.</string>
+    <string name="error_root_not_available">Accesul root nu este disponibil. Dacă dispozitivul este rootat, verifică permisiunile în managerul root.</string>
+    <string name="error_root_not_granted">Accesul root nu este disponibil. Dacă dispozitivul este rootat, verifică permisiunile în managerul root.</string>
+    <string name="go_to_lite">Mergi la Lite</string>
     <string name="error_key_not_found">Fișierul cheie nu a fost găsit. Este WhatsApp instalat?</string>
     <string name="error_crypt14_not_found">Baza de date criptată nu a fost găsită. Asigură-te că backup-ul local este activ în WhatsApp.</string>
     <string name="error_crypt15_detected">A fost detectat un backup crypt15 (E2E). Dezactivează backup-ul criptat capăt-la-capăt din setările WhatsApp.</string>

@@ -174,8 +174,9 @@
     <string name="no_data_for_period">No data for this period</string>
 
     <!-- Errors (Service) -->
-    <string name="error_root_not_available">Root not available. Ensure Magisk is installed and the app has root permissions.</string>
-    <string name="error_root_not_granted">Root permissions denied. Open Magisk and grant permissions to ChatStat.</string>
+    <string name="error_root_not_available">Root access is unavailable. If your device is rooted, check permissions in your root manager.</string>
+    <string name="error_root_not_granted">Root access is unavailable. If your device is rooted, check permissions in your root manager.</string>
+    <string name="go_to_lite">Go to Lite</string>
     <string name="error_key_not_found">Key file not found. Is WhatsApp installed?</string>
     <string name="error_crypt14_not_found">Encrypted database not found. Ensure local backup is active in WhatsApp.</string>
     <string name="error_crypt15_detected">Crypt15 (E2E) backup detected. Disable end-to-end encrypted backup in WhatsApp settings.</string>

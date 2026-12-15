@@ -112,6 +112,7 @@ import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import it.luigiscialpi.chatstat.R
 import it.luigiscialpi.chatstat.data.root.FileExtractor
+import it.luigiscialpi.chatstat.domain.model.AppError
 import it.luigiscialpi.chatstat.telemetry.TrackOverlayView
 import it.luigiscialpi.chatstat.ui.component.AnimatedInfoButton
 import it.luigiscialpi.chatstat.ui.component.DoubleBackToExitHandler
@@ -492,6 +493,7 @@ fun setupScreen(
                                 onNavigateToDashboard()
                             },
                             onClearRoot = { viewModel.clearRootSession() },
+                            onGoToLite = { selectedTab = 0 },
                             onManualFileSelected = { uri, type ->
                                 viewModel.handleManualFileSelected(uri, type)
                             },
@@ -988,11 +990,13 @@ private fun rootTabContent(
     onCancelSetup: () -> Unit,
     onResumeRoot: () -> Unit,
     onClearRoot: () -> Unit,
+    onGoToLite: () -> Unit,
     onManualFileSelected: (Uri, String) -> Unit,
     onReportError: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val resolvedError = state.appError?.resolveMessage(context) ?: state.error
+    val isRootAccessIssue = state.appError == AppError.RootNotAvailable || state.appError == AppError.RootNotGranted
     Column(
         modifier =
             Modifier
@@ -1001,17 +1005,22 @@ private fun rootTabContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // ── Step indicators ──────────────────────────────────────
-        // Mostra gli step solo quando il DB non è pronto o il setup è in corso.
+        // Mostra gli step anche se la verifica root fallisce con una sessione esistente.
         // L'errorMessage viene passato solo allo step che ha effettivamente fallito,
         // in modo che il messaggio appaia inline sotto l'indicatore corrispondente.
-        if (!state.isRootReady || state.isLoading) {
+        if (!state.isRootReady || state.isLoading || state.rootStatus == StepStatus.ERROR) {
             SetupStep(
                 label = stringResource(R.string.root_step_access),
                 status = state.rootStatus,
                 icon = Icons.Outlined.AdminPanelSettings,
                 errorMessage = if (state.rootStatus == StepStatus.ERROR) resolvedError else null,
-                onReportError = onReportError,
+                onReportError = if (isRootAccessIssue) null else onReportError,
             )
+            if (state.rootStatus == StepStatus.ERROR && isRootAccessIssue) {
+                TextButton(onClick = onGoToLite) {
+                    Text(stringResource(R.string.go_to_lite))
+                }
+            }
             SetupStep(
                 label = stringResource(R.string.root_step_extraction),
                 status = state.extractionStatus,
@@ -1256,7 +1265,11 @@ private fun rootTabContent(
                     ),
             ) {
                 Text(
-                    if (state.isManualModeVisible) stringResource(R.string.decrypt_db_button) else stringResource(R.string.start_analysis),
+                    when {
+                        state.isManualModeVisible -> stringResource(R.string.decrypt_db_button)
+                        isRootAccessIssue -> stringResource(R.string.retry)
+                        else -> stringResource(R.string.start_analysis)
+                    },
                     style = MaterialTheme.typography.labelLarge,
                     textAlign = TextAlign.Center,
                 )
@@ -1303,7 +1316,7 @@ private fun SetupStep(
     label: String,
     status: StepStatus,
     icon: ImageVector,
-    onReportError: (String) -> Unit,
+    onReportError: ((String) -> Unit)?,
     progress: Float? = null,
     // Messaggio di errore da mostrare inline sotto lo step quando status == ERROR.
     // Viene valorizzato solo dallo step che ha effettivamente fallito.
@@ -1421,7 +1434,7 @@ private fun SetupStep(
 private fun CopyableErrorMessage(
     text: String,
     location: String,
-    onReport: (String) -> Unit,
+    onReport: ((String) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -1463,17 +1476,19 @@ private fun CopyableErrorMessage(
                 )
             }
         }
-        TextButton(
-            onClick = { onReport(prefilledMessage) },
-            modifier = Modifier.heightIn(min = 48.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.BugReport,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.feedback_report_error))
+        if (onReport != null) {
+            TextButton(
+                onClick = { onReport(prefilledMessage) },
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.BugReport,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.feedback_report_error))
+            }
         }
     }
 }

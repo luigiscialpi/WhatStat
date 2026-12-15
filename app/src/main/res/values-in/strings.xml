@@ -141,8 +141,9 @@
     <string name="no_data_for_period">Tidak ada data untuk periode ini</string>
 
     <!-- Errors (Service) -->
-    <string name="error_root_not_available">Root tidak tersedia. Pastikan Magisk telah terinstal dan aplikasi memiliki izin root.</string>
-    <string name="error_root_not_granted">Izin root ditolak. Buka Magisk dan berikan izin ke ChatStat.</string>
+    <string name="error_root_not_available">Akses root tidak tersedia. Jika perangkat sudah di-root, periksa izin di pengelola root.</string>
+    <string name="error_root_not_granted">Akses root tidak tersedia. Jika perangkat sudah di-root, periksa izin di pengelola root.</string>
+    <string name="go_to_lite">Buka Lite</string>
     <string name="error_key_not_found">File kunci tidak ditemukan. Apakah WhatsApp terinstal?</string>
     <string name="error_crypt14_not_found">Database terenkripsi tidak ditemukan. Pastikan cadangan lokal aktif di WhatsApp.</string>
     <string name="error_crypt15_detected">Terdeteksi cadangan crypt15 (E2E). Nonaktifkan cadangan terenkripsi end-to-end di pengaturan WhatsApp Anda.</string>
