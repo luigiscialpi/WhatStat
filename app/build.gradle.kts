@@ -30,7 +30,7 @@ android {
         applicationId = "com.whatstats"
         minSdk = 26
         targetSdk = 36
-        versionCode = 46
+        versionCode = 47
         versionName = "2.1.0"
         val admobAppId =
             project
