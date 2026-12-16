@@ -74,7 +74,7 @@ val LightSurface = Color(0xFFFFFFFF)
 val LightOnSurface = Color(0xFF0F172A)
 val LightSurfaceVariant = Color(0xFFE2E8F0)
 val LightOnSurfaceVariant = Color(0xFF475569)
-val LightSurfaceContainer = Color(0xFFE2E8F0)
+val LightSurfaceContainer = Color(0xFFF1F5F9)
 val LightSurfaceContainerHigh = Color(0xFFE2E8F0)
 
 val LightError = Color(0xFFBA1A1A)

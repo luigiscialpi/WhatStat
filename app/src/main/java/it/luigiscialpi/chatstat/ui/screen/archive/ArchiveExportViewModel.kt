@@ -2,12 +2,14 @@ package it.luigiscialpi.chatstat.ui.screen.archive
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import it.luigiscialpi.chatstat.R
 import it.luigiscialpi.chatstat.data.archive.ArchiveDecryptionException
+import it.luigiscialpi.chatstat.data.archive.ArchiveExportFolderException
 import it.luigiscialpi.chatstat.data.archive.ArchiveExportJob
 import it.luigiscialpi.chatstat.data.archive.ArchiveExportJobState
 import it.luigiscialpi.chatstat.data.archive.ArchiveExportProgress
@@ -23,14 +25,19 @@ import it.luigiscialpi.chatstat.data.archive.ArchiveSource
 import it.luigiscialpi.chatstat.data.archive.PcReceiverProtocolException
 import it.luigiscialpi.chatstat.data.archive.PcReceiverRejectedException
 import it.luigiscialpi.chatstat.data.archive.PcWriteStallException
+import it.luigiscialpi.chatstat.data.archive.PhoneFolderExportTarget
 import it.luigiscialpi.chatstat.data.archive.RootFastReadUnavailableException
 import it.luigiscialpi.chatstat.data.db.model.ChatListItem
 import it.luigiscialpi.chatstat.service.ArchiveExportService
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
@@ -50,6 +57,7 @@ class ArchiveExportViewModel
                 ),
             )
         val state: StateFlow<ArchiveExportScreenState> = mutableState.asStateFlow()
+        private var loadChatsJob: Job? = null
 
         init {
             viewModelScope.launch {
@@ -74,7 +82,7 @@ class ArchiveExportViewModel
                         selectedSource = source,
                     )
                 }
-                source?.let { selectedSource -> loadChats(selectedSource) }
+                source?.let(::startLoadingChats)
                 refreshResumableJobs()
             }
         }
@@ -89,9 +97,7 @@ class ArchiveExportViewModel
                     chats = emptyList(),
                 )
             }
-            viewModelScope.launch {
-                loadChats(source)
-            }
+            startLoadingChats(source)
         }
 
         fun toggleChat(chatId: Long) {
@@ -139,6 +145,39 @@ class ArchiveExportViewModel
             mutableState.update { it.copy(encryptArchive = encrypted) }
         }
 
+        fun setDestination(destination: ArchiveExportDestination) {
+            mutableState.update { it.copy(destination = destination, error = null) }
+        }
+
+        fun selectFolder(uri: Uri) {
+            viewModelScope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.takePersistableUriPermission(
+                            uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                        )
+                    }
+                    val folder = PhoneFolderExportTarget(context, uri)
+                    val name = folder.displayName()
+                    val freeBytes = folder.availableBytes()
+                    mutableState.update {
+                        it.copy(
+                            folder = ArchiveExportFolder(uri.toString(), name, freeBytes),
+                            error = null,
+                        )
+                    }
+                } catch (e: Exception) {
+                    mutableState.update {
+                        it.copy(
+                            folder = null,
+                            error = ArchiveExportUiError(R.string.archive_export_error_folder),
+                        )
+                    }
+                }
+            }
+        }
+
         fun startExport(
             port: String,
             pairingCode: String,
@@ -171,19 +210,20 @@ class ArchiveExportViewModel
                         return
                     }
                 }
-                val portNumber = port.toIntOrNull()
-                if (portNumber == null || portNumber !in 1..65535) {
+                val toPhone = current.destination == ArchiveExportDestination.PHONE
+                val folderUri = current.folder?.uri.takeIf { toPhone }
+                if (toPhone && folderUri == null) {
                     mutableState.update {
-                        it.copy(error = ArchiveExportUiError(R.string.archive_export_error_port))
+                        it.copy(error = ArchiveExportUiError(R.string.archive_export_error_no_folder))
                     }
                     return
                 }
-                if (!pairingCode.matches(Regex("\\d{8}"))) {
-                    mutableState.update {
-                        it.copy(error = ArchiveExportUiError(R.string.archive_export_error_code))
+                val portNumber =
+                    if (toPhone) {
+                        0
+                    } else {
+                        validatedPort(port, pairingCode) ?: return
                     }
-                    return
-                }
 
                 val startTimeMs =
                     if (current.isLastThirtyDays) {
@@ -210,6 +250,7 @@ class ArchiveExportViewModel
                                     } else {
                                         ArchiveScope.ALL
                                     },
+                                destinationTreeUri = folderUri,
                             )
                         if (passphraseCopy != null) {
                             ArchivePassphraseHolder.putExport(job.archiveId, passphraseCopy)
@@ -241,19 +282,12 @@ class ArchiveExportViewModel
                     }
                     return
                 }
-                val portNumber = port.toIntOrNull()
-                if (portNumber == null || portNumber !in 1..65535) {
-                    mutableState.update {
-                        it.copy(error = ArchiveExportUiError(R.string.archive_export_error_port))
+                val portNumber =
+                    if (job.destinationTreeUri != null) {
+                        0
+                    } else {
+                        validatedPort(port, pairingCode) ?: return
                     }
-                    return
-                }
-                if (!pairingCode.matches(Regex("\\d{8}"))) {
-                    mutableState.update {
-                        it.copy(error = ArchiveExportUiError(R.string.archive_export_error_code))
-                    }
-                    return
-                }
                 if (job.encrypted && passphrase != null) {
                     ArchivePassphraseHolder.putExport(job.archiveId, passphrase)
                 }
@@ -262,6 +296,22 @@ class ArchiveExportViewModel
             } finally {
                 passphrase?.fill('\u0000')
             }
+        }
+
+        /** @return the PC receiver port, or null after publishing the validation error */
+        private fun validatedPort(
+            port: String,
+            pairingCode: String,
+        ): Int? {
+            val portNumber = port.toIntOrNull()
+            val errorRes =
+                when {
+                    portNumber == null || portNumber !in 1..65535 -> R.string.archive_export_error_port
+                    !pairingCode.matches(Regex("\\d{8}")) -> R.string.archive_export_error_code
+                    else -> return portNumber
+                }
+            mutableState.update { it.copy(error = ArchiveExportUiError(errorRes)) }
+            return null
         }
 
         fun confirmExport() {
@@ -305,24 +355,39 @@ class ArchiveExportViewModel
             ArchiveExportStatus.reset()
             mutableState.update { it.copy(jobState = ArchiveExportJobState.Idle, error = null) }
             refreshResumableJobs()
+            // Lo spazio libero mostrato per la cartella non e' piu' valido dopo un export.
+            mutableState.value.folder?.let { selectFolder(Uri.parse(it.uri)) }
         }
 
         fun dismissError() {
             mutableState.update { it.copy(error = null) }
         }
 
+        private fun startLoadingChats(source: ArchiveSource) {
+            loadChatsJob?.cancel()
+            loadChatsJob = viewModelScope.launch { loadChats(source) }
+        }
+
         private suspend fun loadChats(source: ArchiveSource) {
             try {
                 val chats = archiveMediaPlanner.getChats(source)
-                mutableState.update {
-                    it.copy(
-                        chats = chats,
-                        selectedChatIds = chats.map(ChatListItem::chatId).toSet(),
-                    )
+                mutableState.update { current ->
+                    if (current.selectedSource != source) {
+                        current
+                    } else {
+                        current.copy(
+                            chats = chats,
+                            selectedChatIds = chats.map(ChatListItem::chatId).toSet(),
+                        )
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                mutableState.update {
-                    it.copy(error = e.toUiError())
+                if (mutableState.value.selectedSource == source) {
+                    mutableState.update {
+                        it.copy(error = e.toUiError())
+                    }
                 }
             }
         }
@@ -384,6 +449,8 @@ class ArchiveExportViewModel
                             availableBytes,
                         )
                     }
+                is ArchiveExportFolderException ->
+                    ArchiveExportUiError(R.string.archive_export_error_folder)
                 is PcReceiverRejectedException ->
                     when (statusCode) {
                         401 -> ArchiveExportUiError(R.string.archive_export_error_code)
@@ -411,7 +478,20 @@ class ArchiveExportViewModel
         }
     }
 
+enum class ArchiveExportDestination {
+    PHONE,
+    PC,
+}
+
+data class ArchiveExportFolder(
+    val uri: String,
+    val name: String,
+    val freeBytes: Long,
+)
+
 data class ArchiveExportScreenState(
+    val destination: ArchiveExportDestination = ArchiveExportDestination.PHONE,
+    val folder: ArchiveExportFolder? = null,
     val availableSources: List<ArchiveSource> = emptyList(),
     val selectedSource: ArchiveSource? = null,
     val chats: List<ChatListItem> = emptyList(),

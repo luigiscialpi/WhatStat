@@ -1139,7 +1139,9 @@ Da Setup > Lite e dalla lista chat puoi scegliere lo ZIP con il selettore di sis
 
 ### Archivio ChatStat: export e ripristino
 
-- **Esporta verso PC**: scegli Root o Lite, chat, tipi media e dimensione volumi. Avvia il ricevitore PC in una cartella privata, collega il telefono via USB con debug ADB autorizzato, poi inserisci porta e codice di pairing.
+- **Esporta archivio**: scegli sorgente (Root o Lite), chat, filtri/dimensione volumi e protezione con passphrase, poi la destinazione:
+  - **Sul telefono** (`PhoneFolderExportTarget`): seleziona una sottocartella locale tramite SAF (`EXTRA_LOCAL_ONLY`). Prima di avviare, `resolvePhoneExportSpace` (`PhoneExportSpace.kt`) verifica che lo spazio libero copra output, file temporanei di conversione (se su memoria interna condivisa) e una riserva di 32 MiB; blocca l'avvio se insufficiente. I volumi vengono scritti in modo atomico (`.part` rinominato a `.chatstat` solo a completamento).
+  - **Su PC** (`PcArchiveExportTarget`): avvia il ricevitore PC in una cartella privata, collega il telefono via USB con debug ADB autorizzato, poi inserisci porta e codice di pairing.
 - **Ripristina da archivio**: seleziona volumi `.chatstat` dal dispositivo oppure collega il ricevitore PC. Per PC, l'app mostra i gruppi disponibili e scarica ogni volume con `GET`/`Range`; verifica SHA-256 prima di installarlo. Il volume sorgente non viene salvato sul telefono.
 - L'import resta in Lite Mode. `ArchiveStorageGuard` verifica spazio per volume e conserva una riserva di 32 MiB. Con il selettore SAF, invece, i file sorgente restano sul dispositivo finche' l'utente non li elimina.
 - La passphrase cifra l'archivio. Senza passphrase, database, contatti e media sono in chiaro: proteggi la cartella PC e il dispositivo.

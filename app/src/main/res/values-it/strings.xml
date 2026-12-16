@@ -631,8 +631,8 @@
     <string name="delete_chat_confirm_last_lite">Eliminare &quot;%1$s&quot; e tutti i suoi messaggi? E l\'ultima chat Lite. Verranno eliminati anche i media importati dall\'archivio e i dati Lite.</string>
 
     <string name="archive_export_title">Esporta archivio ChatStat</string>
-    <string name="archive_export_entry">Esporta verso PC</string>
-    <string name="archive_export_intro">Scegli chat e media da salvare sul PC. Collega il telefono via USB: i volumi vengono trasmessi senza copie complete sul telefono.</string>
+    <string name="archive_export_entry">Esporta archivio</string>
+    <string name="archive_export_intro">Scegli cosa esportare, poi dove salvarlo: in una cartella del telefono o sul PC.</string>
     <string name="archive_export_requirements_title">Prima dell\'esportazione</string>
     <string name="archive_export_requirement_receiver">Avvia il ricevitore ChatStat sul PC. Scegli una cartella di destinazione.</string>
     <string name="archive_export_requirement_usb">Collega il telefono via USB e abilita il debug USB autorizzato.</string>
@@ -694,10 +694,24 @@
     <string name="archive_export_start">Avvia esportazione</string>
     <string name="archive_export_prepare">Prepara esportazione</string>
     <string name="archive_export_protection_title">Protezione archivio</string>
+    <string name="archive_export_destination_title">Destinazione</string>
+    <string name="archive_export_destination_phone">Sul telefono</string>
+    <string name="archive_export_destination_pc">Su PC</string>
+    <string name="archive_export_phone_instructions">I file .chatstat vengono salvati in una cartella scelta da te, sul telefono o su scheda SD. Android non permette di scegliere la memoria principale o la cartella Download: crea o scegli una sottocartella.</string>
+    <string name="archive_export_phone_choose_folder">Scegli cartella</string>
+    <string name="archive_export_phone_folder">Cartella: %1$s</string>
+    <string name="archive_export_phone_free">Spazio libero: %1$s</string>
+    <string name="archive_export_phone_space_note">Prima di avviare viene calcolato lo spazio libero necessario: l\'esportazione parte solo se è sufficiente.</string>
+    <string name="archive_export_phone_import_hint">Per importarli apri %1$s, scegli %2$s e seleziona tutti i file insieme.</string>
+    <string name="archive_export_summary_required">Spazio libero richiesto: %1$s</string>
+    <string name="archive_export_summary_not_enough">Spazio insufficiente: libera almeno %1$s, oppure esporta meno chat, meno tipi di media o un periodo più breve.</string>
+    <string name="archive_export_resume_on_phone">Destinazione: cartella del telefono</string>
+    <string name="archive_export_resume_on_pc">Destinazione: PC. Per riprendere, inserisci porta e codice nella scheda Su PC qui sopra.</string>
+    <string name="archive_export_success_phone">Archivio salvato nella cartella scelta.</string>
     <string name="archive_export_passphrase_disclosure">Conserva la passphrase: servirà per importare l\'archivio.</string>
     <string name="archive_export_resume_passphrase_hint">Inserisci la passphrase dell\'esportazione interrotta.</string>
     <string name="archive_export_delete_title">Eliminare esportazione interrotta?</string>
-    <string name="archive_export_delete_message">Rimuove il job salvato da questo telefono. I volumi gia\' inviati al PC restano sul PC.</string>
+    <string name="archive_export_delete_message">Rimuove i progressi salvati. I file già scritti nella cartella o sul PC non vengono eliminati.</string>
     <string name="archive_export_notification_title">Esportazione archivio ChatStat</string>
     <string name="archive_export_notification_planning">Preparazione piano media...</string>
     <string name="archive_export_notification_media">Invio volume media %1$d...</string>
@@ -715,6 +729,10 @@
     <string name="archive_export_error_phone_storage">Spazio insufficiente sul telefono. Servono %1$d MB; disponibili %2$d MB.</string>
     <string name="archive_export_error_delete">Impossibile eliminare il job di esportazione interrotto.</string>
     <string name="archive_export_error_generic">Esportazione non riuscita. Controlla la connessione USB e il ricevitore PC, poi riprova.</string>
+    <string name="archive_export_notification_media_phone">Salvataggio del volume media %1$d...</string>
+    <string name="archive_export_notification_core_phone">Salvataggio dei dati principali...</string>
+    <string name="archive_export_error_folder">Impossibile scrivere nella cartella. Controlla lo spazio libero e che la cartella esista ancora, poi riprova.</string>
+    <string name="archive_export_error_no_folder">Scegli una cartella di destinazione.</string>
     <string name="archive_export_notification_awaiting_confirmation">In attesa di conferma...</string>
     <string name="archive_export_summary_title">Riepilogo esportazione</string>
     <string name="archive_export_summary_files">File media: %1$d</string>

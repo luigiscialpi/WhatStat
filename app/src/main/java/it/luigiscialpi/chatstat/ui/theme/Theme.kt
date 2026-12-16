@@ -39,6 +39,7 @@ private val DarkColorScheme =
         inverseSurface = DarkInverseSurface,
         inverseOnSurface = DarkInverseOnSurface,
         inversePrimary = DarkInversePrimary,
+        surfaceContainer = DarkSurfaceContainer,
         surfaceContainerHigh = DarkSurfaceContainerHigh,
     )
 
@@ -71,6 +72,7 @@ private val LightColorScheme =
         inverseSurface = LightInverseSurface,
         inverseOnSurface = LightInverseOnSurface,
         inversePrimary = LightInversePrimary,
+        surfaceContainer = LightSurfaceContainer,
         surfaceContainerHigh = LightSurfaceContainerHigh,
     )
 

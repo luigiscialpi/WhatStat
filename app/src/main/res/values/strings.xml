@@ -629,8 +629,8 @@
     <string name="delete_chat_confirm_last_lite">Delete &quot;%1$s&quot; and all its messages? This is the last Lite chat. Deleting it also removes imported archive media and Lite data.</string>
 
     <string name="archive_export_title">Export ChatStat archive</string>
-    <string name="archive_export_entry">Export to PC</string>
-    <string name="archive_export_intro">Choose chats and media to save on your PC. Connect the phone by USB; volumes stream directly without a full copy on the phone.</string>
+    <string name="archive_export_entry">Export archive</string>
+    <string name="archive_export_intro">Choose what to export, then where to save it: a folder on this phone or your PC.</string>
     <string name="archive_export_requirements_title">Before export</string>
     <string name="archive_export_requirement_receiver">Start the ChatStat receiver on the PC. Choose a destination folder.</string>
     <string name="archive_export_requirement_usb">Connect the phone by USB and enable authorized USB debugging.</string>
@@ -692,10 +692,24 @@
     <string name="archive_export_start">Start export</string>
     <string name="archive_export_prepare">Prepare export</string>
     <string name="archive_export_protection_title">Archive protection</string>
+    <string name="archive_export_destination_title">Destination</string>
+    <string name="archive_export_destination_phone">On this phone</string>
+    <string name="archive_export_destination_pc">To PC</string>
+    <string name="archive_export_phone_instructions">The .chatstat files are saved in a folder you choose, on the phone or on an SD card. Android does not allow selecting the storage root or the Download folder itself: create or pick a subfolder.</string>
+    <string name="archive_export_phone_choose_folder">Choose folder</string>
+    <string name="archive_export_phone_folder">Folder: %1$s</string>
+    <string name="archive_export_phone_free">Free space: %1$s</string>
+    <string name="archive_export_phone_space_note">The free space required is calculated before starting: the export begins only if it fits.</string>
+    <string name="archive_export_phone_import_hint">To import them, open %1$s, choose %2$s and select all the files together.</string>
+    <string name="archive_export_summary_required">Free space required: %1$s</string>
+    <string name="archive_export_summary_not_enough">Not enough space: free at least %1$s, or export fewer chats, media types or a shorter period.</string>
+    <string name="archive_export_resume_on_phone">Destination: folder on this phone</string>
+    <string name="archive_export_resume_on_pc">Destination: PC. To resume, enter port and code in the PC tab above.</string>
+    <string name="archive_export_success_phone">Archive saved in the chosen folder.</string>
     <string name="archive_export_passphrase_disclosure">Keep this passphrase safe. You will need it to import the archive.</string>
     <string name="archive_export_resume_passphrase_hint">Enter the passphrase used for this interrupted export.</string>
     <string name="archive_export_delete_title">Delete interrupted export?</string>
-    <string name="archive_export_delete_message">This removes the saved export progress from this phone. Volumes already sent to the PC are not deleted.</string>
+    <string name="archive_export_delete_message">This removes the saved export progress. Files already written to the folder or to the PC are not deleted.</string>
     <string name="archive_export_notification_title">Exporting ChatStat archive</string>
     <string name="archive_export_notification_planning">Preparing media plan...</string>
     <string name="archive_export_notification_media">Sending media volume %1$d...</string>
@@ -713,6 +727,10 @@
     <string name="archive_export_error_phone_storage">Not enough free space on the phone. Need %1$d MB; available %2$d MB.</string>
     <string name="archive_export_error_delete">Could not delete the interrupted export job.</string>
     <string name="archive_export_error_generic">Export failed. Check the USB connection and PC receiver, then retry.</string>
+    <string name="archive_export_notification_media_phone">Saving media volume %1$d...</string>
+    <string name="archive_export_notification_core_phone">Saving core data...</string>
+    <string name="archive_export_error_folder">Could not write to the folder. Check free space and that the folder still exists, then try again.</string>
+    <string name="archive_export_error_no_folder">Choose a destination folder.</string>
     <string name="archive_export_notification_awaiting_confirmation">Waiting for confirmation...</string>
     <string name="archive_export_summary_title">Export summary</string>
     <string name="archive_export_summary_files">Media files: %1$d</string>

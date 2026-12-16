@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.net.Uri
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import dagger.hilt.android.AndroidEntryPoint
@@ -21,7 +22,9 @@ import it.luigiscialpi.chatstat.data.archive.ArchiveJobStore
 import it.luigiscialpi.chatstat.data.archive.ArchiveMediaPlanner
 import it.luigiscialpi.chatstat.data.archive.ArchivePassphraseHolder
 import it.luigiscialpi.chatstat.data.archive.MediaPacker
+import it.luigiscialpi.chatstat.data.archive.PcArchiveExportTarget
 import it.luigiscialpi.chatstat.data.archive.PcArchiveTransferClient
+import it.luigiscialpi.chatstat.data.archive.PhoneFolderExportTarget
 import it.luigiscialpi.chatstat.data.archive.buildArchiveExportSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -59,6 +62,7 @@ class ArchiveExportService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var exportJob: Job? = null
     private var currentArchiveId: String? = null
+    private var exportingToPhone = false
     private var confirmationDeferred: CompletableDeferred<Boolean>? = null
 
     companion object {
@@ -128,14 +132,6 @@ class ArchiveExportService : Service() {
                 stopSelfResult(startId)
                 return START_NOT_STICKY
             }
-        if (port <= 0 || pairingCode == null) {
-            ArchiveExportStatus.publish(
-                ArchiveExportJobState.Failed(IOException("Archive export connection details are incomplete")),
-            )
-            stopSelfResult(startId)
-            return START_NOT_STICKY
-        }
-
         currentArchiveId = archiveIdValue
         startForeground(
             NOTIFICATION_ID,
@@ -147,6 +143,7 @@ class ArchiveExportService : Service() {
             ),
         )
         archiveJobStore.updateStatus(archiveId.toString(), ArchiveExportJobStatus.RUNNING)
+        exportingToPhone = archiveJobStore.load(archiveId.toString()).destinationTreeUri != null
         ArchiveExportStatus.publish(
             ArchiveExportJobState.Running(
                 archiveId = archiveId,
@@ -163,8 +160,21 @@ class ArchiveExportService : Service() {
                 val passphrase = ArchivePassphraseHolder.takeExport(archiveId.toString())
                 try {
                     val job = archiveJobStore.load(archiveId.toString())
-                    pcArchiveTransferClient.openSession(port, pairingCode).use { session ->
-                        val receiverFreeBytes = session.checkReady()
+                    val folder = job.destinationTreeUri
+                    val session =
+                        if (folder == null) {
+                            if (port <= 0 || pairingCode == null) {
+                                throw IOException("Archive export connection details are incomplete")
+                            }
+                            pcArchiveTransferClient.openSession(port, pairingCode)
+                        } else {
+                            null
+                        }
+                    session.use {
+                        val target =
+                            session?.let(::PcArchiveExportTarget)
+                                ?: PhoneFolderExportTarget(applicationContext, Uri.parse(requireNotNull(folder)))
+                        val destinationFreeBytes = target.availableBytes()
                         val plan =
                             if (job.planReady) {
                                 archiveJobStore.readPlan(job.archiveId)
@@ -190,10 +200,13 @@ class ArchiveExportService : Service() {
                                 newPlan
                             }
                         if (job.completedVolumes.isEmpty()) {
+                            val phoneSpace =
+                                if (target.onPhone) archiveExporter.phoneExportSpace(target, job, plan) else null
                             val summary =
                                 buildArchiveExportSummary(
                                     plan = plan,
-                                    receiverFreeBytes = receiverFreeBytes,
+                                    receiverFreeBytes = destinationFreeBytes,
+                                    phoneSpace = phoneSpace,
                                 )
                             val deferred = CompletableDeferred<Boolean>()
                             confirmationDeferred = deferred
@@ -235,7 +248,7 @@ class ArchiveExportService : Service() {
                         }
                         val result =
                             archiveExporter.exportFullArchive(
-                                session = session,
+                                target = target,
                                 job = job,
                                 plan = plan,
                                 mediaPacker = mediaPacker,
@@ -291,8 +304,9 @@ class ArchiveExportService : Service() {
         notificationManager.cancel(NOTIFICATION_ID)
     }
 
-    private fun publishProgress(progress: ArchiveExportProgress) {
+    private fun publishProgress(update: ArchiveExportProgress) {
         val archiveId = UUID.fromString(requireNotNull(currentArchiveId))
+        val progress = update.copy(toPhone = exportingToPhone)
         ArchiveExportStatus.publish(
             ArchiveExportJobState.Running(
                 archiveId = archiveId,
@@ -311,13 +325,23 @@ class ArchiveExportService : Service() {
                     getString(R.string.archive_export_notification_awaiting_confirmation)
                 ArchiveExportStage.MEDIA ->
                     getString(
-                        R.string.archive_export_notification_media,
+                        if (progress.toPhone) {
+                            R.string.archive_export_notification_media_phone
+                        } else {
+                            R.string.archive_export_notification_media
+                        },
                         progress.volumeIndex ?: 1,
                     )
                 ArchiveExportStage.CORE_PREPARATION ->
                     getString(R.string.archive_export_notification_core_preparation)
                 ArchiveExportStage.CORE ->
-                    getString(R.string.archive_export_notification_core)
+                    getString(
+                        if (progress.toPhone) {
+                            R.string.archive_export_notification_core_phone
+                        } else {
+                            R.string.archive_export_notification_core
+                        },
+                    )
                 ArchiveExportStage.COMPLETE ->
                     getString(R.string.archive_export_notification_complete)
             }

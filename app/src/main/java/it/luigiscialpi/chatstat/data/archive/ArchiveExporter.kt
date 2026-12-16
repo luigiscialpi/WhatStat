@@ -68,7 +68,7 @@ class ArchiveExporter
         private val random = SecureRandom()
 
         suspend fun exportFullArchive(
-            session: PcArchiveTransferClient.Session,
+            target: ArchiveExportTarget,
             job: ArchiveExportJob,
             plan: ArchiveMediaPlan,
             mediaPacker: MediaPacker,
@@ -87,12 +87,19 @@ class ArchiveExporter
                     throw ArchiveDecryptionException("Archive passphrase is required")
                 }
 
-                val receiverFreeBytes = session.checkReady()
-                val requiredBytes = plan.totalBytes + sourceBytes(job.source) * 2 + PHONE_RESERVE_BYTES
-                if (receiverFreeBytes < requiredBytes) {
-                    throw ArchiveExportSpaceException(true, requiredBytes, receiverFreeBytes)
+                if (target.onPhone) {
+                    val space = phoneExportSpace(target, job, plan)
+                    if (!space.fits) {
+                        throw ArchiveExportSpaceException(false, space.requiredBytes, space.availableBytes)
+                    }
+                } else {
+                    val receiverFreeBytes = target.availableBytes()
+                    val requiredBytes = plan.totalBytes + sourceBytes(job.source) * 2 + PHONE_RESERVE_BYTES
+                    if (receiverFreeBytes < requiredBytes) {
+                        throw ArchiveExportSpaceException(true, requiredBytes, receiverFreeBytes)
+                    }
+                    requirePhoneSpace(sourceBytes(job.source))
                 }
-                requirePhoneSpace(sourceBytes(job.source))
                 if (job.source == ArchiveSource.ROOT &&
                     plan.entries.size >= FAST_READ_REQUIRED_MIN_FILES &&
                     !mediaPacker.isFastReadAvailable()
@@ -112,24 +119,25 @@ class ArchiveExporter
 
                 (1..plan.volumeCount).forEach { volumeIndex ->
                     val currentJob = jobStore.load(job.archiveId)
-                    if (currentJob.completedVolumes.any {
+                    val written =
+                        currentJob.completedVolumes.firstOrNull {
                             it.role == ArchiveVolumeRole.MEDIA && it.index == volumeIndex
                         }
-                    ) {
+                    if (written != null && target.hasVolume(written.fileName, written.bytes)) {
                         return@forEach
                     }
 
                     val entries = plan.entries.filter { it.volumeIndex == volumeIndex }
-                    val receiverFreeBeforeVolume = session.checkReady()
+                    val receiverFreeBeforeVolume = target.availableBytes()
                     val estimatedVolumeBytes = entries.sumOf { it.sizeBytes } + 1024L
                     if (receiverFreeBeforeVolume < estimatedVolumeBytes) {
-                        throw ArchiveExportSpaceException(true, estimatedVolumeBytes, receiverFreeBeforeVolume)
+                        throw ArchiveExportSpaceException(!target.onPhone, estimatedVolumeBytes, receiverFreeBeforeVolume)
                     }
 
                     val header = buildVolumeHeader(ArchiveVolumeRole.MEDIA, volumeIndex, archiveId, job.encrypted)
                     lateinit var packResult: MediaVolumePackResult
                     val transfer =
-                        session.sendVolume(
+                        target.sendVolume(
                             header,
                             onProgress = { bytes ->
                                 onProgress(
@@ -159,7 +167,7 @@ class ArchiveExporter
                         ArchiveCompletedVolume(
                             role = ArchiveVolumeRole.MEDIA,
                             index = volumeIndex,
-                            fileName = mediaVolumeFileName(archiveId, volumeIndex),
+                            fileName = archiveVolumeFileName(archiveId, ArchiveVolumeRole.MEDIA, volumeIndex),
                             bytes = transfer.bytesSent,
                             entries = packResult.packedEntries.size,
                             sha256 = transfer.sha256,
@@ -277,19 +285,21 @@ class ArchiveExporter
                     ),
                 )
 
-                val coreAlreadyCompleted =
-                    jobStore.load(job.archiveId).completedVolumes.any {
+                val writtenCore =
+                    jobStore.load(job.archiveId).completedVolumes.firstOrNull {
                         it.role == ArchiveVolumeRole.CORE && it.index == 0
                     }
+                val coreAlreadyCompleted =
+                    writtenCore != null && target.hasVolume(writtenCore.fileName, writtenCore.bytes)
                 val coreTransfer =
                     if (!coreAlreadyCompleted) {
-                        val receiverFreeBeforeCore = session.checkReady()
+                        val receiverFreeBeforeCore = target.availableBytes()
                         val estimatedCoreBytes = snapshot.msgstoreDb.length() + snapshot.waDb.length() + 1024L
                         if (receiverFreeBeforeCore < estimatedCoreBytes) {
-                            throw ArchiveExportSpaceException(true, estimatedCoreBytes, receiverFreeBeforeCore)
+                            throw ArchiveExportSpaceException(!target.onPhone, estimatedCoreBytes, receiverFreeBeforeCore)
                         }
                         try {
-                            session.sendVolume(
+                            target.sendVolume(
                                 prepared.header,
                                 onProgress = { bytes ->
                                     onProgress(
@@ -344,7 +354,7 @@ class ArchiveExporter
                     ArchiveCompletedVolume(
                         role = ArchiveVolumeRole.CORE,
                         index = 0,
-                        fileName = coreVolumeFileName(archiveId),
+                        fileName = archiveVolumeFileName(archiveId, ArchiveVolumeRole.CORE, 0),
                         bytes = coreTransfer.bytesSent,
                         entries = 0,
                         sha256 = coreTransfer.sha256,
@@ -364,8 +374,44 @@ class ArchiveExporter
                     archiveId = archiveId,
                     manifest = manifest,
                     volumes = jobStore.load(job.archiveId).completedVolumes,
+                    toPhone = target.onPhone,
                 )
             }
+
+        /** Space an export to a phone folder still needs; volumes already there are not counted. */
+        suspend fun phoneExportSpace(
+            target: ArchiveExportTarget,
+            job: ArchiveExportJob,
+            plan: ArchiveMediaPlan,
+        ): PhoneExportSpace =
+            withContext(Dispatchers.IO) {
+                val written = job.completedVolumes.filter { target.hasVolume(it.fileName, it.bytes) }
+                val writtenMedia =
+                    written
+                        .filter { it.role == ArchiveVolumeRole.MEDIA }
+                        .map { it.index }
+                        .toSet()
+                val databaseBytes = sourceBytes(job.source)
+                resolvePhoneExportSpace(
+                    pendingEntries = plan.entries.filterNot { it.volumeIndex in writtenMedia },
+                    coreBytes =
+                        if (written.any { it.role == ArchiveVolumeRole.CORE }) {
+                            0L
+                        } else {
+                            databaseBytes + avatarBytes()
+                        },
+                    workingBytes = databaseBytes * 2,
+                    destinationFreeBytes = target.availableBytes(),
+                    internalFreeBytes = StatFs(context.filesDir.absolutePath).availableBytes,
+                    sharesInternalStorage = target.sharesInternalStorage,
+                )
+            }
+
+        private fun avatarBytes(): Long =
+            File(context.filesDir, "avatars")
+                .walkTopDown()
+                .filter(File::isFile)
+                .sumOf { it.length() }
 
         suspend fun sendCoreToPc(
             session: PcArchiveTransferClient.Session,
@@ -483,7 +529,7 @@ class ArchiveExporter
                         ArchiveVolumeInfo(
                             role = ArchiveVolumeRole.CORE,
                             index = 0,
-                            fileName = coreVolumeFileName(archiveId),
+                            fileName = archiveVolumeFileName(archiveId, ArchiveVolumeRole.CORE, 0),
                             bytes = 0L,
                         ),
                     )
@@ -687,13 +733,6 @@ class ArchiveExporter
                 throw IOException("Archive core snapshot database is missing or empty")
             }
         }
-
-        private fun coreVolumeFileName(archiveId: UUID): String = "chatstat-$archiveId-core.chatstat"
-
-        private fun mediaVolumeFileName(
-            archiveId: UUID,
-            volumeIndex: Int,
-        ): String = "chatstat-$archiveId-media-${volumeIndex.toString().padStart(3, '0')}.chatstat"
 
         private fun sourceBytes(source: ArchiveSource): Long {
             val names =

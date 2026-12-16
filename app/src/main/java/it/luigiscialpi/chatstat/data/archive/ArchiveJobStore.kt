@@ -31,6 +31,8 @@ data class ArchiveExportJob(
     val completedVolumes: List<ArchiveCompletedVolume> = emptyList(),
     /** I job salvati prima di F8 non hanno il campo: il loro core contiene tutte le chat. */
     val coreScope: ArchiveScope = ArchiveScope.ALL,
+    /** Folder on the phone; null when the job sends to the PC receiver. */
+    val destinationTreeUri: String? = null,
 )
 
 @Serializable
@@ -68,6 +70,7 @@ class ArchiveJobStore(
         coreScope: ArchiveScope = ArchiveScope.ALL,
         archiveId: UUID = UUID.randomUUID(),
         createdAtMs: Long = System.currentTimeMillis(),
+        destinationTreeUri: String? = null,
     ): ArchiveExportJob {
         require(maxVolumeBytes > 0L) { "Maximum volume size must be positive" }
         require(startTimeMs == null || endTimeMs == null || startTimeMs <= endTimeMs) {
@@ -85,6 +88,7 @@ class ArchiveJobStore(
                 createdAtMs = createdAtMs,
                 encrypted = encrypted,
                 coreScope = coreScope,
+                destinationTreeUri = destinationTreeUri,
             )
         val directory = jobDirectory(job.archiveId)
         if (!directory.exists() && !directory.mkdirs()) {

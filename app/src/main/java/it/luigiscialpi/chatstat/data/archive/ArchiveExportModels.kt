@@ -22,6 +22,8 @@ data class ArchiveExportSummary(
     val totalVolumeCount: Int,
     val estimatedDurationMs: Long,
     val receiverFreeBytes: Long,
+    /** Only for exports to the phone. */
+    val phoneSpace: PhoneExportSpace? = null,
 )
 
 private const val FILE_OVERHEAD_MS = 7L
@@ -31,16 +33,18 @@ private const val USB_OVERHEAD_MULTIPLIER = 1.14
 fun estimateArchiveExportDurationMs(
     fileCount: Int,
     totalBytes: Long,
+    overUsb: Boolean = true,
 ): Long {
     val safeFiles = fileCount.coerceAtLeast(0).toLong()
     val safeBytes = totalBytes.coerceAtLeast(0L)
     val packingMs = safeFiles * FILE_OVERHEAD_MS + (safeBytes * 1000L) / PACKING_BYTES_PER_SECOND
-    return (packingMs * USB_OVERHEAD_MULTIPLIER).roundToLong()
+    return if (overUsb) (packingMs * USB_OVERHEAD_MULTIPLIER).roundToLong() else packingMs
 }
 
 fun buildArchiveExportSummary(
     plan: ArchiveMediaPlan,
     receiverFreeBytes: Long,
+    phoneSpace: PhoneExportSpace? = null,
 ): ArchiveExportSummary {
     val totalBytes = plan.totalBytes
     val mediaVolumes = plan.volumeCount
@@ -49,8 +53,10 @@ fun buildArchiveExportSummary(
         totalBytes = totalBytes,
         mediaVolumeCount = mediaVolumes,
         totalVolumeCount = mediaVolumes + 1,
-        estimatedDurationMs = estimateArchiveExportDurationMs(plan.entries.size, totalBytes),
+        estimatedDurationMs =
+            estimateArchiveExportDurationMs(plan.entries.size, totalBytes, overUsb = phoneSpace == null),
         receiverFreeBytes = receiverFreeBytes.coerceAtLeast(0L),
+        phoneSpace = phoneSpace,
     )
 }
 
@@ -59,12 +65,14 @@ data class ArchiveExportProgress(
     val percent: Float? = null,
     val volumeIndex: Int? = null,
     val totalVolumes: Int? = null,
+    val toPhone: Boolean = false,
 )
 
 data class ArchiveFullExportResult(
     val archiveId: UUID,
     val manifest: ArchiveManifest,
     val volumes: List<ArchiveCompletedVolume>,
+    val toPhone: Boolean = false,
 )
 
 sealed interface ArchiveExportJobState {
