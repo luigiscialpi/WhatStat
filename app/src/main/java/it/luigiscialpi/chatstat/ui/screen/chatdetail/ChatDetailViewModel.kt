@@ -1,6 +1,7 @@
 package it.luigiscialpi.chatstat.ui.screen.chatdetail
 
 import android.content.Context
+import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -64,6 +65,12 @@ class ChatDetailViewModel
 
         private val _chatStats = MutableStateFlow<ChatStats?>(null)
         val chatStats: StateFlow<ChatStats?> = _chatStats.asStateFlow()
+
+        private val _hasLiteCalls = MutableStateFlow(false)
+        val hasLiteCalls: StateFlow<Boolean> = _hasLiteCalls.asStateFlow()
+
+        private val _hasLiteGroupHistory = MutableStateFlow(false)
+        val hasLiteGroupHistory: StateFlow<Boolean> = _hasLiteGroupHistory.asStateFlow()
 
         val isLiteMode = analyticsRepository.isLiteMode
 
@@ -173,9 +180,11 @@ class ChatDetailViewModel
                         if (firstEmit) {
                             firstEmit = false
                             loadChatStats()
+                            refreshLiteActionAvailability()
                             return@collect
                         }
                         loadChatStats()
+                        refreshLiteActionAvailability()
                     }
                 }
                 // Osserva i rename di chat Lite: ricarica stats per aggiornare nomi ovunque.
@@ -191,6 +200,21 @@ class ChatDetailViewModel
             // Carica il timestamp del primo messaggio (non bloccante su IO)
             viewModelScope.launch(Dispatchers.IO) {
                 _firstMessageTimestamp.value = analyticsRepository.getFirstMessageTimestamp()
+            }
+        }
+
+        private fun refreshLiteActionAvailability() {
+            viewModelScope.launch {
+                _hasLiteCalls.value = false
+                _hasLiteGroupHistory.value = false
+                try {
+                    _hasLiteCalls.value = analyticsRepository.hasCallStats(chatId)
+                    _hasLiteGroupHistory.value = analyticsRepository.hasGroupHistory(chatId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e("ChatStat", "Failed to check Lite chat action availability for chatId=$chatId", e)
+                }
             }
         }
 

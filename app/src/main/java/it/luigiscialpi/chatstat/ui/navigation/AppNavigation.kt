@@ -153,6 +153,7 @@ fun appNavigation(
     val currentDestination = navBackStackEntry?.destination
 
     val isLiteMode by mainViewModel.isLiteMode.collectAsState()
+    val hasGlobalCalls by mainViewModel.globalCallsAvailable.collectAsState()
     val adsUiState by mainViewModel.adsUiState.collectAsState()
     val hasSeenTutorial by mainViewModel.hasSeenTutorial.collectAsState()
     val showTutorial by mainViewModel.showTutorial.collectAsState()
@@ -215,6 +216,7 @@ fun appNavigation(
             navController = navController,
             currentDestination = currentDestination,
             isLiteMode = isLiteMode,
+            hasGlobalCalls = hasGlobalCalls,
             showBannerAd = adsUiState.shouldShowBanner,
         ) { innerPadding ->
             NavHost(
@@ -314,6 +316,7 @@ private fun NavGraphBuilder.setupGraph(
                 showBannerAd = areAdsEnabled,
                 onSetupComplete = {
                     val target = resolveTargetGraph()
+                    mainViewModel.refreshGlobalCallsAvailability()
                     if (target == NavGraphRoute.ROOT) {
                         context.findActivity()?.let { activity ->
                             mainViewModel.tryShowInterstitialAfterLongOperation(
@@ -329,6 +332,7 @@ private fun NavGraphBuilder.setupGraph(
                 },
                 onNavigateToDashboard = {
                     val target = resolveTargetGraph()
+                    mainViewModel.refreshGlobalCallsAvailability()
                     navController.navigate(target) {
                         popUpTo(NavGraphRoute.SETUP) { inclusive = false }
                         launchSingleTop = true
@@ -632,6 +636,23 @@ private fun NavGraphBuilder.liteModeGraph(
                 }
                 val areAdsEnabled = mainViewModel.adsUiState.collectAsState().value.areAdsEnabled
                 WordSearchScreen(chatId = null, onNavigateBack = {}, showNativeAds = areAdsEnabled)
+            }
+        }
+
+        navigation(
+            startDestination = Screen.CallsStats.route,
+            route = NavGraphRoute.CALLS,
+        ) {
+            composable(Screen.CallsStats.route) {
+                BackHandler {
+                    navController.navigate(Screen.Dashboard.route) {
+                        popUpTo(NavGraphRoute.LITE) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }
+                val areAdsEnabled = mainViewModel.adsUiState.collectAsState().value.areAdsEnabled
+                CallsStatsScreen(chatId = null, onNavigateBack = {}, showNativeAds = areAdsEnabled)
             }
         }
     }

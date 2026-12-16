@@ -1064,6 +1064,11 @@ class AnalyticsRepository
                 }
             }
 
+        suspend fun hasCallStats(chatId: Long? = null): Boolean =
+            withContext(Dispatchers.IO) {
+                messageDao.getCallStats(chatId = chatId, limit = 1).isNotEmpty()
+            }
+
         /**
          * Statistiche link globali o per chat con filtro temporale.
          */
@@ -1686,6 +1691,11 @@ class AnalyticsRepository
                 }
 
                 events.sortedByDescending { it.timestamp }
+            }
+
+        suspend fun hasGroupHistory(chatId: Long): Boolean =
+            withContext(Dispatchers.IO) {
+                messageDao.hasGroupHistory(chatId)
             }
 
         /**

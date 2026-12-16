@@ -45,6 +45,7 @@ fun BottomNavigationBar(
     navController: NavHostController,
     currentDestination: NavDestination?,
     isLiteMode: Boolean = false,
+    hasGlobalCalls: Boolean = false,
     isLandscape: Boolean = false,
 ) {
     val items =
@@ -81,7 +82,12 @@ fun BottomNavigationBar(
             ),
         )
 
-    val filteredItems = if (isLiteMode) items.filter { it.graphRoute != NavGraphRoute.CALLS } else items
+    val filteredItems =
+        if (!hasGlobalCalls) {
+            items.filter { it.graphRoute != NavGraphRoute.CALLS }
+        } else {
+            items
+        }
 
     fun navigateTo(item: BottomNavItem) {
         val topLevelRoute = if (isLiteMode) NavGraphRoute.LITE else NavGraphRoute.ROOT

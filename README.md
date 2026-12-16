@@ -770,8 +770,10 @@ app_graph  (NavHost root)
     │       └── group_history/{chatId}
     ├── media_graph
     │   └── media_stats
-    └── radar_graph
+    ├── radar_graph
         └── word_search
+    └── calls_graph (solo se esistono statistiche)
+        └── calls_stats
 ```
 
 ### Classi e costanti di navigazione
@@ -805,7 +807,7 @@ app_graph  (NavHost root)
 | `Radar` | `"radar_graph"` |
 | `Calls` | `"calls_graph"` |
 
-L'app utilizza una `BottomNavigationBar` Material 3 a 5 tab: **Panoramica**, **Chat**, **Media**, **Radar**, **Chiamate**. Ogni tab mantiene il proprio back stack indipendente tramite `saveState`/`restoreState`.
+L'app utilizza una `BottomNavigationBar` Material 3 a 5 tab: **Panoramica**, **Chat**, **Media**, **Radar**, **Chiamate**. **Chiamate** compare solo se esistono statistiche globali. Ogni tab mantiene il proprio back stack indipendente tramite `saveState`/`restoreState`.
 
 Il `NavHost` è strutturato con grafi annidati: un grafo Setup e un grafo Main contenente i 5 sotto-grafi per tab. Le schermate Radar, Chiamate e Media sono accessibili sia come radici di tab globali (senza `chatId`) sia come destinazioni chat-specifiche (con `chatId` nel path, es. `word_search/{chatId}`) all'interno del grafo Chat. Quando aperte da una chat, le schermate mostrano un header contestuale con nome chat, avatar e pulsante back tramite il componente `SimpleScreenHeader`. Il nome/avatar della chat è caricato da `AnalyticsRepository.getChatContextInfo(chatId)` e esposto come `StateFlow` nei rispettivi ViewModel (`WordSearchViewModel`, `CallsStatsViewModel`, `MediaStatsViewModel`).
 
@@ -1148,6 +1150,7 @@ Da Setup > Lite e dalla lista chat puoi scegliere lo ZIP con il selettore di sis
   - **Importa tutto** vs **Scegli cosa importare...** (quando il gruppo include il `core`): consente di selezionare quali chat importare e quali tipi di media estrarre (`Immagini`, `Video`, `Audio`, `Altri file`, o solo messaggi). Con selezione parziale di chat, contatti e avatar vengono limitati alle chat accettate e le chiamate senza chat vengono escluse (badge e colori mittente restano globali). Per completare i media in seguito, reimporta lo stesso archivio scegliendo `Unisci`: `ArchiveMediaInstaller` esegue il merge degli ZIP di volume gia presenti con backup e rollback.
 - L'import resta in Lite Mode. `ArchiveStorageGuard` verifica spazio per volume e conserva una riserva di 32 MiB. Con il selettore SAF, invece, i file sorgente restano sul dispositivo finche' l'utente non li elimina.
 - La passphrase cifra l'archivio. Senza passphrase, database, contatti e media sono in chiaro: proteggi la cartella PC e il dispositivo.
+- In Lite, il dettaglio chat mostra **Chiamate** e **Storia del Gruppo** solo quando trova i relativi dati. La navbar mostra **Chiamate** solo con statistiche globali disponibili, sia in Root che in Lite.
 
 Questa sezione descrive l'architettura Lite. Il punto architetturale centrale è che **dopo la migrazione a SQLite, i DAO e `AnalyticsRepository` sono quasi identici** per Root e Lite Mode — il routing verso il database corretto è gestito da `ActiveDatabaseProvider` in modo trasparente.
 

@@ -6,6 +6,8 @@ import it.luigiscialpi.chatstat.data.db.DatabaseProvider
 import it.luigiscialpi.chatstat.data.db.dao.MessageDao
 import it.luigiscialpi.chatstat.data.lite.LiteSchema
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -42,6 +44,35 @@ class ArchiveCallStatsTest {
             database.execSQL("INSERT INTO chat (_id, jid_row_id) VALUES (1, 1)")
             database.execSQL("INSERT INTO call_log (_id, jid_row_id, from_me) VALUES (1, 1, 0)")
             assertEquals(1, MessageDao(provider(database)).getCallStats(chatId = 1).sumOf { it.totalCalls })
+        }
+    }
+
+    @Test
+    fun detectsOnlyRenderableGroupHistoryEvents() {
+        SQLiteDatabase.create(null).use { database ->
+            LiteSchema.create(database)
+            database.execSQL("INSERT INTO chat (_id, jid_row_id) VALUES (1, 1)")
+            database.execSQL(
+                "INSERT INTO message (_id, chat_row_id, timestamp, message_type, text_data) " +
+                    "VALUES (10, 1, 10, 7, ''), (11, 1, 11, 7, ''), (12, 1, 12, 7, '')",
+            )
+            database.execSQL(
+                "INSERT INTO message_system (message_row_id, action_type) VALUES (10, 6), (11, 27), (12, 27)",
+            )
+
+            val dao = MessageDao(provider(database))
+            assertFalse(dao.hasGroupHistory(chatId = 1))
+
+            database.execSQL("UPDATE message SET text_data = 'Description' WHERE _id = 11")
+            assertTrue(dao.hasGroupHistory(chatId = 1))
+
+            database.execSQL("UPDATE message SET text_data = '' WHERE _id = 11")
+            database.execSQL(
+                "INSERT INTO message (_id, chat_row_id, timestamp, message_type, text_data) VALUES (13, 1, 13, 7, '')",
+            )
+            database.execSQL("INSERT INTO message_system (message_row_id, action_type) VALUES (13, 4)")
+
+            assertTrue(dao.hasGroupHistory(chatId = 1))
         }
     }
 

@@ -36,6 +36,7 @@ fun AppScaffold(
     navController: NavHostController,
     currentDestination: NavDestination?,
     isLiteMode: Boolean = false,
+    hasGlobalCalls: Boolean = false,
     showBannerAd: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
@@ -94,6 +95,7 @@ fun AppScaffold(
                                     navController = navController,
                                     currentDestination = currentDestination,
                                     isLiteMode = isLiteMode,
+                                    hasGlobalCalls = hasGlobalCalls,
                                 )
                             }
                         }
@@ -112,6 +114,7 @@ fun AppScaffold(
                             navController = navController,
                             currentDestination = currentDestination,
                             isLiteMode = isLiteMode,
+                            hasGlobalCalls = hasGlobalCalls,
                             isLandscape = true,
                         )
                     }

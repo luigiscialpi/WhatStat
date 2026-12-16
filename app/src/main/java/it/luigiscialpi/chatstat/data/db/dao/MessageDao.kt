@@ -723,6 +723,23 @@ class MessageDao
             }
         }
 
+        fun hasGroupHistory(chatId: Long): Boolean {
+            val query =
+                """
+                SELECT 1
+                FROM message m
+                JOIN message_system sys ON m._id = sys.message_row_id
+                WHERE m.chat_row_id = ?
+                  AND (
+                    sys.action_type IN (1, 4, 5, 7, 12, 13, 14, 15, 20)
+                    OR (sys.action_type = 27 AND COALESCE(m.text_data, '') != '')
+                  )
+                LIMIT 1
+                """.trimIndent()
+
+            return database.getMsgDb().rawQuery(query, arrayOf(chatId.toString())).use { it.moveToFirst() }
+        }
+
         fun getGroupNameHistory(chatId: Long): List<GroupNameChangeEntity> {
             val query =
                 """

@@ -2,6 +2,7 @@ package it.luigiscialpi.chatstat.ui
 
 import android.app.Activity
 import android.content.Context
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -19,13 +20,17 @@ import it.luigiscialpi.chatstat.update.RemoteWarningAction
 import it.luigiscialpi.chatstat.update.RemoteWarningState
 import it.luigiscialpi.chatstat.update.UpdateGate
 import it.luigiscialpi.chatstat.worker.MonthlyReminderWorker
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -47,6 +52,8 @@ class MainViewModel
     ) : ViewModel() {
         val isLiteMode: StateFlow<Boolean> = analyticsRepository.isLiteMode
         val adsUiState: StateFlow<AdsUiState> = adsRepository.uiState
+        private val _globalCallsAvailable = MutableStateFlow(false)
+        val globalCallsAvailable: StateFlow<Boolean> = _globalCallsAvailable.asStateFlow()
 
         val themeMode: StateFlow<ThemeMode> =
             appPreferencesStore.themeMode.stateIn(
@@ -86,6 +93,34 @@ class MainViewModel
         val remoteWarningState: StateFlow<RemoteWarningState> = _remoteWarningState.asStateFlow()
 
         val telemetryReady: StateFlow<Boolean> = telemetryRepository.isReady
+        private var globalCallsAvailabilityJob: Job? = null
+
+        init {
+            viewModelScope.launch {
+                combine(analyticsRepository.isLiteMode, analyticsRepository.liteCacheVersion) { _, version -> version }
+                    .collect { refreshGlobalCallsAvailability() }
+            }
+        }
+
+        fun refreshGlobalCallsAvailability() {
+            globalCallsAvailabilityJob?.cancel()
+            _globalCallsAvailable.value = false
+            globalCallsAvailabilityJob =
+                viewModelScope.launch {
+                    updateGlobalCallsAvailability()
+                }
+        }
+
+        private suspend fun updateGlobalCallsAvailability() {
+            try {
+                _globalCallsAvailable.value = analyticsRepository.hasCallStats()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to check global call availability", e)
+                _globalCallsAvailable.value = false
+            }
+        }
 
         fun initializeTelemetry() {
             telemetryRepository.initialize()
@@ -146,6 +181,10 @@ class MainViewModel
             section: String,
         ) {
             telemetryRepository.trackClick(screenName, ctaName, section)
+        }
+
+        private companion object {
+            const val TAG = "MainViewModel"
         }
 
         fun trackAnalysisEvent(

@@ -79,6 +79,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
@@ -144,6 +145,79 @@ import kotlin.math.sin
 
 private val dateFormatter = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
 
+private data class LiteActionCard(
+    val title: Int,
+    val subtitle: Int,
+    val icon: ImageVector,
+    val onClick: () -> Unit,
+)
+
+@Composable
+private fun LiteActionCards(
+    chatId: Long,
+    hasCalls: Boolean,
+    hasGroupHistory: Boolean,
+    onNavigateToWordSearch: (Long) -> Unit,
+    onNavigateToCalls: (Long) -> Unit,
+    onNavigateToMedia: (Long) -> Unit,
+    onNavigateToHistory: (Long) -> Unit,
+) {
+    val actions =
+        buildList {
+            add(
+                LiteActionCard(
+                    R.string.radar_parole_title,
+                    R.string.radar_parole_sub,
+                    Icons.Outlined.Search,
+                ) { onNavigateToWordSearch(chatId) },
+            )
+            if (hasCalls) {
+                add(
+                    LiteActionCard(
+                        R.string.log_chiamate_title,
+                        R.string.log_chiamate_sub,
+                        Icons.Outlined.Call,
+                    ) { onNavigateToCalls(chatId) },
+                )
+            }
+            add(
+                LiteActionCard(
+                    R.string.media_link_title,
+                    R.string.media_link_sub,
+                    Icons.Outlined.Link,
+                ) { onNavigateToMedia(chatId) },
+            )
+            if (hasGroupHistory) {
+                add(
+                    LiteActionCard(
+                        R.string.group_history_title,
+                        R.string.group_history_sub,
+                        Icons.Outlined.History,
+                    ) { onNavigateToHistory(chatId) },
+                )
+            }
+        }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        actions.chunked(2).forEach { rowActions ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                rowActions.forEach { action ->
+                    ActionCard(
+                        modifier = Modifier.weight(1f),
+                        title = stringResource(action.title),
+                        subtitle = stringResource(action.subtitle),
+                        icon = action.icon,
+                        onClick = action.onClick,
+                    )
+                }
+                if (rowActions.size == 1) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
 @Composable
 @Suppress("FunctionName")
 fun ChatDetailScreen(
@@ -170,6 +244,8 @@ fun ChatDetailScreen(
     val customDateRange by viewModel.customDateRange.collectAsState()
     val firstMessageTimestamp by viewModel.firstMessageTimestamp.collectAsState()
     val errorMsg by viewModel.error.collectAsState()
+    val hasLiteCalls by viewModel.hasLiteCalls.collectAsState()
+    val hasLiteGroupHistory by viewModel.hasLiteGroupHistory.collectAsState()
 
     LifecycleResumeEffect(Unit) {
         viewModel.syncFilterState()
@@ -1023,23 +1099,15 @@ fun ChatDetailScreen(
                     item {
                         if (stats?.isGroup == true) {
                             if (isLiteMode) {
-                                // Lite: mostra solo Radar + Media anche nei gruppi
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    ActionCard(
-                                        modifier = Modifier.weight(1f),
-                                        title = stringResource(R.string.radar_parole_title),
-                                        subtitle = stringResource(R.string.radar_parole_sub),
-                                        icon = Icons.Outlined.Search,
-                                        onClick = { onNavigateToWordSearch(chatId) },
-                                    )
-                                    ActionCard(
-                                        modifier = Modifier.weight(1f),
-                                        title = stringResource(R.string.media_link_title),
-                                        subtitle = stringResource(R.string.media_link_sub),
-                                        icon = Icons.Outlined.Link,
-                                        onClick = { onNavigateToMedia(chatId) },
-                                    )
-                                }
+                                LiteActionCards(
+                                    chatId = chatId,
+                                    hasCalls = hasLiteCalls,
+                                    hasGroupHistory = hasLiteGroupHistory,
+                                    onNavigateToWordSearch = onNavigateToWordSearch,
+                                    onNavigateToCalls = onNavigateToCalls,
+                                    onNavigateToMedia = onNavigateToMedia,
+                                    onNavigateToHistory = onNavigateToHistory,
+                                )
                             } else {
                                 // Root: layout 2x2 invariato
                                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1079,23 +1147,15 @@ fun ChatDetailScreen(
                             }
                         } else {
                             if (isLiteMode) {
-                                // Lite: mostra solo Radar + Media per chat 1:1
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    ActionCard(
-                                        modifier = Modifier.weight(1f),
-                                        title = stringResource(R.string.radar_parole_title),
-                                        subtitle = stringResource(R.string.radar_parole_sub),
-                                        icon = Icons.Outlined.Search,
-                                        onClick = { onNavigateToWordSearch(chatId) },
-                                    )
-                                    ActionCard(
-                                        modifier = Modifier.weight(1f),
-                                        title = stringResource(R.string.media_link_title),
-                                        subtitle = stringResource(R.string.media_link_sub),
-                                        icon = Icons.Outlined.Link,
-                                        onClick = { onNavigateToMedia(chatId) },
-                                    )
-                                }
+                                LiteActionCards(
+                                    chatId = chatId,
+                                    hasCalls = hasLiteCalls,
+                                    hasGroupHistory = false,
+                                    onNavigateToWordSearch = onNavigateToWordSearch,
+                                    onNavigateToCalls = onNavigateToCalls,
+                                    onNavigateToMedia = onNavigateToMedia,
+                                    onNavigateToHistory = onNavigateToHistory,
+                                )
                             } else {
                                 // Root: layout 1x3 invariato
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
