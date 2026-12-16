@@ -338,6 +338,14 @@ fun ArchiveImportScreen(
                         } else {
                             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         }
+                        if (progress.fromPhone && progress.stage != ArchiveImportStage.COMPLETE) {
+                            OutlinedButton(
+                                onClick = viewModel::cancelImport,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(R.string.cancel))
+                            }
+                        }
                     }
                 }
 

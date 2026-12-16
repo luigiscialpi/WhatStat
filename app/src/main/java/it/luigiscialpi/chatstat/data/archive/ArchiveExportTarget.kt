@@ -27,6 +27,9 @@ interface ArchiveExportTarget {
         fileName: String,
         bytes: Long,
     ): Boolean = true
+
+    /** Removes a volume already written at the destination, e.g. on cancellation. */
+    suspend fun deleteVolume(fileName: String) = Unit
 }
 
 fun archiveVolumeFileName(

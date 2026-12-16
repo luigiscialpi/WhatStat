@@ -37,6 +37,7 @@ data class ArchiveImportProgress(
     val stage: ArchiveImportStage,
     val currentVolumeIndex: Int? = null,
     val totalVolumes: Int = 0,
+    val fromPhone: Boolean = false,
 )
 
 data class ArchiveImportResult(
@@ -154,9 +155,7 @@ object ArchiveImportStatus {
 
     fun submitDecisions(decisions: List<ArchiveImportChatDecision>): Boolean = completePending(decisions)
 
-    fun cancelDecisions() {
-        completePending(null)
-    }
+    fun cancelDecisions(): Boolean = completePending(null)
 
     private fun completePending(decisions: List<ArchiveImportChatDecision>?): Boolean {
         val deferred = synchronized(lock) { pendingDecisions } ?: return false

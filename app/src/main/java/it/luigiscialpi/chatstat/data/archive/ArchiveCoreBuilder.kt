@@ -6,6 +6,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import it.luigiscialpi.chatstat.data.preferences.BadgeUnlockStore
 import it.luigiscialpi.chatstat.data.preferences.SenderColorOverrideStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import java.io.File
@@ -137,7 +139,7 @@ class ArchiveCoreBuilder
                 }
             }
 
-        private fun ZipOutputStream.writeAvatars(allowedNames: Set<String>?) {
+        private suspend fun ZipOutputStream.writeAvatars(allowedNames: Set<String>?) {
             val avatarDirectory = File(context.filesDir, "avatars")
             if (!avatarDirectory.exists()) return
             if (!avatarDirectory.isDirectory) {
@@ -149,24 +151,34 @@ class ArchiveCoreBuilder
                 throw IOException("Avatar directory is outside app files")
             }
 
-            avatarDirectory.walkTopDown().forEach { file ->
-                if (file == avatarDirectory || !file.isFile) return@forEach
+            for (file in avatarDirectory.walkTopDown()) {
+                currentCoroutineContext().ensureActive()
+                if (file == avatarDirectory || !file.isFile) continue
                 val canonicalFile = file.canonicalFile
                 if (!canonicalFile.path.startsWith(canonicalRoot.path + File.separator)) {
                     throw IOException("Avatar file is outside avatar directory")
                 }
                 val relativePath = file.relativeTo(avatarDirectory).invariantSeparatorsPath
-                if (allowedNames != null && relativePath !in allowedNames) return@forEach
+                if (allowedNames != null && relativePath !in allowedNames) continue
                 writeFileEntry("avatars/$relativePath", file)
             }
         }
 
-        private fun ZipOutputStream.writeFileEntry(
+        private suspend fun ZipOutputStream.writeFileEntry(
             entryName: String,
             file: File,
         ) {
+            val coroutineContext = currentCoroutineContext()
             putNextEntry(ZipEntry(entryName))
-            file.inputStream().use { it.copyTo(this, BUFFER_SIZE) }
+            val buffer = ByteArray(BUFFER_SIZE)
+            file.inputStream().use { input ->
+                while (true) {
+                    coroutineContext.ensureActive()
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    write(buffer, 0, read)
+                }
+            }
             closeEntry()
         }
 

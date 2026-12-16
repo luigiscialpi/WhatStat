@@ -27,6 +27,12 @@ internal class ArchiveAdditivePlan(
     val chats: List<ArchiveChatMergePlan>,
 )
 
+/** Piano pronto con decisioni gia' risolte, applicabile dopo l'installazione dei media. */
+internal class PreparedAdditiveImport(
+    val plan: ArchiveAdditivePlan,
+    val decisions: List<ArchiveChatDecision>,
+)
+
 /** Decisione proposta dal pianificatore; Salta per ogni caso non dimostrato. */
 internal fun ArchiveChatMergePlan.defaultDecision(): ArchiveChatDecision =
     when (default) {
@@ -65,6 +71,16 @@ class ArchiveAdditiveImporter
             resolver: ArchiveChatDecisionResolver? = null,
             onProgress: (Float?) -> Unit = {},
         ): ArchiveManifest {
+            val prepared = prepareWithDecisions(volume, passphrase, resolver, onProgress)
+            return commitPrepared(prepared)
+        }
+
+        internal suspend fun prepareWithDecisions(
+            volume: ArchiveVolumeDocument,
+            passphrase: CharArray? = null,
+            resolver: ArchiveChatDecisionResolver? = null,
+            onProgress: (Float?) -> Unit = {},
+        ): PreparedAdditiveImport {
             val plan = prepareAndPlan(volume, passphrase, onProgress)
             val decisions =
                 try {
@@ -74,7 +90,15 @@ class ArchiveAdditiveImporter
                     throw e
                 }
             onProgress(null)
-            return commit(plan, decisions)
+            return PreparedAdditiveImport(plan, decisions)
+        }
+
+        internal suspend fun commitPrepared(prepared: PreparedAdditiveImport): ArchiveManifest {
+            return commit(prepared.plan, prepared.decisions)
+        }
+
+        internal fun discardPrepared(prepared: PreparedAdditiveImport) {
+            discard(prepared.plan)
         }
 
         private suspend fun resolveDecisions(

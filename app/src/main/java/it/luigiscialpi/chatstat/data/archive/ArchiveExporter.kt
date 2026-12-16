@@ -9,6 +9,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import it.luigiscialpi.chatstat.BuildConfig
 import it.luigiscialpi.chatstat.data.db.model.MediaTable
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.Closeable
 import java.io.File
@@ -118,6 +120,7 @@ class ArchiveExporter
                 )
 
                 (1..plan.volumeCount).forEach { volumeIndex ->
+                    currentCoroutineContext().ensureActive()
                     val currentJob = jobStore.load(job.archiveId)
                     val written =
                         currentJob.completedVolumes.firstOrNull {
@@ -185,6 +188,7 @@ class ArchiveExporter
                     )
                 }
 
+                currentCoroutineContext().ensureActive()
                 val currentJob = jobStore.load(job.archiveId)
                 val packedNames =
                     currentJob.completedVolumes
@@ -276,6 +280,7 @@ class ArchiveExporter
                         workDirectory = coreDirectory,
                     )
 
+                currentCoroutineContext().ensureActive()
                 onProgress(
                     ArchiveExportProgress(
                         stage = ArchiveExportStage.CORE,

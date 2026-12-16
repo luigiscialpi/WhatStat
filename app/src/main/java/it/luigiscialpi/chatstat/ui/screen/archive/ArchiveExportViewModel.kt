@@ -62,6 +62,9 @@ class ArchiveExportViewModel
         init {
             viewModelScope.launch {
                 ArchiveExportStatus.state.collect { jobState ->
+                    val wasBusy =
+                        mutableState.value.jobState is ArchiveExportJobState.Running ||
+                            mutableState.value.jobState is ArchiveExportJobState.AwaitingConfirmation
                     mutableState.update { current ->
                         current.copy(
                             jobState = jobState,
@@ -71,6 +74,9 @@ class ArchiveExportViewModel
                         )
                     }
                     refreshResumableJobs()
+                    if (wasBusy && jobState is ArchiveExportJobState.Idle) {
+                        mutableState.value.folder?.let { selectFolder(Uri.parse(it.uri)) }
+                    }
                 }
             }
             viewModelScope.launch {
@@ -318,6 +324,10 @@ class ArchiveExportViewModel
             sendServiceAction(ArchiveExportService.ACTION_CONFIRM)
         }
 
+        fun cancelExport() {
+            sendServiceAction(ArchiveExportService.ACTION_CANCEL)
+        }
+
         fun cancelPendingExport() {
             val pending = (mutableState.value.jobState as? ArchiveExportJobState.AwaitingConfirmation)?.archiveId
             try {
@@ -410,6 +420,7 @@ class ArchiveExportViewModel
                         ArchiveExportProgress(
                             stage = ArchiveExportStage.PLANNING,
                             percent = null,
+                            toPhone = job.destinationTreeUri != null,
                         ),
                 ),
             )

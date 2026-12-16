@@ -67,6 +67,13 @@ class PhoneFolderExportTarget(
             folderOperation { findChild(fileName)?.sizeBytes == bytes }
         }
 
+    override suspend fun deleteVolume(fileName: String) {
+        withContext(Dispatchers.IO) {
+            runCatching { deleteChild(fileName) }
+            runCatching { deleteChild("$fileName$PART_SUFFIX") }
+        }
+    }
+
     override suspend fun sendVolume(
         header: ArchiveHeader,
         onProgress: (Long) -> Unit,

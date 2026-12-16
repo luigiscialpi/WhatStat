@@ -11,10 +11,12 @@ import it.luigiscialpi.chatstat.data.lite.LiteDatabase
 import it.luigiscialpi.chatstat.data.repository.AnalyticsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
+import java.io.File
 import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
@@ -124,8 +126,14 @@ class ArchiveImporter
                 val core = group.core
                 val mediaVolumes = group.mediaVolumes
                 val totalVolumes = group.volumes.size
+                val archiveMediaRoot = File(File(context.filesDir, "lite_media"), "lite_archive_${group.archiveId}")
+                val archiveRootExistedBefore = archiveMediaRoot.exists()
+                val installedMediaFiles = mutableListOf<File>()
+                var preparedReplaceCore: PreparedArchiveCore? = null
+                var preparedAdditive: PreparedAdditiveImport? = null
                 var coreImported = false
                 var dataChanged = false
+                var committed = false
                 var importNotified = false
                 var operationFailure: Exception? = null
                 var manifest: ArchiveManifest? = null
@@ -153,20 +161,28 @@ class ArchiveImporter
                             ArchiveImportStage.CORE,
                             if (volume.sizeBytes != null && volume.sizeBytes > 0L) 0f else null,
                         )
-                        // Import additivo di default (anche su Lite vuoto, per avere id Root affidabili).
-                        // La sostituzione dell'intero Lite resta solo come richiesta esplicita.
+                        // Prepara e valida il core prima dei media, ma applica sul Lite vivo solo alla fine
+                        // cosi' un'interruzione durante i media non lascia modifiche parziali al database.
                         manifest =
                             if (replaceExistingLite) {
-                                coreInstaller.importCore(volume, replaceExistingLite = true, passphrase) { percent ->
-                                    publishVolumeProgress(volume, ArchiveImportStage.CORE, percent)
+                                val prepared =
+                                    coreInstaller.prepareCore(volume, passphrase) { percent ->
+                                        publishVolumeProgress(volume, ArchiveImportStage.CORE, percent)
+                                    }
+                                if (prepared.manifest.scope == ArchiveScope.CHATS) {
+                                    coreInstaller.discardPrepared(prepared)
+                                    throw IOException("A partial archive cannot replace the whole Lite database")
                                 }
+                                preparedReplaceCore = prepared
+                                prepared.manifest
                             } else {
-                                additiveImporter.importWithDecisions(volume, passphrase, resolveChatDecisions) { percent ->
-                                    publishVolumeProgress(volume, ArchiveImportStage.CORE, percent)
-                                }
+                                val prepared =
+                                    additiveImporter.prepareWithDecisions(volume, passphrase, resolveChatDecisions) { percent ->
+                                        publishVolumeProgress(volume, ArchiveImportStage.CORE, percent)
+                                    }
+                                preparedAdditive = prepared
+                                prepared.plan.prepared.manifest
                             }
-                        coreImported = true
-                        dataChanged = true
                     }
 
                     val expectedMediaIndices =
@@ -187,14 +203,35 @@ class ArchiveImporter
                             ArchiveImportStage.MEDIA,
                             if (volume.sizeBytes != null && volume.sizeBytes > 0L) 0f else null,
                         )
-                        mediaInstaller.importVolume(volume, passphrase) { percent ->
-                            publishVolumeProgress(volume, ArchiveImportStage.MEDIA, percent)
-                        }
+                        installedMediaFiles +=
+                            mediaInstaller.importVolumeTracked(volume, passphrase) { percent ->
+                                publishVolumeProgress(volume, ArchiveImportStage.MEDIA, percent)
+                            }
                         importedMediaIndices += volume.header.volumeIndex
-                        dataChanged = true
                     }
 
                     coroutineContext.ensureActive()
+                    core?.let { volume ->
+                        publishVolumeProgress(volume, ArchiveImportStage.CORE, null)
+                        val replaceCore = preparedReplaceCore
+                        val additive = preparedAdditive
+                        if (replaceCore != null) {
+                            preparedReplaceCore = null
+                            manifest = coreInstaller.commitPreparedCore(replaceCore)
+                            coreImported = true
+                            dataChanged = true
+                        } else if (additive != null) {
+                            preparedAdditive = null
+                            manifest = additiveImporter.commitPrepared(additive)
+                            coreImported = true
+                            dataChanged = true
+                        }
+                    }
+                    if (importedMediaIndices.isNotEmpty()) {
+                        dataChanged = true
+                    }
+                    committed = true
+
                     // Dopo un core importato, libera i media di archivi che nessuna chat referenzia piu'
                     // (ad esempio dopo Sostituisci). L'archivio di questo job non viene mai toccato.
                     val cleanup =
@@ -236,19 +273,52 @@ class ArchiveImporter
                     operationFailure = e
                     throw e
                 } finally {
-                    if (dataChanged &&
-                        !importNotified &&
-                        (coreImported || liteDatabase.hasChatData()) &&
-                        operationFailure != null
-                    ) {
-                        try {
-                            analyticsRepository.notifyLiteImportDone()
-                        } catch (notificationError: Exception) {
-                            operationFailure.addSuppressed(notificationError)
+                    withContext(NonCancellable) {
+                        preparedReplaceCore?.let { runCatching { coreInstaller.discardPrepared(it) } }
+                        preparedAdditive?.let { runCatching { additiveImporter.discardPrepared(it) } }
+                        if (!committed) {
+                            rollbackMediaFiles(archiveMediaRoot, archiveRootExistedBefore, installedMediaFiles)
+                        }
+                        if (dataChanged &&
+                            !importNotified &&
+                            (coreImported || liteDatabase.hasChatData()) &&
+                            operationFailure != null
+                        ) {
+                            try {
+                                analyticsRepository.notifyLiteImportDone()
+                            } catch (notificationError: Exception) {
+                                operationFailure.addSuppressed(notificationError)
+                            }
                         }
                     }
                 }
             }
+
+        private fun rollbackMediaFiles(
+            archiveMediaRoot: File,
+            archiveRootExistedBefore: Boolean,
+            installedFiles: List<File>,
+        ) {
+            if (!archiveRootExistedBefore) {
+                archiveMediaRoot.deleteRecursively()
+                return
+            }
+            installedFiles.forEach { file ->
+                if (file.exists()) {
+                    file.delete()
+                }
+                var parent = file.parentFile
+                while (parent != null && parent != archiveMediaRoot) {
+                    val children = parent.list()
+                    if (children != null && children.isEmpty()) {
+                        parent.delete()
+                        parent = parent.parentFile
+                    } else {
+                        break
+                    }
+                }
+            }
+        }
 
         private fun validateGroup(
             archiveId: UUID,

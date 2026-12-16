@@ -26,6 +26,9 @@ import it.luigiscialpi.chatstat.telemetry.InstallationIdRepository
 import it.luigiscialpi.chatstat.telemetry.TelemetryPrefsStore
 import it.luigiscialpi.chatstat.telemetry.TelemetryRepository
 import it.luigiscialpi.chatstat.ui.state.FilterStateHolder
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -375,6 +378,214 @@ class ArchiveImporterEndToEndTest {
 
                 assertFalse(targetDatabase.hasChatData())
                 assertFalse(archiveRoot.exists())
+            } finally {
+                sourceDatabase.close()
+                targetDatabase.close()
+                targetPreferences.edit().clear().commit()
+                baseContext.deleteSharedPreferences("$preferencesPrefix-source_${ActiveDatabaseProvider.PREFS_NAME}")
+                baseContext.deleteSharedPreferences("$preferencesPrefix-target_${ActiveDatabaseProvider.PREFS_NAME}")
+                workDirectory.deleteRecursively()
+            }
+        }
+
+    @Test
+    fun cancellingDuringMediaRollsBackMediaAndLeavesCoreUnapplied() =
+        runBlocking {
+            val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
+            val workDirectory = File(baseContext.cacheDir, "archive_cancel_${UUID.randomUUID()}")
+            assertTrue(workDirectory.mkdirs())
+            val preferencesPrefix = "archive_cancel_${UUID.randomUUID()}"
+
+            val sourceContext =
+                contextWithDirectories(
+                    baseContext,
+                    File(workDirectory, "source-files"),
+                    File(workDirectory, "source-cache"),
+                    "$preferencesPrefix-source",
+                )
+            val targetContext =
+                contextWithDirectories(
+                    baseContext,
+                    File(workDirectory, "target-files"),
+                    File(workDirectory, "target-cache"),
+                    "$preferencesPrefix-target",
+                )
+            val sourceTelemetry = telemetryRepository(sourceContext)
+            val targetTelemetry = telemetryRepository(targetContext)
+            val sourceDatabase = LiteDatabase(sourceContext, sourceTelemetry)
+            val targetDatabase = LiteDatabase(targetContext, targetTelemetry)
+            val whatsAppDatabase = WhatsAppDatabase(targetContext, targetTelemetry)
+            val activeDatabaseProvider = ActiveDatabaseProvider(whatsAppDatabase, targetDatabase, targetContext)
+            val targetPreferences =
+                targetContext.getSharedPreferences(ActiveDatabaseProvider.PREFS_NAME, Context.MODE_PRIVATE)
+            val messageDao = MessageDao(activeDatabaseProvider)
+            val cacheManager = CacheManager(targetContext, activeDatabaseProvider)
+            val liteModeManager =
+                LiteModeManager(
+                    targetContext,
+                    FileExtractor(targetContext, RootManager()),
+                    TextChatParser(),
+                    LiteMediaManager(),
+                    LiteDbWriter(targetDatabase),
+                    targetDatabase,
+                    targetTelemetry,
+                )
+            val analyticsRepository =
+                AnalyticsRepository(
+                    messageDao,
+                    ChatDao(activeDatabaseProvider),
+                    ContactDao(activeDatabaseProvider),
+                    cacheManager,
+                    targetDatabase,
+                    activeDatabaseProvider,
+                    liteModeManager,
+                    FilterStateHolder(),
+                    targetContext,
+                    targetTelemetry,
+                )
+
+            try {
+                // Pre-populate target Lite DB with an existing chat to verify additive cancel preserves it.
+                targetDatabase.getOrCreate().apply {
+                    execSQL(
+                        "INSERT INTO jid (_id, raw_string, server, user) " +
+                            "VALUES (1, 'existing@s.whatsapp.net', 's.whatsapp.net', 'existing')",
+                    )
+                    execSQL(
+                        "INSERT INTO chat (_id, jid_row_id, import_key, subject) VALUES (10, 1, 'existing-key', 'Existing chat')",
+                    )
+                    execSQL(
+                        "INSERT INTO message (_id, chat_row_id, timestamp, message_type, text_data) " +
+                            "VALUES (1, 10, 1700000000000, 0, 'Keep me')",
+                    )
+                }
+
+                val archiveId = UUID.randomUUID()
+                val imagePath = ArchivePaths.localPathFor(archiveId, 1, "WhatsApp Images/photo.jpg")
+                val audioPath = ArchivePaths.localPathFor(archiveId, 2, "WhatsApp Audio/voice.opus")
+
+                sourceDatabase.getOrCreate().apply {
+                    execSQL(
+                        "INSERT INTO jid (_id, raw_string, server, user) " +
+                            "VALUES (1, 'incoming@s.whatsapp.net', 's.whatsapp.net', 'incoming')",
+                    )
+                    execSQL(
+                        "INSERT INTO chat (_id, jid_row_id, import_key, subject) VALUES (20, 1, 'incoming-key', 'Incoming chat')",
+                    )
+                    execSQL(
+                        "INSERT INTO message (_id, chat_row_id, timestamp, message_type, text_data) " +
+                            "VALUES (30, 20, 1700000001000, 1, 'Photo')",
+                    )
+                    execSQL(
+                        "INSERT INTO message (_id, chat_row_id, timestamp, message_type, text_data) " +
+                            "VALUES (31, 20, 1700000002000, 3, 'Audio')",
+                    )
+                    execSQL(
+                        "INSERT INTO message_media (message_row_id, file_path, mime_type, file_size) VALUES (?, ?, ?, ?)",
+                        arrayOf(30, imagePath, "image/jpeg", 3),
+                    )
+                    execSQL(
+                        "INSERT INTO message_media (message_row_id, file_path, mime_type, file_size) VALUES (?, ?, ?, ?)",
+                        arrayOf(31, audioPath, "audio/ogg", 3),
+                    )
+                }
+
+                val mediaVolume1 =
+                    createMediaVolume(
+                        workDirectory = workDirectory,
+                        archiveId = archiveId,
+                        index = 1,
+                        entries = mapOf("WhatsApp Images/photo.jpg" to byteArrayOf(1, 2, 3)),
+                    )
+                val mediaVolume2 =
+                    createMediaVolume(
+                        workDirectory = workDirectory,
+                        archiveId = archiveId,
+                        index = 2,
+                        entries = mapOf("WhatsApp Audio/voice.opus" to byteArrayOf(4, 5, 6)),
+                    )
+                val snapshot = LiteCoreExporter(sourceDatabase).export(File(workDirectory, "core-snapshot"))
+                val coreFile = File(workDirectory, "cancel-core.chatstat")
+                val manifest =
+                    ArchiveManifest(
+                        formatVersion = ArchiveHeader.CURRENT_FORMAT_VERSION,
+                        archiveId = archiveId.toString(),
+                        createdAtMs = 1L,
+                        appVersionName = "instrumentation",
+                        appVersionCode = 1,
+                        source = ArchiveSource.LITE,
+                        liteSchemaVersion = 1,
+                        counts = snapshot.counts,
+                        volumes =
+                            listOf(
+                                ArchiveVolumeInfo(ArchiveVolumeRole.CORE, 0, coreFile.name, 0L),
+                                ArchiveVolumeInfo(ArchiveVolumeRole.MEDIA, 1, mediaVolume1.name, mediaVolume1.length(), entries = 1),
+                                ArchiveVolumeInfo(ArchiveVolumeRole.MEDIA, 2, mediaVolume2.name, mediaVolume2.length(), entries = 1),
+                            ),
+                    )
+                FileOutputStream(coreFile).use { output ->
+                    ArchiveCoreBuilder(
+                        sourceContext,
+                        BadgeUnlockStore(sourceContext),
+                        SenderColorOverrideStore(sourceContext),
+                    ).write(
+                        output = output,
+                        header = ArchiveHeader(role = ArchiveVolumeRole.CORE, volumeIndex = 0, archiveId = archiveId),
+                        manifest = manifest,
+                        snapshot = snapshot,
+                    )
+                }
+
+                val coreInstaller =
+                    ArchiveCoreInstaller(
+                        context = targetContext,
+                        liteDatabase = targetDatabase,
+                        badgeUnlockStore = BadgeUnlockStore(targetContext),
+                        senderColorOverrideStore = SenderColorOverrideStore(targetContext),
+                        streamFactory = PlainArchiveStreamFactory,
+                        pcArchiveTransferClient = PcArchiveTransferClient(),
+                    )
+                val mediaInstaller =
+                    ArchiveMediaInstaller(targetContext, PlainArchiveStreamFactory, PcArchiveTransferClient())
+                val additiveImporter =
+                    ArchiveAdditiveImporter(
+                        targetDatabase,
+                        coreInstaller,
+                        BadgeUnlockStore(targetContext),
+                        SenderColorOverrideStore(targetContext),
+                    )
+                val importer =
+                    ArchiveImporter(
+                        targetContext,
+                        coreInstaller,
+                        additiveImporter,
+                        mediaInstaller,
+                        targetDatabase,
+                        analyticsRepository,
+                        PcArchiveTransferClient(),
+                    )
+
+                val group = importer.scan(listOf(coreFile, mediaVolume1, mediaVolume2).map(Uri::fromFile)).single()
+                var importJob: Job? = null
+                importJob =
+                    launch {
+                        importer.importGroup(
+                            group = group,
+                            replaceExistingLite = false,
+                            onProgress = { progress ->
+                                if (progress.stage == ArchiveImportStage.MEDIA && progress.currentVolumeIndex == 2) {
+                                    importJob?.cancel(CancellationException("Cancelled during media volume 2"))
+                                }
+                            },
+                        )
+                    }
+                importJob.join()
+                assertTrue(importJob.isCancelled)
+
+                val archiveRoot = File(targetContext.filesDir, "lite_media/lite_archive_$archiveId")
+                assertFalse(archiveRoot.exists())
+                assertEquals(1L, scalarCount(targetDatabase.getOrCreate(), "SELECT COUNT(*) FROM chat"))
+                assertEquals(1L, scalarCount(targetDatabase.getOrCreate(), "SELECT COUNT(*) FROM message"))
             } finally {
                 sourceDatabase.close()
                 targetDatabase.close()

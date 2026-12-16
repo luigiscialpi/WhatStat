@@ -75,6 +75,11 @@ class ArchiveCoreInstaller
                 prepareCoreOnIo(volume, passphrase, onProgress)
             }
 
+        internal suspend fun commitPreparedCore(prepared: PreparedArchiveCore): ArchiveManifest =
+            withContext(Dispatchers.IO) {
+                commitPreparedCoreOnIo(prepared)
+            }
+
         internal fun discardPrepared(prepared: PreparedArchiveCore) {
             if (prepared.stagingRoot.exists() && !prepared.stagingRoot.deleteRecursively()) {
                 throw IOException("Unable to clean temporary archive import files")
@@ -93,6 +98,10 @@ class ArchiveCoreInstaller
             }
 
             val prepared = prepareCoreOnIo(volume, passphrase, onProgress)
+            return commitPreparedCoreOnIo(prepared)
+        }
+
+        private suspend fun commitPreparedCoreOnIo(prepared: PreparedArchiveCore): ArchiveManifest {
             var preserveStagingRoot = false
             var operationFailure: Exception? = null
             try {

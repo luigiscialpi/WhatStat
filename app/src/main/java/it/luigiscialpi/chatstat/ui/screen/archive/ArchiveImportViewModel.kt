@@ -45,6 +45,7 @@ class ArchiveImportViewModel
     ) : ViewModel() {
         private val mutableState = MutableStateFlow(ArchiveImportScreenState())
         val state: StateFlow<ArchiveImportScreenState> = mutableState.asStateFlow()
+        private var lastImportFromPhone = false
 
         init {
             viewModelScope.launch {
@@ -155,7 +156,12 @@ class ArchiveImportViewModel
                 ArchiveImportStatus.publish(
                     ArchiveImportJobState.Running(
                         archiveId = awaiting.prompt.archiveId,
-                        progress = ArchiveImportProgress(percent = null, stage = ArchiveImportStage.CORE),
+                        progress =
+                            ArchiveImportProgress(
+                                percent = null,
+                                stage = ArchiveImportStage.CORE,
+                                fromPhone = lastImportFromPhone,
+                            ),
                     ),
                 )
             }
@@ -164,6 +170,15 @@ class ArchiveImportViewModel
         /** Annulla prima di qualsiasi modifica: il servizio scarta lo staging e il Lite resta com'e'. */
         fun cancelChatDecisions() {
             ArchiveImportStatus.cancelDecisions()
+        }
+
+        fun cancelImport() {
+            runCatching {
+                val intent =
+                    Intent(context, ArchiveImportService::class.java)
+                        .setAction(ArchiveImportService.ACTION_CANCEL)
+                context.startService(intent)
+            }
         }
 
         fun consumeCompletion() {
@@ -179,6 +194,8 @@ class ArchiveImportViewModel
             group: ArchiveImportGroup,
             replaceExistingLite: Boolean,
         ) {
+            val fromPhone = group.volumes.firstOrNull()?.source is ArchiveVolumeSource.Saf
+            lastImportFromPhone = fromPhone
             ArchiveImportStatus.reset()
             mutableState.update {
                 it.copy(
@@ -190,6 +207,7 @@ class ArchiveImportViewModel
                                     percent = null,
                                     stage = ArchiveImportStage.SCANNING,
                                     totalVolumes = group.volumes.size,
+                                    fromPhone = fromPhone,
                                 ),
                         ),
                     error = null,

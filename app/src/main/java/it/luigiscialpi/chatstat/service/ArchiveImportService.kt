@@ -43,9 +43,12 @@ class ArchiveImportService : Service() {
     }
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var importJob: Job? = null
+    private var importingFromPhone = false
+    private var userCancelled = false
 
     companion object {
         const val ACTION_START = "it.luigiscialpi.chatstat.action.ARCHIVE_IMPORT_START"
+        const val ACTION_CANCEL = "it.luigiscialpi.chatstat.action.ARCHIVE_IMPORT_CANCEL"
         const val EXTRA_URIS = "archive_import_uris"
         const val EXTRA_ARCHIVE_ID = "archive_import_id"
         const val EXTRA_REPLACE_LITE = "archive_import_replace_lite"
@@ -78,9 +81,22 @@ class ArchiveImportService : Service() {
         flags: Int,
         startId: Int,
     ): Int {
-        if (intent?.action != ACTION_START) {
-            stopSelfResult(startId)
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_CANCEL -> {
+                if (ArchiveImportStatus.cancelDecisions()) {
+                    return START_NOT_STICKY
+                }
+                if (importingFromPhone && importJob?.isActive == true) {
+                    userCancelled = true
+                    importJob?.cancel(CancellationException("Archive import cancelled by user"))
+                }
+                return START_NOT_STICKY
+            }
+            ACTION_START -> Unit
+            else -> {
+                stopSelfResult(startId)
+                return START_NOT_STICKY
+            }
         }
         if (importJob?.isActive == true) return START_NOT_STICKY
 
@@ -116,6 +132,8 @@ class ArchiveImportService : Service() {
         val totalVolumes =
             intent.getIntExtra(EXTRA_TOTAL_VOLUMES, uriStrings?.size ?: 0)
                 .coerceAtLeast(0)
+        importingFromPhone = hasUris
+        userCancelled = false
         startForeground(
             NOTIFICATION_ID,
             buildNotification(
@@ -123,6 +141,7 @@ class ArchiveImportService : Service() {
                     percent = null,
                     stage = ArchiveImportStage.SCANNING,
                     totalVolumes = totalVolumes,
+                    fromPhone = hasUris,
                 ),
             ),
         )
@@ -134,6 +153,7 @@ class ArchiveImportService : Service() {
                         percent = null,
                         stage = ArchiveImportStage.SCANNING,
                         totalVolumes = totalVolumes,
+                        fromPhone = hasUris,
                     ),
             ),
         )
@@ -165,9 +185,13 @@ class ArchiveImportService : Service() {
                 } catch (e: ArchiveImportCancelledException) {
                     ArchiveImportStatus.reset()
                 } catch (e: CancellationException) {
-                    ArchiveImportStatus.publish(
-                        ArchiveImportJobState.Failed(IOException("Archive import was cancelled", e)),
-                    )
+                    if (userCancelled) {
+                        ArchiveImportStatus.reset()
+                    } else {
+                        ArchiveImportStatus.publish(
+                            ArchiveImportJobState.Failed(IOException("Archive import was cancelled", e)),
+                        )
+                    }
                     throw e
                 } catch (e: Exception) {
                     val frames =
@@ -210,8 +234,9 @@ class ArchiveImportService : Service() {
 
     private fun publishProgress(
         archiveId: UUID,
-        progress: ArchiveImportProgress,
+        update: ArchiveImportProgress,
     ) {
+        val progress = update.copy(fromPhone = importingFromPhone)
         ArchiveImportStatus.publish(
             ArchiveImportJobState.Running(
                 archiveId = archiveId,

@@ -33,6 +33,14 @@ class ArchiveMediaInstaller
             passphrase: CharArray? = null,
             onProgress: (Float?) -> Unit = {},
         ) {
+            importVolumeTracked(volume, passphrase, onProgress)
+        }
+
+        internal suspend fun importVolumeTracked(
+            volume: ArchiveVolumeDocument,
+            passphrase: CharArray? = null,
+            onProgress: (Float?) -> Unit = {},
+        ): List<File> {
             val coroutineContext = currentCoroutineContext()
             coroutineContext.ensureActive()
             val header = volume.header
@@ -130,7 +138,7 @@ class ArchiveMediaInstaller
                 } ?: throw IOException("Unable to open selected archive volume")
 
                 onProgress(null)
-                installStagedFiles(
+                return installStagedFiles(
                     stagingFiles = stagingFiles,
                     archiveRoot = archiveRoot,
                     volumeIndex = header.volumeIndex,
@@ -146,19 +154,26 @@ class ArchiveMediaInstaller
             archiveRoot: File,
             volumeIndex: Int,
             stagedZip: File,
-        ) {
+        ): List<File> {
             val coroutineContext = currentCoroutineContext()
             coroutineContext.ensureActive()
+            val installed = mutableListOf<File>()
             stagingFiles.walkTopDown().filter(File::isFile).forEach { stagedFile ->
                 val relativePath = stagedFile.relativeTo(stagingFiles).invariantSeparatorsPath
                 val target = resolveInside(File(archiveRoot, "files"), relativePath)
                 ensureDirectory(requireNotNull(target.parentFile))
+                val isNew = !target.exists()
                 moveFile(stagedFile, target)
+                if (isNew) installed += target
             }
 
             val mediaDirectory = File(archiveRoot, "media")
             ensureDirectory(mediaDirectory)
-            moveFile(stagedZip, File(mediaDirectory, "$volumeIndex.zip"))
+            val targetZip = File(mediaDirectory, "$volumeIndex.zip")
+            val isNewZip = !targetZip.exists()
+            moveFile(stagedZip, targetZip)
+            if (isNewZip) installed += targetZip
+            return installed
         }
 
         private fun normalizedEntryName(entry: ZipEntry): String {

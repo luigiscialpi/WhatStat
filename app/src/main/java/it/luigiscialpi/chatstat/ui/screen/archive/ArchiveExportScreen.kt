@@ -279,7 +279,10 @@ fun ArchiveExportScreen(
                     }
                 }
                 if (running != null) {
-                    ExportProgressCard(progress = running.progress)
+                    ExportProgressCard(
+                        progress = running.progress,
+                        onCancel = viewModel::cancelExport,
+                    )
                 }
                 Button(
                     onClick = {
@@ -309,7 +312,10 @@ fun ArchiveExportScreen(
 }
 
 @Composable
-private fun ExportProgressCard(progress: ArchiveExportProgress) {
+private fun ExportProgressCard(
+    progress: ArchiveExportProgress,
+    onCancel: () -> Unit,
+) {
     val label =
         when (progress.stage) {
             ArchiveExportStage.PLANNING ->
@@ -372,6 +378,14 @@ private fun ExportProgressCard(progress: ArchiveExportProgress) {
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            if (progress.toPhone && progress.stage != ArchiveExportStage.COMPLETE) {
+                OutlinedButton(
+                    onClick = onCancel,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.cancel))
+                }
             }
         }
     }

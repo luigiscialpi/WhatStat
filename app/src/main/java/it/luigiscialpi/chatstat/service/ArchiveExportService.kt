@@ -21,19 +21,23 @@ import it.luigiscialpi.chatstat.data.archive.ArchiveExporter
 import it.luigiscialpi.chatstat.data.archive.ArchiveJobStore
 import it.luigiscialpi.chatstat.data.archive.ArchiveMediaPlanner
 import it.luigiscialpi.chatstat.data.archive.ArchivePassphraseHolder
+import it.luigiscialpi.chatstat.data.archive.ArchiveVolumeRole
 import it.luigiscialpi.chatstat.data.archive.MediaPacker
 import it.luigiscialpi.chatstat.data.archive.PcArchiveExportTarget
 import it.luigiscialpi.chatstat.data.archive.PcArchiveTransferClient
 import it.luigiscialpi.chatstat.data.archive.PhoneFolderExportTarget
+import it.luigiscialpi.chatstat.data.archive.archiveVolumeFileName
 import it.luigiscialpi.chatstat.data.archive.buildArchiveExportSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
@@ -63,6 +67,7 @@ class ArchiveExportService : Service() {
     private var exportJob: Job? = null
     private var currentArchiveId: String? = null
     private var exportingToPhone = false
+    private var userCancelled = false
     private var confirmationDeferred: CompletableDeferred<Boolean>? = null
 
     companion object {
@@ -103,7 +108,12 @@ class ArchiveExportService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_CANCEL -> {
-                confirmationDeferred?.complete(false)
+                if (confirmationDeferred != null) {
+                    confirmationDeferred?.complete(false)
+                } else if (exportingToPhone && exportJob?.isActive == true) {
+                    userCancelled = true
+                    exportJob?.cancel(CancellationException("Archive export cancelled by user"))
+                }
                 return START_NOT_STICKY
             }
             ACTION_START -> Unit
@@ -143,6 +153,7 @@ class ArchiveExportService : Service() {
             ),
         )
         archiveJobStore.updateStatus(archiveId.toString(), ArchiveExportJobStatus.RUNNING)
+        userCancelled = false
         exportingToPhone = archiveJobStore.load(archiveId.toString()).destinationTreeUri != null
         ArchiveExportStatus.publish(
             ArchiveExportJobState.Running(
@@ -151,6 +162,7 @@ class ArchiveExportService : Service() {
                     ArchiveExportProgress(
                         stage = ArchiveExportStage.PLANNING,
                         percent = null,
+                        toPhone = exportingToPhone,
                     ),
             ),
         )
@@ -261,10 +273,17 @@ class ArchiveExportService : Service() {
                         )
                     }
                 } catch (e: CancellationException) {
-                    archiveIdValue?.let {
-                        archiveJobStore.updateStatus(it, ArchiveExportJobStatus.INTERRUPTED)
+                    if (userCancelled) {
+                        withContext(NonCancellable) {
+                            cleanupCancelledPhoneExport(archiveIdValue, archiveId)
+                        }
+                        ArchiveExportStatus.reset()
+                    } else {
+                        archiveIdValue?.let {
+                            archiveJobStore.updateStatus(it, ArchiveExportJobStatus.INTERRUPTED)
+                        }
+                        ArchiveExportStatus.publish(ArchiveExportJobState.Interrupted(archiveId))
                     }
-                    ArchiveExportStatus.publish(ArchiveExportJobState.Interrupted(archiveId))
                     throw e
                 } catch (e: Exception) {
                     archiveJobStore.updateStatus(archiveId.toString(), ArchiveExportJobStatus.INTERRUPTED)
@@ -302,6 +321,24 @@ class ArchiveExportService : Service() {
         exportJob?.cancel()
         serviceScope.cancel()
         notificationManager.cancel(NOTIFICATION_ID)
+    }
+
+    private suspend fun cleanupCancelledPhoneExport(
+        archiveIdValue: String,
+        archiveId: UUID,
+    ) {
+        withContext(Dispatchers.IO) {
+            val job = runCatching { archiveJobStore.load(archiveIdValue) }.getOrNull()
+            val folder = job?.destinationTreeUri
+            if (folder != null) {
+                val target = PhoneFolderExportTarget(applicationContext, Uri.parse(folder))
+                job.completedVolumes.forEach { volume ->
+                    target.deleteVolume(volume.fileName)
+                }
+                target.deleteVolume(archiveVolumeFileName(archiveId, ArchiveVolumeRole.CORE, 0))
+            }
+            runCatching { archiveJobStore.delete(archiveIdValue) }
+        }
     }
 
     private fun publishProgress(update: ArchiveExportProgress) {
