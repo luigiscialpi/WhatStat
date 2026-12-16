@@ -665,6 +665,7 @@
     <string name="archive_import_pc_error_integrity">Verifikasi SHA-256 volume PC gagal. Periksa koneksi lalu coba lagi.</string>
     <string name="archive_export_title">Ekspor arsip ChatStat</string>
     <string name="archive_export_entry">Ekspor arsip</string>
+    <string name="export_chat">Ekspor chat</string>
     <string name="archive_export_intro">Pilih apa yang akan diekspor, lalu tempat menyimpannya: folder di ponsel ini atau PC Anda.</string>
     <string name="archive_export_requirements_title">Sebelum ekspor</string>
     <string name="archive_export_requirement_receiver">Mulai penerima ChatStat di PC. Pilih folder tujuan.</string>

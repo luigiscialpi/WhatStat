@@ -688,6 +688,7 @@
     <string name="archive_export_delete_message">Se elimina el progreso guardado. Los archivos ya escritos en la carpeta o en el PC no se borran.</string>
     <string name="archive_export_delete_title">¿Eliminar la exportación interrumpida?</string>
     <string name="archive_export_entry">Exportar archivo</string>
+    <string name="export_chat">Exportar chat</string>
     <string name="archive_export_error_blocked">El receptor bloqueó esta sesión tras demasiados intentos de vinculación.</string>
     <string name="archive_export_error_code">Introduce el código de vinculación de 8 dígitos que aparece en el PC.</string>
     <string name="archive_export_error_conflict">Otro volumen ya ocupa este espacio del archivo.</string>

@@ -686,6 +686,7 @@
     <string name="archive_export_delete_message">Der gespeicherte Fortschritt wird entfernt. Bereits in den Ordner oder auf den PC geschriebene Dateien werden nicht gelöscht.</string>
     <string name="archive_export_delete_title">Unterbrochenen Export löschen?</string>
     <string name="archive_export_entry">Archiv exportieren</string>
+    <string name="export_chat">Chat exportieren</string>
     <string name="archive_export_error_blocked">Der Empfänger hat diese Sitzung nach zu vielen Kopplungsversuchen gesperrt.</string>
     <string name="archive_export_error_code">Geben Sie den auf dem PC angezeigten 8-stelligen Kopplungscode ein.</string>
     <string name="archive_export_error_conflict">Ein anderes Volume belegt bereits diesen Archivplatz.</string>

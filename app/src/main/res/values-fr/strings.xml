@@ -685,6 +685,7 @@
     <string name="archive_export_delete_message">La progression enregistrée est supprimée. Les fichiers déjà écrits dans le dossier ou sur le PC sont conservés.</string>
     <string name="archive_export_delete_title">Supprimer l’exportation interrompue ?</string>
     <string name="archive_export_entry">Exporter l\'archive</string>
+    <string name="export_chat">Exporter la discussion</string>
     <string name="archive_export_error_blocked">Le récepteur a bloqué cette session après trop de tentatives d’association.</string>
     <string name="archive_export_error_code">Saisissez le code d’association à 8 chiffres affiché sur le PC.</string>
     <string name="archive_export_error_conflict">Un autre volume utilise déjà cet emplacement d’archive.</string>

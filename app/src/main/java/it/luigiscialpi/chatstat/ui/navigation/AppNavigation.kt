@@ -35,6 +35,7 @@ import androidx.navigation.navArgument
 import androidx.navigation.navigation
 import it.luigiscialpi.chatstat.BuildConfig
 import it.luigiscialpi.chatstat.R
+import it.luigiscialpi.chatstat.data.archive.ArchiveSource
 import it.luigiscialpi.chatstat.data.repository.WhatsAppRepository
 import it.luigiscialpi.chatstat.migration.isLegacyAppInstalled
 import it.luigiscialpi.chatstat.migration.isPackageInstalled
@@ -92,7 +93,17 @@ sealed class Screen(val route: String) {
 
     data object ArchiveImport : Screen("archive_import")
 
-    data object ArchiveExport : Screen("archive_export")
+    data object ArchiveExport : Screen("archive_export?chatId={chatId}&source={source}") {
+        fun createRoute(
+            chatId: Long? = null,
+            source: ArchiveSource? = null,
+        ): String =
+            if (chatId == null || source == null) {
+                "archive_export"
+            } else {
+                "archive_export?chatId=$chatId&source=${source.name}"
+            }
+    }
 
     data object ChatDetail : Screen("chat_detail/{chatId}") {
         fun createRoute(chatId: Long) = "chat_detail/$chatId"
@@ -240,7 +251,22 @@ fun appNavigation(
                         },
                     )
                 }
-                composable(Screen.ArchiveExport.route) {
+                composable(
+                    route = Screen.ArchiveExport.route,
+                    arguments =
+                        listOf(
+                            navArgument("chatId") {
+                                type = NavType.StringType
+                                nullable = true
+                                defaultValue = null
+                            },
+                            navArgument("source") {
+                                type = NavType.StringType
+                                nullable = true
+                                defaultValue = null
+                            },
+                        ),
+                ) {
                     ArchiveExportScreen(
                         onNavigateBack = { navController.popBackStack() },
                     )
@@ -392,6 +418,9 @@ private fun NavGraphBuilder.rootModeGraph(
                     onNavigateBack = { navController.popBackStack() },
                     // non disponibile in Root mode
                     onImportChat = {},
+                    onExportChat = { chatId ->
+                        navController.navigate(Screen.ArchiveExport.createRoute(chatId, ArchiveSource.ROOT))
+                    },
                     onAllChatsDeleted = {},
                     showNativeAds = areAdsEnabled,
                 )
@@ -528,6 +557,9 @@ private fun NavGraphBuilder.liteModeGraph(
                     },
                     onMergeChat = { chatId ->
                         navController.navigate(Screen.LiteSetupAdd.createMergeRoute(chatId))
+                    },
+                    onExportChat = { chatId ->
+                        navController.navigate(Screen.ArchiveExport.createRoute(chatId, ArchiveSource.LITE))
                     },
                     onAllChatsDeleted = {
                         navController.navigate(Screen.Setup.route) {

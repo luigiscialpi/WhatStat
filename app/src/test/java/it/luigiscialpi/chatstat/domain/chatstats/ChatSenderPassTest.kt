@@ -59,7 +59,14 @@ class ChatSenderPassTest {
                         id = index,
                         fromMe = if (random.nextInt(100) < 3) null else random.nextInt(2),
                         sender = senders.random(random),
-                        timestamp = if (roll < 3) null else if (roll < 5) 0L else now,
+                        timestamp =
+                            if (roll < 3) {
+                                null
+                            } else if (roll < 5) {
+                                0L
+                            } else {
+                                now
+                            },
                     )
                 }.shuffled(random)
             val chatJids = if (iteration % 5 == 0) Jids(null, jids.raw, jids.real) else jids

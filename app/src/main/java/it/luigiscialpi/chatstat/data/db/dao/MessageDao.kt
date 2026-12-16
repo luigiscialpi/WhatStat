@@ -14,7 +14,6 @@ import it.luigiscialpi.chatstat.data.db.model.LinkStat
 import it.luigiscialpi.chatstat.data.db.model.MediaStat
 import it.luigiscialpi.chatstat.data.db.model.MediaTable
 import it.luigiscialpi.chatstat.data.db.model.MediaTypeStat
-import it.luigiscialpi.chatstat.data.db.model.SenderStat
 import it.luigiscialpi.chatstat.data.db.model.StickerStat
 import it.luigiscialpi.chatstat.data.db.model.UserEmojiStat
 import it.luigiscialpi.chatstat.data.db.model.WordFrequency

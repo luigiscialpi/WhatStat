@@ -632,6 +632,7 @@
 
     <string name="archive_export_title">Esporta archivio ChatStat</string>
     <string name="archive_export_entry">Esporta archivio</string>
+    <string name="export_chat">Esporta chat</string>
     <string name="archive_export_intro">Scegli cosa esportare, poi dove salvarlo: in una cartella del telefono o sul PC.</string>
     <string name="archive_export_requirements_title">Prima dell\'esportazione</string>
     <string name="archive_export_requirement_receiver">Avvia il ricevitore ChatStat sul PC. Scegli una cartella di destinazione.</string>

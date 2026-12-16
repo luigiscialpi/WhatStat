@@ -684,6 +684,7 @@
     <string name="archive_export_delete_message">Kaydedilen ilerleme silinir. Klasöre veya bilgisayara yazılmış dosyalar silinmez.</string>
     <string name="archive_export_delete_title">Yarıda kalan dışa aktarma silinsin mi?</string>
     <string name="archive_export_entry">Arşivi dışa aktar</string>
+    <string name="export_chat">Sohbeti dışa aktar</string>
     <string name="archive_export_error_blocked">Alıcı, çok fazla eşleştirme denemesinden sonra bu oturumu engelledi.</string>
     <string name="archive_export_error_code">PC’de gösterilen 8 haneli eşleştirme kodunu girin.</string>
     <string name="archive_export_error_conflict">Bu arşiv yuvası başka bir birim tarafından kullanılıyor.</string>

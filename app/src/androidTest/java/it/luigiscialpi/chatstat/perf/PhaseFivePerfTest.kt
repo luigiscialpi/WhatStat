@@ -134,73 +134,73 @@ class PhaseFivePerfTest {
 
         val sendersSql =
             """
-                SELECT
-                    CASE
-                        WHEN m.from_me = 1 THEN 'me@s.whatsapp.net'
-                        WHEN real_jid.raw_string IS NOT NULL THEN real_jid.raw_string
-                        WHEN sender_jid.raw_string IS NOT NULL THEN sender_jid.raw_string
-                        ELSE COALESCE(chat_jid.raw_string, 'unknown')
-                    END AS canonical_jid,
-                    CASE
-                        WHEN m.from_me = 1 THEN 'Tu'
-                        WHEN real_jid.raw_string IS NOT NULL THEN real_jid.raw_string
-                        WHEN sender_jid.raw_string IS NOT NULL THEN sender_jid.raw_string
-                        ELSE COALESCE(chat_jid.raw_string, 'Sconosciuto')
-                    END AS sender_name,
-                    COUNT(*) AS msg_count
-                FROM message m
-                LEFT JOIN jid sender_jid ON m.sender_jid_row_id = sender_jid._id AND m.sender_jid_row_id > 0
-                LEFT JOIN jid_map jm ON jm.lid_row_id = sender_jid._id
-                LEFT JOIN jid real_jid ON real_jid._id = jm.jid_row_id
-                LEFT JOIN chat c ON m.chat_row_id = c._id
-                LEFT JOIN jid chat_jid ON c.jid_row_id = chat_jid._id
-                WHERE m.chat_row_id = ? AND m.message_type NOT IN (7, 15, 90)$joinedFilter
-                GROUP BY canonical_jid
-                ORDER BY msg_count DESC
+            SELECT
+                CASE
+                    WHEN m.from_me = 1 THEN 'me@s.whatsapp.net'
+                    WHEN real_jid.raw_string IS NOT NULL THEN real_jid.raw_string
+                    WHEN sender_jid.raw_string IS NOT NULL THEN sender_jid.raw_string
+                    ELSE COALESCE(chat_jid.raw_string, 'unknown')
+                END AS canonical_jid,
+                CASE
+                    WHEN m.from_me = 1 THEN 'Tu'
+                    WHEN real_jid.raw_string IS NOT NULL THEN real_jid.raw_string
+                    WHEN sender_jid.raw_string IS NOT NULL THEN sender_jid.raw_string
+                    ELSE COALESCE(chat_jid.raw_string, 'Sconosciuto')
+                END AS sender_name,
+                COUNT(*) AS msg_count
+            FROM message m
+            LEFT JOIN jid sender_jid ON m.sender_jid_row_id = sender_jid._id AND m.sender_jid_row_id > 0
+            LEFT JOIN jid_map jm ON jm.lid_row_id = sender_jid._id
+            LEFT JOIN jid real_jid ON real_jid._id = jm.jid_row_id
+            LEFT JOIN chat c ON m.chat_row_id = c._id
+            LEFT JOIN jid chat_jid ON c.jid_row_id = chat_jid._id
+            WHERE m.chat_row_id = ? AND m.message_type NOT IN (7, 15, 90)$joinedFilter
+            GROUP BY canonical_jid
+            ORDER BY msg_count DESC
             """.trimIndent()
         val startersSql =
             """
+            SELECT
+                CASE
+                    WHEN from_me = 1 THEN 'me@s.whatsapp.net'
+                    WHEN real_jid IS NOT NULL THEN real_jid
+                    WHEN sender_jid IS NOT NULL THEN sender_jid
+                    ELSE COALESCE(chat_jid, 'unknown')
+                END AS starter_jid,
+                COUNT(*) AS starter_count
+            FROM (
                 SELECT
-                    CASE
-                        WHEN from_me = 1 THEN 'me@s.whatsapp.net'
-                        WHEN real_jid IS NOT NULL THEN real_jid
-                        WHEN sender_jid IS NOT NULL THEN sender_jid
-                        ELSE COALESCE(chat_jid, 'unknown')
-                    END AS starter_jid,
-                    COUNT(*) AS starter_count
-                FROM (
-                    SELECT
-                        m.from_me,
-                        CASE WHEN m.sender_jid_row_id > 0 THEN sj.raw_string ELSE NULL END AS sender_jid,
-                        CASE WHEN m.sender_jid_row_id > 0 THEN rj.raw_string ELSE NULL END AS real_jid,
-                        cj.raw_string AS chat_jid,
-                        m.timestamp,
-                        LAG(m.timestamp) OVER (ORDER BY m.timestamp, m._id) AS prev_timestamp
-                    FROM message m
-                    LEFT JOIN jid sj ON m.sender_jid_row_id = sj._id AND m.sender_jid_row_id > 0
-                    LEFT JOIN jid_map jm ON jm.lid_row_id = sj._id
-                    LEFT JOIN jid rj ON rj._id = jm.jid_row_id
-                    LEFT JOIN chat c ON m.chat_row_id = c._id
-                    LEFT JOIN jid cj ON c.jid_row_id = cj._id
-                    WHERE m.chat_row_id = ? AND m.message_type NOT IN (7, 15, 90) $bareFilter
-                )
-                WHERE prev_timestamp IS NULL
-                   OR (timestamp - prev_timestamp) > 10800000
-                GROUP BY starter_jid
-                ORDER BY starter_count DESC
+                    m.from_me,
+                    CASE WHEN m.sender_jid_row_id > 0 THEN sj.raw_string ELSE NULL END AS sender_jid,
+                    CASE WHEN m.sender_jid_row_id > 0 THEN rj.raw_string ELSE NULL END AS real_jid,
+                    cj.raw_string AS chat_jid,
+                    m.timestamp,
+                    LAG(m.timestamp) OVER (ORDER BY m.timestamp, m._id) AS prev_timestamp
+                FROM message m
+                LEFT JOIN jid sj ON m.sender_jid_row_id = sj._id AND m.sender_jid_row_id > 0
+                LEFT JOIN jid_map jm ON jm.lid_row_id = sj._id
+                LEFT JOIN jid rj ON rj._id = jm.jid_row_id
+                LEFT JOIN chat c ON m.chat_row_id = c._id
+                LEFT JOIN jid cj ON c.jid_row_id = cj._id
+                WHERE m.chat_row_id = ? AND m.message_type NOT IN (7, 15, 90) $bareFilter
+            )
+            WHERE prev_timestamp IS NULL
+               OR (timestamp - prev_timestamp) > 10800000
+            GROUP BY starter_jid
+            ORDER BY starter_count DESC
             """.trimIndent()
         val responseSql =
             """
-                SELECT AVG(response_time) FROM (
-                    SELECT
-                        timestamp - LAG(timestamp) OVER (ORDER BY timestamp, _id) AS response_time,
-                        from_me,
-                        LAG(from_me) OVER (ORDER BY timestamp, _id) AS prev_from_me
-                    FROM message
-                    WHERE chat_row_id = ? AND message_type NOT IN (7, 15, 90)$bareFilter
-                )
-                WHERE prev_from_me IS NOT NULL AND from_me != prev_from_me
-                  AND response_time > 0 AND response_time < 86400000
+            SELECT AVG(response_time) FROM (
+                SELECT
+                    timestamp - LAG(timestamp) OVER (ORDER BY timestamp, _id) AS response_time,
+                    from_me,
+                    LAG(from_me) OVER (ORDER BY timestamp, _id) AS prev_from_me
+                FROM message
+                WHERE chat_row_id = ? AND message_type NOT IN (7, 15, 90)$bareFilter
+            )
+            WHERE prev_from_me IS NOT NULL AND from_me != prev_from_me
+              AND response_time > 0 AND response_time < 86400000
             """.trimIndent()
 
         val senders =

@@ -73,7 +73,7 @@ fun AppScaffold(
                         }
                     },
                     onNavigateToArchiveExport = {
-                        navController.navigate(Screen.ArchiveExport.route) {
+                        navController.navigate(Screen.ArchiveExport.createRoute()) {
                             launchSingleTop = true
                         }
                     },

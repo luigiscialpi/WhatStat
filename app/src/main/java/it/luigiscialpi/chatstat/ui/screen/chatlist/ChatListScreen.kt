@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -81,6 +82,7 @@ fun ChatListScreen(
     onNavigateBack: () -> Unit,
     onImportChat: () -> Unit = {},
     onMergeChat: (Long) -> Unit = {},
+    onExportChat: (Long) -> Unit = {},
     onAllChatsDeleted: () -> Unit = {},
     showNativeAds: Boolean = false,
 ) {
@@ -212,6 +214,7 @@ fun ChatListScreen(
                                     importTimestamp = chat.importTimestamp,
                                     isLiteMode = isLiteMode,
                                     onMerge = { onMergeChat(chat.chatId) },
+                                    onExport = { onExportChat(chat.chatId) },
                                     onDelete = { chatToDelete = chat },
                                     onRename = { chatToRename = chat },
                                     onClick = { onChatSelected(chat.chatId) },
@@ -350,6 +353,7 @@ private fun ChatListItem(
     importTimestamp: Long? = null,
     isLiteMode: Boolean = false,
     onMerge: () -> Unit = {},
+    onExport: () -> Unit = {},
     onDelete: () -> Unit = {},
     onRename: () -> Unit = {},
     onClick: () -> Unit,
@@ -369,7 +373,7 @@ private fun ChatListItem(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = if (isLiteMode) 4.dp else 16.dp),
+                    .padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (!isLiteMode) {
@@ -465,21 +469,28 @@ private fun ChatListItem(
                 )
             }
 
-            // Destra: azioni in Lite mode, pill conteggio in Root mode
-            if (isLiteMode) {
-                var menuExpanded by remember { mutableStateOf(false) }
-                Box {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(
-                            Icons.Outlined.MoreVert,
-                            contentDescription = stringResource(R.string.chat_actions_menu_desc),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                    ) {
+            var menuExpanded by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(
+                        Icons.Outlined.MoreVert,
+                        contentDescription = stringResource(R.string.chat_actions_menu_desc),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.export_chat)) },
+                        leadingIcon = { Icon(Icons.Outlined.Upload, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onExport()
+                        },
+                    )
+                    if (isLiteMode) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.merge_zip_into_chat)) },
                             leadingIcon = {
@@ -520,21 +531,6 @@ private fun ChatListItem(
                             },
                         )
                     }
-                }
-            } else {
-                Box(
-                    modifier =
-                        Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        "%,d".format(messageCount),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
                 }
             }
         }

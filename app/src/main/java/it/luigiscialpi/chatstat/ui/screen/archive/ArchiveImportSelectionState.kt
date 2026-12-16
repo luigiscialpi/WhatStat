@@ -124,8 +124,7 @@ internal data class ArchiveImportSelectionState(
     fun setConflictChoice(
         chatId: Long,
         choice: ArchiveImportChatChoice,
-    ): ArchiveImportSelectionState =
-        copy(conflictChoices = conflictChoices + (chatId to choice))
+    ): ArchiveImportSelectionState = copy(conflictChoices = conflictChoices + (chatId to choice))
 
     fun toSelection(): ArchiveImportSelection {
         val acceptedIds = acceptedChatIds()

@@ -686,6 +686,7 @@
     <string name="archive_export_delete_message">Progresul salvat este șters. Fișierele deja scrise în dosar sau pe PC nu sunt șterse.</string>
     <string name="archive_export_delete_title">Ștergi exportul întrerupt?</string>
     <string name="archive_export_entry">Exportă arhiva</string>
+    <string name="export_chat">Exportă conversația</string>
     <string name="archive_export_error_blocked">Receptorul a blocat această sesiune după prea multe încercări de asociere.</string>
     <string name="archive_export_error_code">Introdu codul de asociere din 8 cifre afișat pe PC.</string>
     <string name="archive_export_error_conflict">Un alt volum folosește deja acest slot al arhivei.</string>

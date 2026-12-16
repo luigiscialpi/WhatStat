@@ -665,6 +665,7 @@
     <string name="archive_import_pc_error_integrity">ДК томының SHA-256 тексеруі өтпеді. Қосылымды тексеріп, қайталап көріңіз.</string>
     <string name="archive_export_title">ChatStat архивін экспорттау</string>
     <string name="archive_export_entry">Мұрағатты экспорттау</string>
+    <string name="export_chat">Чатты экспорттау</string>
     <string name="archive_export_intro">Алдымен нені экспорттайтынын, содан кейін қайда сақтайтынын таңдаңыз: телефондағы қалтаға немесе компьютерге.</string>
     <string name="archive_export_requirements_title">Экспорт алдында</string>
     <string name="archive_export_requirement_receiver">PC-де ChatStat қабылдағышын іске қосып, мақсатты қалтаны таңдаңыз.</string>

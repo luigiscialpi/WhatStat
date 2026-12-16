@@ -3,6 +3,7 @@ package it.luigiscialpi.chatstat.ui.screen.archive
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -49,7 +50,14 @@ class ArchiveExportViewModel
         @ApplicationContext private val context: Context,
         private val archiveMediaPlanner: ArchiveMediaPlanner,
         private val archiveJobStore: ArchiveJobStore,
+        private val savedStateHandle: SavedStateHandle,
     ) : ViewModel() {
+        private val initialChatId = savedStateHandle.get<String>("chatId")?.toLongOrNull()
+        private val requestedSourceName = savedStateHandle.get<String>("source")
+        private val requestedSource =
+            requestedSourceName?.let { sourceName ->
+                ArchiveSource.entries.firstOrNull { it.name == sourceName }
+            }
         private val mutableState =
             MutableStateFlow(
                 ArchiveExportScreenState(
@@ -81,14 +89,25 @@ class ArchiveExportViewModel
             }
             viewModelScope.launch {
                 val sources = archiveMediaPlanner.availableSources()
-                val source = sources.firstOrNull()
+                val source =
+                    if (requestedSourceName == null) {
+                        sources.firstOrNull()
+                    } else {
+                        requestedSource?.takeIf { it in sources }
+                    }
                 mutableState.update {
                     it.copy(
                         availableSources = sources,
                         selectedSource = source,
                     )
                 }
-                source?.let(::startLoadingChats)
+                source?.let {
+                    startLoadingChats(
+                        source = it,
+                        preselectedChatId = initialChatId,
+                        selectAllWhenUnspecified = requestedSourceName == null,
+                    )
+                }
                 refreshResumableJobs()
             }
         }
@@ -373,12 +392,23 @@ class ArchiveExportViewModel
             mutableState.update { it.copy(error = null) }
         }
 
-        private fun startLoadingChats(source: ArchiveSource) {
+        private fun startLoadingChats(
+            source: ArchiveSource,
+            preselectedChatId: Long? = null,
+            selectAllWhenUnspecified: Boolean = true,
+        ) {
             loadChatsJob?.cancel()
-            loadChatsJob = viewModelScope.launch { loadChats(source) }
+            loadChatsJob =
+                viewModelScope.launch {
+                    loadChats(source, preselectedChatId, selectAllWhenUnspecified)
+                }
         }
 
-        private suspend fun loadChats(source: ArchiveSource) {
+        private suspend fun loadChats(
+            source: ArchiveSource,
+            preselectedChatId: Long?,
+            selectAllWhenUnspecified: Boolean,
+        ) {
             try {
                 val chats = archiveMediaPlanner.getChats(source)
                 mutableState.update { current ->
@@ -387,7 +417,12 @@ class ArchiveExportViewModel
                     } else {
                         current.copy(
                             chats = chats,
-                            selectedChatIds = chats.map(ChatListItem::chatId).toSet(),
+                            selectedChatIds =
+                                initialExportChatSelection(
+                                    chatIds = chats.map(ChatListItem::chatId),
+                                    preselectedChatId = preselectedChatId,
+                                    selectAllWhenUnspecified = selectAllWhenUnspecified,
+                                ),
                         )
                     }
                 }
@@ -521,3 +556,14 @@ data class ArchiveExportUiError(
     val requiredBytes: Long? = null,
     val availableBytes: Long? = null,
 )
+
+internal fun initialExportChatSelection(
+    chatIds: Collection<Long>,
+    preselectedChatId: Long?,
+    selectAllWhenUnspecified: Boolean,
+): Set<Long> =
+    when {
+        selectAllWhenUnspecified -> chatIds.toSet()
+        preselectedChatId == null -> emptySet()
+        else -> chatIds.filterTo(mutableSetOf()) { it == preselectedChatId }
+    }

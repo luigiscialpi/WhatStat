@@ -663,6 +663,7 @@
     <string name="archive_import_pc_error_integrity">PC वॉल्यूम का SHA-256 सत्यापन विफल हुआ। कनेक्शन जाँचकर फिर कोशिश करें।</string>
     <string name="archive_export_title">ChatStat आर्काइव एक्सपोर्ट करें</string>
     <string name="archive_export_entry">आर्काइव एक्सपोर्ट करें</string>
+    <string name="export_chat">चैट एक्सपोर्ट करें</string>
     <string name="archive_export_intro">पहले चुनें कि क्या एक्सपोर्ट करना है, फिर कहाँ सहेजना है: इस फ़ोन के किसी फ़ोल्डर में या PC पर।</string>
     <string name="archive_export_requirements_title">एक्सपोर्ट से पहले</string>
     <string name="archive_export_requirement_receiver">PC पर ChatStat रिसीवर शुरू करें। गंतव्य फ़ोल्डर चुनें।</string>

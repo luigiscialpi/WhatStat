@@ -630,6 +630,7 @@
 
     <string name="archive_export_title">Export ChatStat archive</string>
     <string name="archive_export_entry">Export archive</string>
+    <string name="export_chat">Export chat</string>
     <string name="archive_export_intro">Choose what to export, then where to save it: a folder on this phone or your PC.</string>
     <string name="archive_export_requirements_title">Before export</string>
     <string name="archive_export_requirement_receiver">Start the ChatStat receiver on the PC. Choose a destination folder.</string>

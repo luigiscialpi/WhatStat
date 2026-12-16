@@ -94,7 +94,8 @@ class ArchiveImportSelectionTest {
                         arrayOf(videoPath),
                     )
                     db.execSQL(
-                        "INSERT INTO addon_message_media (_id, message_row_id, addon_message_index, chat_row_id, file_path, mime_type, file_size) " +
+                        "INSERT INTO addon_message_media " +
+                            "(_id, message_row_id, addon_message_index, chat_row_id, file_path, mime_type, file_size) " +
                             "VALUES (1, 102, 0, 10, ?, 'audio/ogg', 300)",
                         arrayOf(addonAudioPath),
                     )

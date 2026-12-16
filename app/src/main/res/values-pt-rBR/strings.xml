@@ -684,6 +684,7 @@
     <string name="archive_export_delete_message">O progresso salvo é removido. Os arquivos já gravados na pasta ou no PC não são excluídos.</string>
     <string name="archive_export_delete_title">Excluir exportação interrompida?</string>
     <string name="archive_export_entry">Exportar arquivo</string>
+    <string name="export_chat">Exportar conversa</string>
     <string name="archive_export_error_blocked">O receptor bloqueou esta sessão após muitas tentativas de pareamento.</string>
     <string name="archive_export_error_code">Digite o código de pareamento de 8 dígitos exibido no PC.</string>
     <string name="archive_export_error_conflict">Outro volume já ocupa este espaço do arquivo.</string>
