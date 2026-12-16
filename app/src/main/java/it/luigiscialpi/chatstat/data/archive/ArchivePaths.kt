@@ -40,6 +40,38 @@ object ArchivePaths {
         return listOf("$archiveFolder/", "$ZIP_SCHEME$archiveFolder/")
     }
 
+    data class ArchiveLocalMediaTarget(
+        val volumeIndex: Int?,
+        val entryName: String,
+    )
+
+    fun parseLocalPath(
+        archiveId: UUID,
+        localPath: String,
+    ): ArchiveLocalMediaTarget? {
+        val archiveFolder = archiveFolderName(archiveId)
+        val physicalPrefix = "$archiveFolder/files/"
+        if (localPath.startsWith(physicalPrefix)) {
+            val entryName = localPath.removePrefix(physicalPrefix)
+            return if (isValidEntryName(entryName)) {
+                ArchiveLocalMediaTarget(volumeIndex = null, entryName = entryName)
+            } else {
+                null
+            }
+        }
+        val zipUri = decodeLiteZipMediaUri(localPath) ?: return null
+        val zipPrefix = "$archiveFolder/media/"
+        val zipSuffix = ".zip"
+        if (!zipUri.archivePath.startsWith(zipPrefix) || !zipUri.archivePath.endsWith(zipSuffix)) return null
+        val indexString = zipUri.archivePath.removePrefix(zipPrefix).removeSuffix(zipSuffix)
+        val volumeIndex = indexString.toIntOrNull()?.takeIf { it > 0 } ?: return null
+        return if (isValidEntryName(zipUri.entryName)) {
+            ArchiveLocalMediaTarget(volumeIndex = volumeIndex, entryName = zipUri.entryName)
+        } else {
+            null
+        }
+    }
+
     fun isPhysicalMedia(entryName: String): Boolean {
         val extension = entryName.substringAfterLast('/').substringAfterLast('.', "").lowercase()
         return extension in physicalMediaExtensions
@@ -55,6 +87,14 @@ object ArchivePaths {
             "Archive entry name contains an invalid path segment"
         }
     }
+
+    private fun isValidEntryName(entryName: String): Boolean =
+        entryName.isNotEmpty() &&
+            !entryName.startsWith('/') &&
+            '\\' !in entryName &&
+            '\u0000' !in entryName &&
+            '|' !in entryName &&
+            entryName.split('/').none { it.isEmpty() || it == "." || it == ".." }
 
     private fun encodeZipEntryName(entryName: String): String =
         entryName

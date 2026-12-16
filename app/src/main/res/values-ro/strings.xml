@@ -775,4 +775,23 @@
     <string name="archive_import_pc_guide_step2">Conectează telefonul prin USB, activează depanarea USB și autorizează computerul. În receptor, alege folderul care conține deja fișierele .chatstat și pornește-l.</string>
     <string name="archive_import_pc_guide_step3">Introdu portul și codul afișate pe PC, apoi caută arhivele.</string>
     <string name="archive_import_passphrase_disclosure">Fraza secretă este folosită doar pentru acest import și nu este salvată.</string>
+    <string name="archive_import_choose_selection">Alege ce se importa...</string>
+    <string name="archive_import_select_title">Alege ce se importa</string>
+    <string name="archive_import_select_media_title">Tipuri media</string>
+    <string name="archive_import_select_media_chip">%1$s (%2$d)</string>
+    <string name="archive_import_select_messages_only">Fara media selectate: se importa doar mesajele.</string>
+    <string name="archive_import_select_chats_title">Conversatii de importat</string>
+    <string name="archive_import_select_all">Toate</string>
+    <string name="archive_import_select_none">Niciuna</string>
+    <string name="archive_import_select_existing_badge">Deja pe dispozitiv</string>
+    <string name="archive_import_select_choose_action">Alege o actiune pentru aceasta conversatie</string>
+    <string name="archive_import_select_estimate_note">Estimare bazata pe intregul arhiv.</string>
+    <string name="archive_import_select_summary_media">Media estimate: %1$s</string>
+    <string name="archive_import_select_start">Porneste importul</string>
+    <string name="archive_import_select_empty_hint">Selecteaza cel putin o conversatie pentru a continua.</string>
+    <string name="archive_import_skipped_media">Volume media omise prin alegere: %1$s</string>
+    <plurals name="archive_import_select_summary_chats">
+        <item quantity="one">1 conversatie selectata</item>
+        <item quantity="other">%1$d conversatii selectate</item>
+    </plurals>
 </resources>

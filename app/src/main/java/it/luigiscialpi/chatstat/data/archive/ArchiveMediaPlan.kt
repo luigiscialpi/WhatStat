@@ -124,16 +124,7 @@ object ArchiveMediaPlanBuilder {
         )
     }
 
-    fun mediaType(media: MediaStat): ArchiveMediaType {
-        val mimeType = media.mimeType.lowercase()
-        val extension = media.filePath.substringAfterLast('.', "").lowercase()
-        return when {
-            mimeType.startsWith("image/") || extension in IMAGE_EXTENSIONS -> ArchiveMediaType.IMAGE
-            mimeType.startsWith("video/") || extension in VIDEO_EXTENSIONS -> ArchiveMediaType.VIDEO
-            mimeType.startsWith("audio/") || extension in AUDIO_EXTENSIONS -> ArchiveMediaType.AUDIO
-            else -> ArchiveMediaType.OTHER
-        }
-    }
+    fun mediaType(media: MediaStat): ArchiveMediaType = classifyMediaType(media.mimeType, media.filePath)
 
     private fun allocateEntryName(
         originalName: String,
@@ -193,7 +184,4 @@ object ArchiveMediaPlanBuilder {
             )
     }
 
-    private val IMAGE_EXTENSIONS = setOf("bmp", "gif", "heic", "jpeg", "jpg", "png", "webp")
-    private val VIDEO_EXTENSIONS = setOf("3gp", "avi", "m4v", "mkv", "mov", "mp4", "webm")
-    private val AUDIO_EXTENSIONS = setOf("aac", "m4a", "mp3", "ogg", "opus", "wav")
 }

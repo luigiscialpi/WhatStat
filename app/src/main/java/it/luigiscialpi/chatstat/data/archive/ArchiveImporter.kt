@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.Cursor
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.system.Os
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
 import it.luigiscialpi.chatstat.data.lite.LiteDatabase
@@ -112,11 +113,16 @@ class ArchiveImporter
             replaceExistingLite: Boolean,
             passphrase: CharArray? = null,
             resolveChatDecisions: ArchiveChatDecisionResolver? = null,
+            selectionResolver: ArchiveImportSelectionResolver? = null,
             onProgress: (ArchiveImportProgress) -> Unit = {},
         ): ArchiveImportResult =
             withContext(Dispatchers.IO) {
                 val coroutineContext = currentCoroutineContext()
                 validateGroup(group.archiveId, group.volumes)
+                if (selectionResolver != null) {
+                    require(!replaceExistingLite) { "Selective import is only supported in additive mode" }
+                    require(group.core != null) { "Selective import requires the core archive volume" }
+                }
                 if (group.volumes.any { it.header.encrypted } &&
                     (passphrase == null || passphrase.isEmpty())
                 ) {
@@ -129,6 +135,7 @@ class ArchiveImporter
                 val archiveMediaRoot = File(File(context.filesDir, "lite_media"), "lite_archive_${group.archiveId}")
                 val archiveRootExistedBefore = archiveMediaRoot.exists()
                 val installedMediaFiles = mutableListOf<File>()
+                val replacedMediaFiles = mutableListOf<ReplacedMediaFile>()
                 var preparedReplaceCore: PreparedArchiveCore? = null
                 var preparedAdditive: PreparedAdditiveImport? = null
                 var coreImported = false
@@ -177,7 +184,13 @@ class ArchiveImporter
                                 prepared.manifest
                             } else {
                                 val prepared =
-                                    additiveImporter.prepareWithDecisions(volume, passphrase, resolveChatDecisions) { percent ->
+                                    additiveImporter.prepareWithDecisions(
+                                        volume = volume,
+                                        passphrase = passphrase,
+                                        resolver = resolveChatDecisions,
+                                        selectionResolver = selectionResolver,
+                                        hasMediaVolumes = mediaVolumes.isNotEmpty(),
+                                    ) { percent ->
                                         publishVolumeProgress(volume, ArchiveImportStage.CORE, percent)
                                     }
                                 preparedAdditive = prepared
@@ -195,18 +208,31 @@ class ArchiveImporter
                         throw InvalidArchiveFile("Selected media volume is not listed in the core manifest")
                     }
 
+                    val mediaFilter = preparedAdditive?.mediaFilter
                     val importedMediaIndices = mutableListOf<Int>()
+                    val skippedMediaIndices = mutableListOf<Int>()
                     mediaVolumes.forEach { volume ->
                         coroutineContext.ensureActive()
+                        if (mediaFilter != null && mediaFilter.allowedEntryNames.isEmpty()) {
+                            skippedMediaIndices += volume.header.volumeIndex
+                            return@forEach
+                        }
                         publishVolumeProgress(
                             volume,
                             ArchiveImportStage.MEDIA,
                             if (volume.sizeBytes != null && volume.sizeBytes > 0L) 0f else null,
                         )
-                        installedMediaFiles +=
-                            mediaInstaller.importVolumeTracked(volume, passphrase) { percent ->
+                        val mediaResult =
+                            mediaInstaller.importVolumeWithBackup(
+                                volume = volume,
+                                passphrase = passphrase,
+                                allowedEntryNames = mediaFilter?.allowedEntryNames,
+                                expectedBytes = mediaFilter?.estimatedBytes,
+                            ) { percent ->
                                 publishVolumeProgress(volume, ArchiveImportStage.MEDIA, percent)
                             }
+                        installedMediaFiles += mediaResult.createdFiles
+                        replacedMediaFiles += mediaResult.replacedFiles
                         importedMediaIndices += volume.header.volumeIndex
                     }
 
@@ -265,9 +291,12 @@ class ArchiveImporter
                         archiveId = group.archiveId,
                         coreImported = coreImported,
                         importedMediaVolumeIndices = importedMediaIndices,
-                        missingMediaVolumeIndices = manifest?.missingMediaVolumeIndices(importedMediaIndices).orEmpty(),
+                        missingMediaVolumeIndices =
+                            manifest?.missingMediaVolumeIndices(importedMediaIndices + skippedMediaIndices).orEmpty(),
                         liteModeReady = liteModeReady,
                         freedMediaBytes = cleanup.freedBytes,
+                        skippedMediaVolumeIndices = skippedMediaIndices,
+                        mediaFilteredByUser = mediaFilter != null,
                     )
                 } catch (e: Exception) {
                     operationFailure = e
@@ -277,7 +306,14 @@ class ArchiveImporter
                         preparedReplaceCore?.let { runCatching { coreInstaller.discardPrepared(it) } }
                         preparedAdditive?.let { runCatching { additiveImporter.discardPrepared(it) } }
                         if (!committed) {
-                            rollbackMediaFiles(archiveMediaRoot, archiveRootExistedBefore, installedMediaFiles)
+                            rollbackMediaFiles(
+                                archiveMediaRoot = archiveMediaRoot,
+                                archiveRootExistedBefore = archiveRootExistedBefore,
+                                installedFiles = installedMediaFiles,
+                                replacedFiles = replacedMediaFiles,
+                            )
+                        } else {
+                            replacedMediaFiles.forEach { it.backupRoot.deleteRecursively() }
                         }
                         if (dataChanged &&
                             !importNotified &&
@@ -298,7 +334,17 @@ class ArchiveImporter
             archiveMediaRoot: File,
             archiveRootExistedBefore: Boolean,
             installedFiles: List<File>,
+            replacedFiles: List<ReplacedMediaFile>,
         ) {
+            replacedFiles.forEach { replaced ->
+                if (replaced.backup.isFile) {
+                    runCatching {
+                        if (replaced.target.exists()) replaced.target.delete()
+                        Os.rename(replaced.backup.absolutePath, replaced.target.absolutePath)
+                    }
+                }
+                replaced.backupRoot.deleteRecursively()
+            }
             if (!archiveRootExistedBefore) {
                 archiveMediaRoot.deleteRecursively()
                 return

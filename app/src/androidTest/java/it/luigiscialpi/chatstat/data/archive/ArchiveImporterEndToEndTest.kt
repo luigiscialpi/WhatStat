@@ -596,6 +596,267 @@ class ArchiveImporterEndToEndTest {
             }
         }
 
+    @Test
+    fun selectiveImportFiltersChatsAndMediaTypesAndSkipsMessagesOnlyVolumes() =
+        runBlocking {
+            val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
+            val workDirectory = File(baseContext.cacheDir, "archive_selective_${UUID.randomUUID()}")
+            assertTrue(workDirectory.mkdirs())
+            val preferencesPrefix = "archive_selective_${UUID.randomUUID()}"
+
+            val sourceContext =
+                contextWithDirectories(
+                    baseContext,
+                    File(workDirectory, "source-files"),
+                    File(workDirectory, "source-cache"),
+                    "$preferencesPrefix-source",
+                )
+            val targetContext =
+                contextWithDirectories(
+                    baseContext,
+                    File(workDirectory, "target-files"),
+                    File(workDirectory, "target-cache"),
+                    "$preferencesPrefix-target",
+                )
+            val sourceTelemetry = telemetryRepository(sourceContext)
+            val targetTelemetry = telemetryRepository(targetContext)
+            val sourceDatabase = LiteDatabase(sourceContext, sourceTelemetry)
+            val targetDatabase = LiteDatabase(targetContext, targetTelemetry)
+            val whatsAppDatabase = WhatsAppDatabase(targetContext, targetTelemetry)
+            val activeDatabaseProvider = ActiveDatabaseProvider(whatsAppDatabase, targetDatabase, targetContext)
+            val targetPreferences =
+                targetContext.getSharedPreferences(ActiveDatabaseProvider.PREFS_NAME, Context.MODE_PRIVATE)
+            val messageDao = MessageDao(activeDatabaseProvider)
+            val cacheManager = CacheManager(targetContext, activeDatabaseProvider)
+            val liteModeManager =
+                LiteModeManager(
+                    targetContext,
+                    FileExtractor(targetContext, RootManager()),
+                    TextChatParser(),
+                    LiteMediaManager(),
+                    LiteDbWriter(targetDatabase),
+                    targetDatabase,
+                    targetTelemetry,
+                )
+            val analyticsRepository =
+                AnalyticsRepository(
+                    messageDao,
+                    ChatDao(activeDatabaseProvider),
+                    ContactDao(activeDatabaseProvider),
+                    cacheManager,
+                    targetDatabase,
+                    activeDatabaseProvider,
+                    liteModeManager,
+                    FilterStateHolder(),
+                    targetContext,
+                    targetTelemetry,
+                )
+
+            try {
+                val archiveId = UUID.randomUUID()
+                val imagePath = ArchivePaths.localPathFor(archiveId, 1, "WhatsApp Images/photo.jpg")
+                val audioPath = ArchivePaths.localPathFor(archiveId, 2, "WhatsApp Audio/voice.opus")
+                val docPath = ArchivePaths.localPathFor(archiveId, 2, "WhatsApp Documents/doc.pdf")
+
+                sourceDatabase.getOrCreate().apply {
+                    execSQL(
+                        "INSERT INTO jid (_id, raw_string, server, user) " +
+                            "VALUES (1, 'kept@s.whatsapp.net', 's.whatsapp.net', 'kept')",
+                    )
+                    execSQL(
+                        "INSERT INTO jid (_id, raw_string, server, user) " +
+                            "VALUES (2, 'excluded@s.whatsapp.net', 's.whatsapp.net', 'excluded')",
+                    )
+                    execSQL(
+                        "INSERT INTO chat (_id, jid_row_id, import_key, subject) VALUES (20, 1, 'kept-key', 'Kept chat')",
+                    )
+                    execSQL(
+                        "INSERT INTO chat (_id, jid_row_id, import_key, subject) VALUES (21, 2, 'excl-key', 'Excluded chat')",
+                    )
+                    execSQL(
+                        "INSERT INTO message (_id, chat_row_id, timestamp, message_type, text_data) " +
+                            "VALUES (30, 20, 1700000001000, 1, 'Photo')",
+                    )
+                    execSQL(
+                        "INSERT INTO message (_id, chat_row_id, timestamp, message_type, text_data) " +
+                            "VALUES (31, 20, 1700000002000, 3, 'Audio')",
+                    )
+                    execSQL(
+                        "INSERT INTO message (_id, chat_row_id, timestamp, message_type, text_data) " +
+                            "VALUES (32, 21, 1700000003000, 9, 'Doc')",
+                    )
+                    execSQL(
+                        "INSERT INTO message_media (message_row_id, file_path, mime_type, file_size) VALUES (?, ?, ?, ?)",
+                        arrayOf(30, imagePath, "image/jpeg", 3),
+                    )
+                    execSQL(
+                        "INSERT INTO message_media (message_row_id, file_path, mime_type, file_size) VALUES (?, ?, ?, ?)",
+                        arrayOf(31, audioPath, "audio/ogg", 3),
+                    )
+                    execSQL(
+                        "INSERT INTO message_media (message_row_id, file_path, mime_type, file_size) VALUES (?, ?, ?, ?)",
+                        arrayOf(32, docPath, "application/pdf", 3),
+                    )
+                }
+
+                val mediaVolume1 =
+                    createMediaVolume(
+                        workDirectory = workDirectory,
+                        archiveId = archiveId,
+                        index = 1,
+                        entries = mapOf("WhatsApp Images/photo.jpg" to byteArrayOf(1, 2, 3)),
+                    )
+                val mediaVolume2 =
+                    createMediaVolume(
+                        workDirectory = workDirectory,
+                        archiveId = archiveId,
+                        index = 2,
+                        entries =
+                            mapOf(
+                                "WhatsApp Audio/voice.opus" to byteArrayOf(4, 5, 6),
+                                "WhatsApp Documents/doc.pdf" to byteArrayOf(7, 8, 9),
+                            ),
+                    )
+                val snapshot = LiteCoreExporter(sourceDatabase).export(File(workDirectory, "core-snapshot"))
+                val coreFile = File(workDirectory, "sel-core.chatstat")
+                val manifest =
+                    ArchiveManifest(
+                        formatVersion = ArchiveHeader.CURRENT_FORMAT_VERSION,
+                        archiveId = archiveId.toString(),
+                        createdAtMs = 1L,
+                        appVersionName = "instrumentation",
+                        appVersionCode = 1,
+                        source = ArchiveSource.LITE,
+                        liteSchemaVersion = 1,
+                        counts = snapshot.counts,
+                        volumes =
+                            listOf(
+                                ArchiveVolumeInfo(ArchiveVolumeRole.CORE, 0, coreFile.name, 0L),
+                                ArchiveVolumeInfo(ArchiveVolumeRole.MEDIA, 1, mediaVolume1.name, mediaVolume1.length(), entries = 1),
+                                ArchiveVolumeInfo(ArchiveVolumeRole.MEDIA, 2, mediaVolume2.name, mediaVolume2.length(), entries = 2),
+                            ),
+                    )
+                FileOutputStream(coreFile).use { output ->
+                    ArchiveCoreBuilder(
+                        sourceContext,
+                        BadgeUnlockStore(sourceContext),
+                        SenderColorOverrideStore(sourceContext),
+                    ).write(
+                        output = output,
+                        header = ArchiveHeader(role = ArchiveVolumeRole.CORE, volumeIndex = 0, archiveId = archiveId),
+                        manifest = manifest,
+                        snapshot = snapshot,
+                    )
+                }
+
+                val coreInstaller =
+                    ArchiveCoreInstaller(
+                        context = targetContext,
+                        liteDatabase = targetDatabase,
+                        badgeUnlockStore = BadgeUnlockStore(targetContext),
+                        senderColorOverrideStore = SenderColorOverrideStore(targetContext),
+                        streamFactory = PlainArchiveStreamFactory,
+                        pcArchiveTransferClient = PcArchiveTransferClient(),
+                    )
+                val mediaInstaller =
+                    ArchiveMediaInstaller(targetContext, PlainArchiveStreamFactory, PcArchiveTransferClient())
+                val additiveImporter =
+                    ArchiveAdditiveImporter(
+                        targetDatabase,
+                        coreInstaller,
+                        BadgeUnlockStore(targetContext),
+                        SenderColorOverrideStore(targetContext),
+                    )
+                val importer =
+                    ArchiveImporter(
+                        targetContext,
+                        coreInstaller,
+                        additiveImporter,
+                        mediaInstaller,
+                        targetDatabase,
+                        analyticsRepository,
+                        PcArchiveTransferClient(),
+                    )
+
+                val group = importer.scan(listOf(coreFile, mediaVolume1, mediaVolume2).map(Uri::fromFile)).single()
+                val result =
+                    importer.importGroup(
+                        group = group,
+                        replaceExistingLite = false,
+                        selectionResolver = { prompt ->
+                            assertEquals(2, prompt.chats.size)
+                            ArchiveImportSelection(
+                                selectedChatIds = setOf(20L),
+                                mediaTypes = setOf(ArchiveMediaType.IMAGE),
+                                conflictDecisions = emptyList(),
+                            )
+                        },
+                    )
+                assertTrue(result.coreImported)
+                assertTrue(result.mediaFilteredByUser)
+                assertEquals(listOf(1, 2), result.importedMediaVolumeIndices)
+                assertTrue(result.missingMediaVolumeIndices.isEmpty())
+
+                val archiveRoot = File(targetContext.filesDir, "lite_media/lite_archive_$archiveId")
+                assertTrue(File(archiveRoot, "media/1.zip").isFile)
+                assertFalse(File(archiveRoot, "media/2.zip").exists())
+                assertFalse(File(archiveRoot, "files/WhatsApp Audio/voice.opus").exists())
+                assertEquals(1L, scalarCount(targetDatabase.getOrCreate(), "SELECT COUNT(*) FROM chat"))
+                assertEquals(2L, scalarCount(targetDatabase.getOrCreate(), "SELECT COUNT(*) FROM message"))
+                assertEquals(imagePath, analyticsRepository.getMediaFiles().single().filePath)
+
+                // Messages-only import skips all media volumes cleanly.
+                val messagesOnlyArchiveId = UUID.randomUUID()
+                val msgOnlyCore = File(workDirectory, "msg-only-core.chatstat")
+                val msgOnlyManifest =
+                    manifest.copy(
+                        archiveId = messagesOnlyArchiveId.toString(),
+                        volumes =
+                            listOf(
+                                ArchiveVolumeInfo(ArchiveVolumeRole.CORE, 0, msgOnlyCore.name, 0L),
+                                ArchiveVolumeInfo(ArchiveVolumeRole.MEDIA, 1, "m1.chatstat", 10L, entries = 1),
+                            ),
+                    )
+                FileOutputStream(msgOnlyCore).use { output ->
+                    ArchiveCoreBuilder(
+                        sourceContext,
+                        BadgeUnlockStore(sourceContext),
+                        SenderColorOverrideStore(sourceContext),
+                    ).write(
+                        output = output,
+                        header = ArchiveHeader(role = ArchiveVolumeRole.CORE, volumeIndex = 0, archiveId = messagesOnlyArchiveId),
+                        manifest = msgOnlyManifest,
+                        snapshot = snapshot,
+                    )
+                }
+                val m1 = createMediaVolume(workDirectory, messagesOnlyArchiveId, 1, mapOf("WhatsApp Images/a.jpg" to byteArrayOf(1)))
+                val msgOnlyGroup = importer.scan(listOf(msgOnlyCore, m1).map(Uri::fromFile)).single()
+                val msgOnlyResult =
+                    importer.importGroup(
+                        group = msgOnlyGroup,
+                        replaceExistingLite = false,
+                        selectionResolver = { prompt ->
+                            ArchiveImportSelection(
+                                selectedChatIds = setOf(21L),
+                                mediaTypes = emptySet(),
+                                conflictDecisions = emptyList(),
+                            )
+                        },
+                    )
+                assertTrue(msgOnlyResult.coreImported)
+                assertEquals(listOf(1), msgOnlyResult.skippedMediaVolumeIndices)
+                assertTrue(msgOnlyResult.missingMediaVolumeIndices.isEmpty())
+                assertFalse(File(targetContext.filesDir, "lite_media/lite_archive_$messagesOnlyArchiveId").exists())
+            } finally {
+                sourceDatabase.close()
+                targetDatabase.close()
+                targetPreferences.edit().clear().commit()
+                baseContext.deleteSharedPreferences("$preferencesPrefix-source_${ActiveDatabaseProvider.PREFS_NAME}")
+                baseContext.deleteSharedPreferences("$preferencesPrefix-target_${ActiveDatabaseProvider.PREFS_NAME}")
+                workDirectory.deleteRecursively()
+            }
+        }
+
     private fun createMediaVolume(
         workDirectory: File,
         archiveId: UUID,

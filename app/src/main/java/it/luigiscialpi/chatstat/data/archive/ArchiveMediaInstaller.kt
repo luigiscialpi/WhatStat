@@ -13,10 +13,22 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
+
+internal data class ReplacedMediaFile(
+    val target: File,
+    val backup: File,
+    val backupRoot: File,
+)
+
+internal data class InstalledMediaResult(
+    val createdFiles: List<File>,
+    val replacedFiles: List<ReplacedMediaFile>,
+)
 
 @Singleton
 class ArchiveMediaInstaller
@@ -33,14 +45,31 @@ class ArchiveMediaInstaller
             passphrase: CharArray? = null,
             onProgress: (Float?) -> Unit = {},
         ) {
-            importVolumeTracked(volume, passphrase, onProgress)
+            importVolumeTracked(volume, passphrase, onProgress = onProgress)
         }
 
         internal suspend fun importVolumeTracked(
             volume: ArchiveVolumeDocument,
             passphrase: CharArray? = null,
+            allowedEntryNames: Set<String>? = null,
+            expectedBytes: Long? = null,
             onProgress: (Float?) -> Unit = {},
-        ): List<File> {
+        ): List<File> =
+            importVolumeWithBackup(
+                volume = volume,
+                passphrase = passphrase,
+                allowedEntryNames = allowedEntryNames,
+                expectedBytes = expectedBytes,
+                onProgress = onProgress,
+            ).createdFiles
+
+        internal suspend fun importVolumeWithBackup(
+            volume: ArchiveVolumeDocument,
+            passphrase: CharArray? = null,
+            allowedEntryNames: Set<String>? = null,
+            expectedBytes: Long? = null,
+            onProgress: (Float?) -> Unit = {},
+        ): InstalledMediaResult {
             val coroutineContext = currentCoroutineContext()
             coroutineContext.ensureActive()
             val header = volume.header
@@ -48,7 +77,13 @@ class ArchiveMediaInstaller
                 throw InvalidArchiveFile("Media volume has an invalid role")
             }
 
-            ArchiveStorageGuard(context.filesDir).requireSpace(volume.sizeBytes ?: 0L)
+            val requiredSpace =
+                if (allowedEntryNames != null && expectedBytes != null) {
+                    minOf(volume.sizeBytes ?: expectedBytes, expectedBytes)
+                } else {
+                    volume.sizeBytes ?: 0L
+                }
+            ArchiveStorageGuard(context.filesDir).requireSpace(requiredSpace)
 
             val mediaRoot = File(context.filesDir, "lite_media")
             val archiveRoot = File(mediaRoot, "lite_archive_${header.archiveId}")
@@ -63,7 +98,14 @@ class ArchiveMediaInstaller
             ensureDirectory(stagingMedia)
 
             try {
-                val stagedZip = File(stagingMedia, "${header.volumeIndex}.zip")
+                val stagedZipFile = File(stagingMedia, "${header.volumeIndex}.zip")
+                val writtenZipEntryNames = mutableSetOf<String>()
+                var mediaZip: ZipOutputStream? =
+                    if (allowedEntryNames == null) {
+                        ZipOutputStream(FileOutputStream(stagedZipFile), Charsets.UTF_8).apply { setLevel(0) }
+                    } else {
+                        null
+                    }
                 val seenEntries = mutableSetOf<String>()
                 var entryCount = 0
 
@@ -79,9 +121,8 @@ class ArchiveMediaInstaller
                         )
 
                     try {
-                        ZipInputStream(NonClosingInputStream(payload), Charsets.UTF_8).use { archiveZip ->
-                            ZipOutputStream(FileOutputStream(stagedZip), Charsets.UTF_8).use { mediaZip ->
-                                mediaZip.setLevel(0)
+                        try {
+                            ZipInputStream(NonClosingInputStream(payload), Charsets.UTF_8).use { archiveZip ->
                                 while (true) {
                                     coroutineContext.ensureActive()
                                     val entry = archiveZip.nextEntry ?: break
@@ -95,6 +136,10 @@ class ArchiveMediaInstaller
                                         throw InvalidArchiveFile("Media volume contains a duplicate entry")
                                     }
                                     if (entry.isDirectory) {
+                                        archiveZip.closeEntry()
+                                        continue
+                                    }
+                                    if (allowedEntryNames != null && entryName !in allowedEntryNames) {
                                         archiveZip.closeEntry()
                                         continue
                                     }
@@ -114,13 +159,19 @@ class ArchiveMediaInstaller
                                             }
                                             copied
                                         } else {
-                                            mediaZip.putNextEntry(
+                                            val zipOut =
+                                                mediaZip
+                                                    ?: ZipOutputStream(FileOutputStream(stagedZipFile), Charsets.UTF_8)
+                                                        .apply { setLevel(0) }
+                                                        .also { mediaZip = it }
+                                            zipOut.putNextEntry(
                                                 ZipEntry(entryName).apply {
                                                     if (entry.time >= 0L) time = entry.time
                                                 },
                                             )
-                                            val copied = copyEntry(archiveZip, mediaZip)
-                                            mediaZip.closeEntry()
+                                            val copied = copyEntry(archiveZip, zipOut)
+                                            zipOut.closeEntry()
+                                            writtenZipEntryNames += entryName
                                             copied
                                         }
 
@@ -130,6 +181,8 @@ class ArchiveMediaInstaller
                                     }
                                 }
                             }
+                        } finally {
+                            mediaZip?.close()
                         }
                         drainArchivePayload(payload)
                     } finally {
@@ -140,9 +193,12 @@ class ArchiveMediaInstaller
                 onProgress(null)
                 return installStagedFiles(
                     stagingFiles = stagingFiles,
+                    stagingMedia = stagingMedia,
                     archiveRoot = archiveRoot,
                     volumeIndex = header.volumeIndex,
-                    stagedZip = stagedZip,
+                    stagedZip = stagedZipFile.takeIf { mediaZip != null },
+                    writtenZipEntryNames = writtenZipEntryNames,
+                    mergeExistingZip = allowedEntryNames != null,
                 )
             } finally {
                 stagingRoot.deleteRecursively()
@@ -151,29 +207,98 @@ class ArchiveMediaInstaller
 
         private suspend fun installStagedFiles(
             stagingFiles: File,
+            stagingMedia: File,
             archiveRoot: File,
             volumeIndex: Int,
-            stagedZip: File,
-        ): List<File> {
+            stagedZip: File?,
+            writtenZipEntryNames: Set<String>,
+            mergeExistingZip: Boolean,
+        ): InstalledMediaResult {
             val coroutineContext = currentCoroutineContext()
             coroutineContext.ensureActive()
-            val installed = mutableListOf<File>()
+            val created = mutableListOf<File>()
+            val replaced = mutableListOf<ReplacedMediaFile>()
             stagingFiles.walkTopDown().filter(File::isFile).forEach { stagedFile ->
                 val relativePath = stagedFile.relativeTo(stagingFiles).invariantSeparatorsPath
                 val target = resolveInside(File(archiveRoot, "files"), relativePath)
                 ensureDirectory(requireNotNull(target.parentFile))
                 val isNew = !target.exists()
                 moveFile(stagedFile, target)
-                if (isNew) installed += target
+                if (isNew) created += target
             }
 
-            val mediaDirectory = File(archiveRoot, "media")
-            ensureDirectory(mediaDirectory)
-            val targetZip = File(mediaDirectory, "$volumeIndex.zip")
-            val isNewZip = !targetZip.exists()
-            moveFile(stagedZip, targetZip)
-            if (isNewZip) installed += targetZip
-            return installed
+            if (stagedZip != null) {
+                val mediaDirectory = File(archiveRoot, "media")
+                ensureDirectory(mediaDirectory)
+                val targetZip = File(mediaDirectory, "$volumeIndex.zip")
+                if (mergeExistingZip && targetZip.exists()) {
+                    val mergedZip = File(stagingMedia, "$volumeIndex.merged.zip")
+                    mergeZipFiles(
+                        existingZip = targetZip,
+                        stagedZip = stagedZip,
+                        newEntryNames = writtenZipEntryNames,
+                        outputZip = mergedZip,
+                    )
+                    val backupRoot = File(archiveRoot, ".chatstat-backup-${UUID.randomUUID()}")
+                    val backupMediaDir = File(backupRoot, "media")
+                    ensureDirectory(backupMediaDir)
+                    val backupZip = File(backupMediaDir, "$volumeIndex.zip")
+                    moveFile(targetZip, backupZip)
+                    replaced += ReplacedMediaFile(target = targetZip, backup = backupZip, backupRoot = backupRoot)
+                    moveFile(mergedZip, targetZip)
+                } else {
+                    val isNewZip = !targetZip.exists()
+                    moveFile(stagedZip, targetZip)
+                    if (isNewZip) created += targetZip
+                }
+            }
+            return InstalledMediaResult(createdFiles = created, replacedFiles = replaced)
+        }
+
+        private suspend fun mergeZipFiles(
+            existingZip: File,
+            stagedZip: File,
+            newEntryNames: Set<String>,
+            outputZip: File,
+        ) {
+            val coroutineContext = currentCoroutineContext()
+            ZipOutputStream(FileOutputStream(outputZip), Charsets.UTF_8).use { merged ->
+                merged.setLevel(0)
+                ZipFile(existingZip).use { existing ->
+                    val entries = existing.entries()
+                    while (entries.hasMoreElements()) {
+                        coroutineContext.ensureActive()
+                        val entry = entries.nextElement()
+                        if (entry.isDirectory || entry.name in newEntryNames) continue
+                        merged.putNextEntry(
+                            ZipEntry(entry.name).apply {
+                                if (entry.time >= 0L) time = entry.time
+                            },
+                        )
+                        existing.getInputStream(entry).use { input ->
+                            copyEntry(input, merged)
+                        }
+                        merged.closeEntry()
+                    }
+                }
+                ZipFile(stagedZip).use { staged ->
+                    val entries = staged.entries()
+                    while (entries.hasMoreElements()) {
+                        coroutineContext.ensureActive()
+                        val entry = entries.nextElement()
+                        if (entry.isDirectory) continue
+                        merged.putNextEntry(
+                            ZipEntry(entry.name).apply {
+                                if (entry.time >= 0L) time = entry.time
+                            },
+                        )
+                        staged.getInputStream(entry).use { input ->
+                            copyEntry(input, merged)
+                        }
+                        merged.closeEntry()
+                    }
+                }
+            }
         }
 
         private fun normalizedEntryName(entry: ZipEntry): String {

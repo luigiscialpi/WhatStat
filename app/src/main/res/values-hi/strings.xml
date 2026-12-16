@@ -773,4 +773,23 @@
     <string name="archive_import_pc_guide_step2">फ़ोन को USB से जोड़ें, USB डीबगिंग चालू करें और कंप्यूटर को अनुमति दें। रिसीवर में पहले से .chatstat फ़ाइलों वाला फ़ोल्डर चुनें और रिसीवर शुरू करें।</string>
     <string name="archive_import_pc_guide_step3">PC पर दिखाया गया पोर्ट और पेयरिंग कोड दर्ज करें, फिर आर्काइव खोजें।</string>
     <string name="archive_import_passphrase_disclosure">पासफ़्रेज़ केवल इस इम्पोर्ट के लिए इस्तेमाल होता है और सेव नहीं किया जाता।</string>
+    <string name="archive_import_choose_selection">चुनें कि क्या इम्पोर्ट करना है...</string>
+    <string name="archive_import_select_title">चुनें कि क्या इम्पोर्ट करना है</string>
+    <string name="archive_import_select_media_title">मीडिया प्रकार</string>
+    <string name="archive_import_select_media_chip">%1$s (%2$d)</string>
+    <string name="archive_import_select_messages_only">कोई मीडिया नहीं चुना गया: केवल संदेश इम्पोर्ट होंगे।</string>
+    <string name="archive_import_select_chats_title">इम्पोर्ट करने के लिए चैट</string>
+    <string name="archive_import_select_all">सभी</string>
+    <string name="archive_import_select_none">कोई नहीं</string>
+    <string name="archive_import_select_existing_badge">डिवाइस पर पहले से मौजूद</string>
+    <string name="archive_import_select_choose_action">इस चैट के लिए कार्रवाई चुनें</string>
+    <string name="archive_import_select_estimate_note">अनुमान पूरे संग्रह पर आधारित है।</string>
+    <string name="archive_import_select_summary_media">अनुमानित मीडिया: %1$s</string>
+    <string name="archive_import_select_start">इम्पोर्ट शुरू करें</string>
+    <string name="archive_import_select_empty_hint">जारी रखने के लिए कम से कम एक चैट चुनें।</string>
+    <string name="archive_import_skipped_media">चयन के अनुसार छोड़े गए मीडिया वॉल्यूम: %1$s</string>
+    <plurals name="archive_import_select_summary_chats">
+        <item quantity="one">1 चैट चुनी गई</item>
+        <item quantity="other">%1$d चैट चुनी गईं</item>
+    </plurals>
 </resources>

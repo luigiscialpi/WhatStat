@@ -52,6 +52,7 @@ class ArchiveImportService : Service() {
         const val EXTRA_URIS = "archive_import_uris"
         const val EXTRA_ARCHIVE_ID = "archive_import_id"
         const val EXTRA_REPLACE_LITE = "archive_import_replace_lite"
+        const val EXTRA_CHOOSE_SELECTION = "archive_import_choose_selection"
         const val EXTRA_TOTAL_VOLUMES = "archive_import_total_volumes"
         const val EXTRA_PC_PORT = "archive_import_pc_port"
         const val EXTRA_PC_PAIRING_CODE = "archive_import_pc_pairing_code"
@@ -83,7 +84,7 @@ class ArchiveImportService : Service() {
     ): Int {
         when (intent?.action) {
             ACTION_CANCEL -> {
-                if (ArchiveImportStatus.cancelDecisions()) {
+                if (ArchiveImportStatus.cancelDecisions() || ArchiveImportStatus.cancelSelection()) {
                     return START_NOT_STICKY
                 }
                 if (importingFromPhone && importJob?.isActive == true) {
@@ -129,6 +130,7 @@ class ArchiveImportService : Service() {
             }
 
         val replaceExistingLite = intent.getBooleanExtra(EXTRA_REPLACE_LITE, false)
+        val chooseSelection = intent.getBooleanExtra(EXTRA_CHOOSE_SELECTION, false)
         val totalVolumes =
             intent.getIntExtra(EXTRA_TOTAL_VOLUMES, uriStrings?.size ?: 0)
                 .coerceAtLeast(0)
@@ -179,6 +181,15 @@ class ArchiveImportService : Service() {
                                 notificationManager.notify(NOTIFICATION_ID, buildWaitingNotification())
                                 ArchiveImportStatus.awaitDecisions(prompt)
                             },
+                            selectionResolver =
+                                if (chooseSelection) {
+                                    { prompt ->
+                                        notificationManager.notify(NOTIFICATION_ID, buildWaitingNotification())
+                                        ArchiveImportStatus.awaitSelection(prompt)
+                                    }
+                                } else {
+                                    null
+                                },
                             onProgress = { progress -> publishProgress(archiveId, progress) },
                         )
                     ArchiveImportStatus.publish(ArchiveImportJobState.Completed(result))

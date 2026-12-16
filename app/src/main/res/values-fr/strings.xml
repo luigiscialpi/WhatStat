@@ -774,4 +774,23 @@
     <string name="archive_import_pc_guide_step2">Connectez le téléphone par USB, activez le débogage USB et autorisez l’ordinateur. Dans le récepteur, choisissez le dossier qui contient déjà les fichiers .chatstat et démarrez-le.</string>
     <string name="archive_import_pc_guide_step3">Saisissez le port et le code affichés sur le PC, puis recherchez les archives.</string>
     <string name="archive_import_passphrase_disclosure">La phrase secrète sert uniquement à cet import et n’est pas enregistrée.</string>
+    <string name="archive_import_choose_selection">Choisir quoi importer...</string>
+    <string name="archive_import_select_title">Choisir quoi importer</string>
+    <string name="archive_import_select_media_title">Types de medias</string>
+    <string name="archive_import_select_media_chip">%1$s (%2$d)</string>
+    <string name="archive_import_select_messages_only">Aucun media selectionne : seuls les messages seront importes.</string>
+    <string name="archive_import_select_chats_title">Discussions a importer</string>
+    <string name="archive_import_select_all">Toutes</string>
+    <string name="archive_import_select_none">Aucune</string>
+    <string name="archive_import_select_existing_badge">Deja presente</string>
+    <string name="archive_import_select_choose_action">Choisir une action pour cette discussion</string>
+    <string name="archive_import_select_estimate_note">Estimation basee sur l\'archive complete.</string>
+    <string name="archive_import_select_summary_media">Medias estimes : %1$s</string>
+    <string name="archive_import_select_start">Demarrer l\'import</string>
+    <string name="archive_import_select_empty_hint">Selectionnez au moins une discussion pour continuer.</string>
+    <string name="archive_import_skipped_media">Volumes media ignores par choix : %1$s</string>
+    <plurals name="archive_import_select_summary_chats">
+        <item quantity="one">1 discussion selectionnee</item>
+        <item quantity="other">%1$d discussions selectionnees</item>
+    </plurals>
 </resources>

@@ -102,6 +102,62 @@ class ArchiveImportDecisionsTest {
         }
     }
 
+    @Test
+    fun resolveSelectionSkipsUnselectedAndValidatesAcceptedChats() {
+        val decisions =
+            ArchiveImportDecisions.resolveSelection(
+                plans = plans,
+                selection =
+                    ArchiveImportSelection(
+                        selectedChatIds = setOf(1L, 3L),
+                        mediaTypes = ArchiveMediaType.entries.toSet(),
+                        conflictDecisions = listOf(ArchiveImportChatDecision(1L, ArchiveImportChatAction.MERGE, targetChatId = 100L)),
+                    ),
+            )
+        assertEquals(
+            listOf(
+                ArchiveChatDecision(1L, ArchiveChatAction.MERGE, existingChatId = 100L),
+                ArchiveChatDecision(2L, ArchiveChatAction.SKIP),
+                ArchiveChatDecision(3L, ArchiveChatAction.ADD),
+            ),
+            decisions,
+        )
+
+        assertThrows(IOException::class.java) {
+            ArchiveImportDecisions.resolveSelection(
+                plans = plans,
+                selection =
+                    ArchiveImportSelection(
+                        selectedChatIds = emptySet(),
+                        mediaTypes = emptySet(),
+                        conflictDecisions = emptyList(),
+                    ),
+            )
+        }
+        assertThrows(IOException::class.java) {
+            ArchiveImportDecisions.resolveSelection(
+                plans = plans,
+                selection =
+                    ArchiveImportSelection(
+                        selectedChatIds = setOf(1L),
+                        mediaTypes = emptySet(),
+                        conflictDecisions = listOf(ArchiveImportChatDecision(1L, ArchiveImportChatAction.SKIP)),
+                    ),
+            )
+        }
+        assertThrows(IOException::class.java) {
+            ArchiveImportDecisions.resolveSelection(
+                plans = plans,
+                selection =
+                    ArchiveImportSelection(
+                        selectedChatIds = setOf(3L),
+                        mediaTypes = emptySet(),
+                        conflictDecisions = listOf(ArchiveImportChatDecision(1L, ArchiveImportChatAction.ADD)),
+                    ),
+            )
+        }
+    }
+
     private fun plan(
         incomingChatId: Long,
         default: ArchiveChatDefault,

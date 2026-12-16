@@ -23,6 +23,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.nio.charset.StandardCharsets
@@ -456,6 +457,111 @@ class ArchiveMediaInstallerTest {
                     add(entry.name)
                     zip.closeEntry()
                 }
+            }
+        }
+
+    @Test
+    fun filtersPhysicalAndZipEntriesAndSkipsEmptyZip() =
+        runBlocking {
+            val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
+            val workDirectory = File(baseContext.cacheDir, "archive_media_filter_${UUID.randomUUID()}")
+            assertTrue(workDirectory.mkdirs())
+            val filesDirectory = File(workDirectory, "app-files")
+            assertTrue(filesDirectory.mkdirs())
+            val context =
+                object : ContextWrapper(baseContext) {
+                    override fun getApplicationContext(): Context = this
+
+                    override fun getFilesDir(): File = filesDirectory
+                }
+            val archiveId = UUID.randomUUID()
+            val volume =
+                createMediaVolume(
+                    workDirectory = workDirectory,
+                    archiveId = archiveId,
+                    index = 1,
+                    entries =
+                        mapOf(
+                            "WhatsApp Images/kept.jpg" to byteArrayOf(1, 2, 3),
+                            "WhatsApp Images/skipped.jpg" to byteArrayOf(4, 5, 6),
+                            "WhatsApp Audio/kept.opus" to byteArrayOf(7, 8, 9),
+                            "WhatsApp Video/skipped.mp4" to byteArrayOf(10, 11, 12),
+                        ),
+                )
+            val installer = ArchiveMediaInstaller(context, PlainArchiveStreamFactory, PcArchiveTransferClient())
+
+            try {
+                val installed =
+                    installer.importVolumeTracked(
+                        volume = volumeDocument(volume),
+                        allowedEntryNames = setOf("WhatsApp Images/kept.jpg", "WhatsApp Audio/kept.opus"),
+                    )
+                val archiveRoot = File(filesDirectory, "lite_media/lite_archive_$archiveId")
+                assertTrue(File(archiveRoot, "files/WhatsApp Audio/kept.opus").isFile)
+                assertFalse(File(archiveRoot, "files/WhatsApp Video/skipped.mp4").exists())
+                assertEquals(listOf("WhatsApp Images/kept.jpg"), zipEntryNames(File(archiveRoot, "media/1.zip")))
+                assertEquals(2, installed.size)
+
+                // Filtered re-import merges new ZIP entries into existing media/1.zip and backs up original.
+                val mergeResult =
+                    installer.importVolumeWithBackup(
+                        volume = volumeDocument(volume),
+                        allowedEntryNames = setOf("WhatsApp Images/skipped.jpg"),
+                    )
+                assertEquals(
+                    listOf("WhatsApp Images/kept.jpg", "WhatsApp Images/skipped.jpg"),
+                    zipEntryNames(File(archiveRoot, "media/1.zip")).sorted(),
+                )
+                assertEquals(1, mergeResult.replacedFiles.size)
+                assertEquals(
+                    listOf("WhatsApp Images/kept.jpg"),
+                    zipEntryNames(mergeResult.replacedFiles.single().backup),
+                )
+                mergeResult.replacedFiles.forEach { it.backupRoot.deleteRecursively() }
+            } finally {
+                workDirectory.deleteRecursively()
+            }
+        }
+
+    @Test
+    fun omitsZipWhenFilterAllowsOnlyPhysicalEntries() =
+        runBlocking {
+            val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
+            val workDirectory = File(baseContext.cacheDir, "archive_media_phys_${UUID.randomUUID()}")
+            assertTrue(workDirectory.mkdirs())
+            val filesDirectory = File(workDirectory, "app-files")
+            assertTrue(filesDirectory.mkdirs())
+            val context =
+                object : ContextWrapper(baseContext) {
+                    override fun getApplicationContext(): Context = this
+
+                    override fun getFilesDir(): File = filesDirectory
+                }
+            val archiveId = UUID.randomUUID()
+            val volume =
+                createMediaVolume(
+                    workDirectory = workDirectory,
+                    archiveId = archiveId,
+                    index = 1,
+                    entries =
+                        mapOf(
+                            "WhatsApp Images/skipped.jpg" to byteArrayOf(1, 2, 3),
+                            "WhatsApp Audio/kept.opus" to byteArrayOf(4, 5, 6),
+                        ),
+                )
+            val installer = ArchiveMediaInstaller(context, PlainArchiveStreamFactory, PcArchiveTransferClient())
+
+            try {
+                val installed =
+                    installer.importVolumeTracked(
+                        volume = volumeDocument(volume),
+                        allowedEntryNames = setOf("WhatsApp Audio/kept.opus"),
+                    )
+                val archiveRoot = File(filesDirectory, "lite_media/lite_archive_$archiveId")
+                assertFalse(File(archiveRoot, "media/1.zip").exists())
+                assertEquals(listOf(File(archiveRoot, "files/WhatsApp Audio/kept.opus").canonicalFile), installed)
+            } finally {
+                workDirectory.deleteRecursively()
             }
         }
 

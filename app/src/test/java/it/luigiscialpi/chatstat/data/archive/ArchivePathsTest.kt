@@ -2,6 +2,7 @@ package it.luigiscialpi.chatstat.data.archive
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -77,6 +78,40 @@ class ArchivePathsTest {
                 entryName = "Media/photo|other.jpg",
             )
         }
+    }
+
+    @Test
+    fun parsesLocalPathsRoundtripAndRejectsInvalidOrForeignPaths() {
+        val archiveId = UUID.fromString(ARCHIVE_ID)
+        val otherArchiveId = UUID.fromString(OTHER_ARCHIVE_ID)
+        val zipEntries =
+            listOf(
+                "Media/WhatsApp Images/photo 1.jpg",
+                "Media/WhatsApp Images/a+b%.jpg",
+                "Media/WhatsApp Images/a%2Bb%25.jpg",
+                "Media/WhatsApp Documents/fòò bar.pdf",
+            )
+        zipEntries.forEach { entry ->
+            val localPath = ArchivePaths.localPathFor(archiveId, 3, entry)
+            assertEquals(
+                ArchivePaths.ArchiveLocalMediaTarget(volumeIndex = 3, entryName = entry),
+                ArchivePaths.parseLocalPath(archiveId, localPath),
+            )
+            assertNull(ArchivePaths.parseLocalPath(otherArchiveId, localPath))
+        }
+
+        val physicalEntry = "Media/WhatsApp Video/clip a+b%.mp4"
+        val physicalPath = ArchivePaths.localPathFor(archiveId, 2, physicalEntry)
+        assertEquals(
+            ArchivePaths.ArchiveLocalMediaTarget(volumeIndex = null, entryName = physicalEntry),
+            ArchivePaths.parseLocalPath(archiveId, physicalPath),
+        )
+        assertNull(ArchivePaths.parseLocalPath(otherArchiveId, physicalPath))
+
+        assertNull(ArchivePaths.parseLocalPath(archiveId, ""))
+        assertNull(ArchivePaths.parseLocalPath(archiveId, "/sdcard/photo.jpg"))
+        assertNull(ArchivePaths.parseLocalPath(archiveId, "lite_archive_$ARCHIVE_ID/files/../outside.mp4"))
+        assertNull(ArchivePaths.parseLocalPath(archiveId, "zip://lite_archive_$ARCHIVE_ID/media/0.zip|a.jpg"))
     }
 
     companion object {

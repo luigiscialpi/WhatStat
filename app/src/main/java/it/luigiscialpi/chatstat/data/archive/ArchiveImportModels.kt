@@ -48,6 +48,8 @@ data class ArchiveImportResult(
     val liteModeReady: Boolean,
     /** Spazio liberato eliminando media di archivi non piu' referenziati (0 se nessuno). */
     val freedMediaBytes: Long = 0L,
+    val skippedMediaVolumeIndices: List<Int> = emptyList(),
+    val mediaFilteredByUser: Boolean = false,
 )
 
 class ArchiveReplacementConfirmationRequired :
@@ -115,6 +117,10 @@ sealed interface ArchiveImportJobState {
         val prompt: ArchiveImportPrompt,
     ) : ArchiveImportJobState
 
+    data class AwaitingImportSelection(
+        val prompt: ArchiveImportSelectionPrompt,
+    ) : ArchiveImportJobState
+
     data class Completed(
         val result: ArchiveImportResult,
     ) : ArchiveImportJobState
@@ -129,6 +135,7 @@ object ArchiveImportStatus {
     val state: StateFlow<ArchiveImportJobState> = mutableState.asStateFlow()
     private val lock = Any()
     private var pendingDecisions: CompletableDeferred<List<ArchiveImportChatDecision>?>? = null
+    private var pendingSelection: CompletableDeferred<ArchiveImportSelection?>? = null
 
     fun publish(state: ArchiveImportJobState) {
         mutableState.value = state
@@ -136,6 +143,7 @@ object ArchiveImportStatus {
 
     fun reset() {
         cancelDecisions()
+        cancelSelection()
         mutableState.value = ArchiveImportJobState.Idle
     }
 
@@ -153,12 +161,34 @@ object ArchiveImportStatus {
         }
     }
 
+    suspend fun awaitSelection(prompt: ArchiveImportSelectionPrompt): ArchiveImportSelection? {
+        val deferred = CompletableDeferred<ArchiveImportSelection?>()
+        synchronized(lock) { pendingSelection = deferred }
+        publish(ArchiveImportJobState.AwaitingImportSelection(prompt))
+        try {
+            return deferred.await()
+        } finally {
+            synchronized(lock) {
+                if (pendingSelection === deferred) pendingSelection = null
+            }
+        }
+    }
+
     fun submitDecisions(decisions: List<ArchiveImportChatDecision>): Boolean = completePending(decisions)
 
     fun cancelDecisions(): Boolean = completePending(null)
 
+    fun submitSelection(selection: ArchiveImportSelection): Boolean = completePendingSelection(selection)
+
+    fun cancelSelection(): Boolean = completePendingSelection(null)
+
     private fun completePending(decisions: List<ArchiveImportChatDecision>?): Boolean {
         val deferred = synchronized(lock) { pendingDecisions } ?: return false
         return deferred.complete(decisions)
+    }
+
+    private fun completePendingSelection(selection: ArchiveImportSelection?): Boolean {
+        val deferred = synchronized(lock) { pendingSelection } ?: return false
+        return deferred.complete(selection)
     }
 }

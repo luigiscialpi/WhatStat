@@ -35,7 +35,7 @@ import it.luigiscialpi.chatstat.data.archive.ArchiveImportPrompt
 import java.text.DateFormat
 import java.util.Date
 
-private data class ArchiveImportChatChoice(
+internal data class ArchiveImportChatChoice(
     val action: ArchiveImportChatAction,
     val targetChatId: Long?,
 )
@@ -236,7 +236,7 @@ private fun ArchiveImportChatItem(
 
 @Composable
 @Suppress("FunctionName")
-private fun CandidateInfo(
+internal fun CandidateInfo(
     candidate: ArchiveImportCandidate,
     unnamed: String,
 ) {
@@ -256,7 +256,7 @@ private fun CandidateInfo(
 
 @Composable
 @Suppress("FunctionName")
-private fun ActionOption(
+internal fun ActionOption(
     labelRes: Int,
     selected: Boolean,
     onSelect: () -> Unit,
@@ -277,13 +277,13 @@ private fun ActionOption(
     }
 }
 
-private fun initialChoice(conflict: ArchiveImportChatConflict): ArchiveImportChatChoice =
+internal fun initialChoice(conflict: ArchiveImportChatConflict): ArchiveImportChatChoice =
     ArchiveImportChatChoice(
         action = conflict.defaultAction,
         targetChatId = conflict.defaultTargetChatId ?: bestCandidate(conflict)?.chatId,
     )
 
-private fun bestCandidate(conflict: ArchiveImportChatConflict): ArchiveImportCandidate? =
+internal fun bestCandidate(conflict: ArchiveImportChatConflict): ArchiveImportCandidate? =
     conflict.candidates.firstOrNull { it.sameJid && it.hasSharedMessages }
         ?: conflict.candidates.firstOrNull { it.sameJid }
         ?: conflict.candidates.firstOrNull()

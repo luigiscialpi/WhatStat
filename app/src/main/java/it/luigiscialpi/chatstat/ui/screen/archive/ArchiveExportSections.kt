@@ -394,7 +394,7 @@ private fun ExportSourceOption(
 }
 
 @Composable
-private fun mediaTypeLabel(mediaType: ArchiveMediaType): String =
+internal fun mediaTypeLabel(mediaType: ArchiveMediaType): String =
     stringResource(
         when (mediaType) {
             ArchiveMediaType.IMAGE -> R.string.archive_export_media_image

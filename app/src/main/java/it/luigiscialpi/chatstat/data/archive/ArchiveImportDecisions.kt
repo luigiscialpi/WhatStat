@@ -61,6 +61,33 @@ internal object ArchiveImportDecisions {
         }
     }
 
+    /**
+     * Risolve la selezione personalizzata: le chat escluse diventano `SKIP`, le chat selezionate
+     * senza conflitto vengono aggiunte e quelle in conflitto seguono le scelte fornite.
+     */
+    fun resolveSelection(
+        plans: List<ArchiveChatMergePlan>,
+        selection: ArchiveImportSelection,
+    ): List<ArchiveChatDecision> {
+        val planIds = plans.map { it.incomingChatId }.toSet()
+        if (selection.selectedChatIds.any { it !in planIds }) {
+            throw IOException("Archive import selection refers to an unknown chat")
+        }
+        if (selection.conflictDecisions.any { it.incomingChatId !in selection.selectedChatIds }) {
+            throw IOException("Archive import conflict choice refers to an unselected chat")
+        }
+        val selectedPlans = plans.filter { it.incomingChatId in selection.selectedChatIds }
+        val resolvedSelected = resolve(selectedPlans, selection.conflictDecisions).associateBy { it.incomingChatId }
+        val decisions =
+            plans.map { plan ->
+                resolvedSelected[plan.incomingChatId] ?: ArchiveChatDecision(plan.incomingChatId, ArchiveChatAction.SKIP)
+            }
+        if (decisions.none { it.action != ArchiveChatAction.SKIP }) {
+            throw IOException("Archive import selection must accept at least one chat")
+        }
+        return decisions
+    }
+
     private fun requireTarget(
         plan: ArchiveChatMergePlan,
         target: Long?,

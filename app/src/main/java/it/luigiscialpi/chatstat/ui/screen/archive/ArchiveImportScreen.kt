@@ -72,7 +72,7 @@ fun ArchiveImportScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
-    var passphrasePromptGroup by remember { mutableStateOf<ArchiveImportGroup?>(null) }
+    var passphrasePromptRequest by remember { mutableStateOf<Pair<ArchiveImportGroup, Boolean>?>(null) }
     var passphraseInput by remember { mutableStateOf("") }
     var pcPort by remember { mutableStateOf("") }
     var pcPairingCode by remember { mutableStateOf("") }
@@ -95,19 +95,27 @@ fun ArchiveImportScreen(
         )
     val completedResult = (state.jobState as? ArchiveImportJobState.Completed)?.result
     val jobBusy =
-        state.jobState is ArchiveImportJobState.Running || state.jobState is ArchiveImportJobState.AwaitingChatDecisions
+        state.jobState is ArchiveImportJobState.Running ||
+            state.jobState is ArchiveImportJobState.AwaitingChatDecisions ||
+            state.jobState is ArchiveImportJobState.AwaitingImportSelection
 
     LaunchedEffect(completedResult) {
         if (completedResult?.liteModeReady == true) {
             val message =
                 if (completedResult.missingMediaVolumeIndices.isEmpty()) {
-                    if (completedResult.freedMediaBytes > 0L) {
-                        context.getString(
-                            R.string.archive_import_success_freed,
-                            Formatter.formatFileSize(context, completedResult.freedMediaBytes),
-                        )
-                    } else {
-                        context.getString(R.string.archive_import_success)
+                    when {
+                        completedResult.skippedMediaVolumeIndices.isNotEmpty() ->
+                            context.getString(
+                                R.string.archive_import_skipped_media,
+                                completedResult.skippedMediaVolumeIndices.joinToString(),
+                            )
+                        completedResult.freedMediaBytes > 0L ->
+                            context.getString(
+                                R.string.archive_import_success_freed,
+                                Formatter.formatFileSize(context, completedResult.freedMediaBytes),
+                            )
+                        else ->
+                            context.getString(R.string.archive_import_success)
                     }
                 } else {
                     context.getString(
@@ -393,11 +401,11 @@ fun ArchiveImportScreen(
                         ArchiveImportGroupCard(
                             group = group,
                             enabled = !jobBusy,
-                            onImport = {
+                            onImport = { chooseSelection ->
                                 if (group.volumes.any { it.header.encrypted }) {
-                                    passphrasePromptGroup = group
+                                    passphrasePromptRequest = group to chooseSelection
                                 } else {
-                                    viewModel.importGroup(group)
+                                    viewModel.importGroup(group, chooseSelection = chooseSelection)
                                 }
                             },
                         )
@@ -407,13 +415,14 @@ fun ArchiveImportScreen(
         }
     }
 
-    val promptGroup = passphrasePromptGroup
-    if (promptGroup != null) {
+    val promptRequest = passphrasePromptRequest
+    if (promptRequest != null) {
+        val (promptGroup, chooseSelection) = promptRequest
         AlertDialog(
             modifier = Modifier.imePadding(),
             onDismissRequest = {
                 passphraseInput = ""
-                passphrasePromptGroup = null
+                passphrasePromptRequest = null
             },
             title = { Text(stringResource(R.string.archive_import_passphrase_title)) },
             text = {
@@ -440,8 +449,8 @@ fun ArchiveImportScreen(
                     onClick = {
                         val chars = passphraseInput.toCharArray()
                         passphraseInput = ""
-                        passphrasePromptGroup = null
-                        viewModel.importGroup(promptGroup, chars)
+                        passphrasePromptRequest = null
+                        viewModel.importGroup(promptGroup, chars, chooseSelection = chooseSelection)
                     },
                     enabled = passphraseInput.isNotEmpty(),
                 ) {
@@ -452,7 +461,7 @@ fun ArchiveImportScreen(
                 TextButton(
                     onClick = {
                         passphraseInput = ""
-                        passphrasePromptGroup = null
+                        passphrasePromptRequest = null
                     },
                 ) {
                     Text(stringResource(R.string.cancel))
@@ -469,13 +478,22 @@ fun ArchiveImportScreen(
             onCancel = viewModel::cancelChatDecisions,
         )
     }
+
+    val pendingSelection = (state.jobState as? ArchiveImportJobState.AwaitingImportSelection)?.prompt
+    if (pendingSelection != null) {
+        ArchiveImportSelectionDialog(
+            prompt = pendingSelection,
+            onConfirm = viewModel::submitImportSelection,
+            onCancel = viewModel::cancelImportSelection,
+        )
+    }
 }
 
 @Composable
 private fun ArchiveImportGroupCard(
     group: ArchiveImportGroup,
     enabled: Boolean,
-    onImport: () -> Unit,
+    onImport: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val coreLabel =
@@ -533,11 +551,20 @@ private fun ArchiveImportGroupCard(
                 )
             }
             Button(
-                onClick = onImport,
+                onClick = { onImport(false) },
                 enabled = enabled,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(stringResource(R.string.archive_import_import_button))
+            }
+            if (group.core != null) {
+                OutlinedButton(
+                    onClick = { onImport(true) },
+                    enabled = enabled,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.archive_import_choose_selection))
+                }
             }
         }
     }

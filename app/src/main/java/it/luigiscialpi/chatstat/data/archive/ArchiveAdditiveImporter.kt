@@ -31,6 +31,8 @@ internal class ArchiveAdditivePlan(
 internal class PreparedAdditiveImport(
     val plan: ArchiveAdditivePlan,
     val decisions: List<ArchiveChatDecision>,
+    val mediaFilter: ArchiveMediaFilter? = null,
+    val scope: ArchiveImportScope = ArchiveImportScope.FULL,
 )
 
 /** Decisione proposta dal pianificatore; Salta per ogni caso non dimostrato. */
@@ -71,7 +73,7 @@ class ArchiveAdditiveImporter
             resolver: ArchiveChatDecisionResolver? = null,
             onProgress: (Float?) -> Unit = {},
         ): ArchiveManifest {
-            val prepared = prepareWithDecisions(volume, passphrase, resolver, onProgress)
+            val prepared = prepareWithDecisions(volume, passphrase, resolver, onProgress = onProgress)
             return commitPrepared(prepared)
         }
 
@@ -79,22 +81,73 @@ class ArchiveAdditiveImporter
             volume: ArchiveVolumeDocument,
             passphrase: CharArray? = null,
             resolver: ArchiveChatDecisionResolver? = null,
+            selectionResolver: ArchiveImportSelectionResolver? = null,
+            hasMediaVolumes: Boolean = false,
             onProgress: (Float?) -> Unit = {},
         ): PreparedAdditiveImport {
             val plan = prepareAndPlan(volume, passphrase, onProgress)
-            val decisions =
-                try {
-                    resolveDecisions(plan, volume.header.archiveId, resolver)
-                } catch (e: Exception) {
-                    discardAfterFailure(plan, e)
-                    throw e
+            return try {
+                if (selectionResolver == null) {
+                    val decisions = resolveDecisions(plan, volume.header.archiveId, resolver)
+                    onProgress(null)
+                    PreparedAdditiveImport(plan, decisions)
+                } else {
+                    val conflicts = ArchiveImportDecisions.conflicts(plan.chats)
+                    val conflictModels =
+                        if (conflicts.isEmpty()) {
+                            emptyList()
+                        } else {
+                            withContext(Dispatchers.IO) { describeConflicts(plan, volume.header.archiveId, conflicts).conflicts }
+                        }
+                    val prompt =
+                        withContext(Dispatchers.IO) {
+                            ArchiveImportCatalog.buildPrompt(
+                                plan = plan,
+                                archiveId = volume.header.archiveId,
+                                hasMediaVolumes = hasMediaVolumes,
+                                conflicts = conflictModels,
+                            )
+                        }
+                    val selection = selectionResolver(prompt) ?: throw ArchiveImportCancelledException()
+                    val decisions = ArchiveImportDecisions.resolveSelection(plan.chats, selection)
+                    val acceptedChatIds =
+                        decisions
+                            .filter { it.action != ArchiveChatAction.SKIP }
+                            .map { it.incomingChatId }
+                            .toSet()
+                    val mediaFilter =
+                        withContext(Dispatchers.IO) {
+                            ArchiveImportMediaSelector.apply(
+                                msgstoreDb = plan.prepared.msgstoreDb,
+                                archiveId = volume.header.archiveId,
+                                acceptedChatIds = acceptedChatIds,
+                                allowedMediaTypes = selection.mediaTypes,
+                            )
+                        }
+                    val scope =
+                        withContext(Dispatchers.IO) {
+                            ArchiveImportScope.resolve(
+                                msgstoreDb = plan.prepared.msgstoreDb,
+                                decisions = decisions,
+                                hasSelectionFilter = true,
+                            )
+                        }
+                    onProgress(null)
+                    PreparedAdditiveImport(
+                        plan = plan,
+                        decisions = decisions,
+                        mediaFilter = mediaFilter,
+                        scope = scope,
+                    )
                 }
-            onProgress(null)
-            return PreparedAdditiveImport(plan, decisions)
+            } catch (e: Exception) {
+                discardAfterFailure(plan, e)
+                throw e
+            }
         }
 
         internal suspend fun commitPrepared(prepared: PreparedAdditiveImport): ArchiveManifest {
-            return commit(prepared.plan, prepared.decisions)
+            return commit(prepared.plan, prepared.decisions, prepared.scope)
         }
 
         internal fun discardPrepared(prepared: PreparedAdditiveImport) {
@@ -142,16 +195,18 @@ class ArchiveAdditiveImporter
         internal suspend fun commit(
             plan: ArchiveAdditivePlan,
             decisions: List<ArchiveChatDecision>,
+            scope: ArchiveImportScope = ArchiveImportScope.FULL,
         ): ArchiveManifest =
             withContext(Dispatchers.IO) {
                 val prepared = plan.prepared
                 var preserveStagingRoot = false
                 var operationFailure: Exception? = null
                 try {
-                    mergeMessages(plan, decisions)
+                    mergeMessages(plan, decisions, scope)
                     currentCoroutineContext().ensureActive()
-                    mergeContacts(plan)
+                    mergeContacts(plan, scope.allowedJids)
                     currentCoroutineContext().ensureActive()
+                    ArchiveImportScope.pruneAvatars(prepared.stagedAvatars, scope.allowedJids)
                     val avatars =
                         prepared.stagedAvatars?.let {
                             coreInstaller.buildMergedAvatarDirectory(prepared.stagingRoot, it, overwriteExisting = false)
@@ -201,7 +256,7 @@ class ArchiveAdditiveImporter
                             val stats = incomingStats[conflict.incomingChatId]
                             ArchiveImportChatConflict(
                                 incomingChatId = conflict.incomingChatId,
-                                title = chatTitle(incomingLabels[conflict.incomingChatId], incomingNames),
+                                title = resolveArchiveChatTitle(incomingLabels[conflict.incomingChatId], incomingNames),
                                 messageCount = stats?.count ?: 0L,
                                 firstTimestampMs = stats?.firstTimestampMs,
                                 lastTimestampMs = stats?.lastTimestampMs,
@@ -209,7 +264,7 @@ class ArchiveAdditiveImporter
                                     conflict.candidates.map { candidate ->
                                         ArchiveImportCandidate(
                                             chatId = candidate.chatId,
-                                            title = chatTitle(liveLabels[candidate.chatId], liveNames),
+                                            title = resolveArchiveChatTitle(liveLabels[candidate.chatId], liveNames),
                                             messageCount = liveStats[candidate.chatId]?.count ?: 0L,
                                             hasSharedMessages = candidate.sharedRootMessages > 0,
                                             sameJid = candidate.sameJid,
@@ -229,84 +284,6 @@ class ArchiveAdditiveImporter
                     database.execSQL("DETACH DATABASE archive_source")
                 }
             }
-        }
-
-        private fun readChatLabels(
-            database: SQLiteDatabase,
-            schema: String,
-        ): Map<Long, ArchiveChatLabel> =
-            database.rawQuery(
-                "SELECT chat._id, chat.subject, jid.raw_string FROM $schema.chat AS chat " +
-                    "LEFT JOIN $schema.jid AS jid ON jid._id = chat.jid_row_id",
-                null,
-            ).use { cursor ->
-                buildMap {
-                    while (cursor.moveToNext()) {
-                        put(cursor.getLong(0), ArchiveChatLabel(cursor.getString(1), cursor.getString(2)))
-                    }
-                }
-            }
-
-        private fun readMessageStats(
-            database: SQLiteDatabase,
-            schema: String,
-        ): Map<Long, ArchiveMessageStats> =
-            database.rawQuery(
-                "SELECT chat_row_id, COUNT(*), MIN(CASE WHEN timestamp > 0 THEN timestamp END), " +
-                    "MAX(CASE WHEN timestamp > 0 THEN timestamp END) FROM $schema.message GROUP BY chat_row_id",
-                null,
-            ).use { cursor ->
-                buildMap {
-                    while (cursor.moveToNext()) {
-                        put(
-                            cursor.getLong(0),
-                            ArchiveMessageStats(
-                                count = cursor.getLong(1),
-                                firstTimestampMs = if (cursor.isNull(2)) null else cursor.getLong(2),
-                                lastTimestampMs = if (cursor.isNull(3)) null else cursor.getLong(3),
-                            ),
-                        )
-                    }
-                }
-            }
-
-        private fun readContactNames(waDb: File): Map<String, String> =
-            SQLiteDatabase.openDatabase(
-                waDb.absolutePath,
-                null,
-                SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
-            ).use { database ->
-                val hasTable =
-                    database.rawQuery(
-                        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'wa_contacts'",
-                        null,
-                    ).use { it.moveToFirst() }
-                if (!hasTable) {
-                    emptyMap()
-                } else {
-                    database.rawQuery(
-                        "SELECT jid, display_name FROM wa_contacts " +
-                            "WHERE jid IS NOT NULL AND display_name IS NOT NULL AND display_name != ''",
-                        null,
-                    ).use { cursor ->
-                        buildMap {
-                            while (cursor.moveToNext()) {
-                                put(cursor.getString(0), cursor.getString(1))
-                            }
-                        }
-                    }
-                }
-            }
-
-        private fun chatTitle(
-            label: ArchiveChatLabel?,
-            contactNames: Map<String, String>,
-        ): String? {
-            if (label == null) return null
-            label.subject?.takeIf { it.isNotBlank() }?.let { return it }
-            val jid = label.jid ?: return null
-            contactNames[jid]?.takeIf { it.isNotBlank() }?.let { return it }
-            return jid.takeIf { !it.endsWith("@g.us") }?.substringBefore('@')?.takeIf { it.isNotBlank() }
         }
 
         private suspend fun buildPlan(prepared: PreparedArchiveCore): ArchiveAdditivePlan {
@@ -372,6 +349,7 @@ class ArchiveAdditiveImporter
         private fun mergeMessages(
             plan: ArchiveAdditivePlan,
             decisions: List<ArchiveChatDecision>,
+            scope: ArchiveImportScope,
         ) {
             val manifest = plan.prepared.manifest
             openReadWrite(plan.liveMsgstoreDb).use { database ->
@@ -385,7 +363,7 @@ class ArchiveAdditiveImporter
                             decisions,
                             manifest.createdAtMs,
                             manifest.archiveId,
-                            manifest.scope == ArchiveScope.ALL,
+                            manifest.scope == ArchiveScope.ALL && !scope.restrictsToAcceptedChats,
                         )
                         recordArchive(database, manifest)
                         database.setTransactionSuccessful()
@@ -415,7 +393,10 @@ class ArchiveAdditiveImporter
         }
 
         /** Upsert dei contatti: un valore esistente non viene mai sostituito da NULL o da una stringa vuota. */
-        private fun mergeContacts(plan: ArchiveAdditivePlan) {
+        private fun mergeContacts(
+            plan: ArchiveAdditivePlan,
+            allowedJids: Set<String>?,
+        ) {
             openReadWrite(plan.liveWaDb).use { database ->
                 requireIntegrity(database)
                 database.execSQL(
@@ -436,21 +417,40 @@ class ArchiveAdditiveImporter
                 try {
                     database.beginTransaction()
                     try {
+                        val jidFilter =
+                            if (allowedJids != null) {
+                                database.execSQL("CREATE TEMP TABLE IF NOT EXISTS allowed_jids (jid TEXT PRIMARY KEY)")
+                                database.execSQL("DELETE FROM allowed_jids")
+                                database.compileStatement("INSERT OR IGNORE INTO allowed_jids (jid) VALUES (?)").use { stmt ->
+                                    allowedJids.forEach { jid ->
+                                        stmt.bindString(1, jid)
+                                        stmt.executeInsert()
+                                    }
+                                }
+                                "AND incoming.jid IN (SELECT jid FROM allowed_jids)"
+                            } else {
+                                ""
+                            }
                         val assignments =
                             CONTACT_COLUMNS.joinToString(", ") { column ->
                                 "$column = COALESCE(NULLIF((SELECT incoming.$column FROM archive_wa.wa_contacts AS incoming " +
-                                    "WHERE incoming.jid = wa_contacts.jid), ''), $column)"
+                                    "WHERE incoming.jid = wa_contacts.jid $jidFilter), ''), $column)"
                             }
-                        database.execSQL(
-                            "UPDATE main.wa_contacts SET $assignments " +
-                                "WHERE jid IN (SELECT jid FROM archive_wa.wa_contacts WHERE jid IS NOT NULL)",
-                        )
+                        val updateWhere =
+                            if (allowedJids != null) {
+                                "WHERE jid IN (SELECT jid FROM archive_wa.wa_contacts WHERE jid IS NOT NULL " +
+                                    "AND jid IN (SELECT jid FROM allowed_jids))"
+                            } else {
+                                "WHERE jid IN (SELECT jid FROM archive_wa.wa_contacts WHERE jid IS NOT NULL)"
+                            }
+                        database.execSQL("UPDATE main.wa_contacts SET $assignments $updateWhere")
                         database.execSQL(
                             """
                             INSERT INTO main.wa_contacts (jid, display_name, given_name, number)
                             SELECT incoming.jid, incoming.display_name, incoming.given_name, incoming.number
                             FROM archive_wa.wa_contacts AS incoming
                             WHERE incoming.jid IS NOT NULL
+                              $jidFilter
                               AND NOT EXISTS (SELECT 1 FROM main.wa_contacts AS existing WHERE existing.jid = incoming.jid)
                             """.trimIndent(),
                         )
@@ -530,14 +530,3 @@ class ArchiveAdditiveImporter
             val CONTACT_COLUMNS = listOf("display_name", "given_name", "number")
         }
     }
-
-private class ArchiveChatLabel(
-    val subject: String?,
-    val jid: String?,
-)
-
-private class ArchiveMessageStats(
-    val count: Long,
-    val firstTimestampMs: Long?,
-    val lastTimestampMs: Long?,
-)

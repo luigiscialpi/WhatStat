@@ -14,6 +14,7 @@ import it.luigiscialpi.chatstat.data.archive.ArchiveImportChatDecision
 import it.luigiscialpi.chatstat.data.archive.ArchiveImportGroup
 import it.luigiscialpi.chatstat.data.archive.ArchiveImportJobState
 import it.luigiscialpi.chatstat.data.archive.ArchiveImportProgress
+import it.luigiscialpi.chatstat.data.archive.ArchiveImportSelection
 import it.luigiscialpi.chatstat.data.archive.ArchiveImportStage
 import it.luigiscialpi.chatstat.data.archive.ArchiveImportStatus
 import it.luigiscialpi.chatstat.data.archive.ArchiveImporter
@@ -138,12 +139,13 @@ class ArchiveImportViewModel
         fun importGroup(
             group: ArchiveImportGroup,
             passphrase: CharArray? = null,
+            chooseSelection: Boolean = false,
         ) {
             try {
                 if (passphrase != null) {
                     ArchivePassphraseHolder.putImport(group.archiveId.toString(), passphrase)
                 }
-                startImport(group, replaceExistingLite = false)
+                startImport(group, replaceExistingLite = false, chooseSelection = chooseSelection)
             } finally {
                 passphrase?.fill('\u0000')
             }
@@ -172,6 +174,28 @@ class ArchiveImportViewModel
             ArchiveImportStatus.cancelDecisions()
         }
 
+        /** Invia la selezione personalizzata; il servizio riprende con i filtri scelti. */
+        fun submitImportSelection(selection: ArchiveImportSelection) {
+            val awaiting = mutableState.value.jobState as? ArchiveImportJobState.AwaitingImportSelection ?: return
+            if (ArchiveImportStatus.submitSelection(selection)) {
+                ArchiveImportStatus.publish(
+                    ArchiveImportJobState.Running(
+                        archiveId = awaiting.prompt.archiveId,
+                        progress =
+                            ArchiveImportProgress(
+                                percent = null,
+                                stage = ArchiveImportStage.CORE,
+                                fromPhone = lastImportFromPhone,
+                            ),
+                    ),
+                )
+            }
+        }
+
+        fun cancelImportSelection() {
+            ArchiveImportStatus.cancelSelection()
+        }
+
         fun cancelImport() {
             runCatching {
                 val intent =
@@ -193,6 +217,7 @@ class ArchiveImportViewModel
         private fun startImport(
             group: ArchiveImportGroup,
             replaceExistingLite: Boolean,
+            chooseSelection: Boolean,
         ) {
             val fromPhone = group.volumes.firstOrNull()?.source is ArchiveVolumeSource.Saf
             lastImportFromPhone = fromPhone
@@ -220,6 +245,7 @@ class ArchiveImportViewModel
                         .putExtra(ArchiveImportService.EXTRA_ARCHIVE_ID, group.archiveId.toString())
                         .putExtra(ArchiveImportService.EXTRA_TOTAL_VOLUMES, group.volumes.size)
                         .putExtra(ArchiveImportService.EXTRA_REPLACE_LITE, replaceExistingLite)
+                        .putExtra(ArchiveImportService.EXTRA_CHOOSE_SELECTION, chooseSelection)
                 when (val source = group.volumes.firstOrNull()?.source) {
                     is ArchiveVolumeSource.Saf -> {
                         val uris =

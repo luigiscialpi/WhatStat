@@ -777,4 +777,23 @@
     <string name="archive_import_pc_error_blocked">The PC receiver blocked this session after too many pairing attempts.</string>
     <string name="archive_import_pc_error_connection">Could not connect to the PC receiver. Check USB, ADB, port and pairing code.</string>
     <string name="archive_import_pc_error_integrity">A PC archive volume failed SHA-256 verification. Check the connection and retry.</string>
+    <string name="archive_import_choose_selection">Choose what to import...</string>
+    <string name="archive_import_select_title">Choose what to import</string>
+    <string name="archive_import_select_media_title">Media types</string>
+    <string name="archive_import_select_media_chip">%1$s (%2$d)</string>
+    <string name="archive_import_select_messages_only">No media selected: only messages will be imported.</string>
+    <string name="archive_import_select_chats_title">Chats to import</string>
+    <string name="archive_import_select_all">All</string>
+    <string name="archive_import_select_none">None</string>
+    <string name="archive_import_select_existing_badge">Already on device</string>
+    <string name="archive_import_select_choose_action">Choose an action for this chat</string>
+    <string name="archive_import_select_estimate_note">Estimate based on the full archive.</string>
+    <string name="archive_import_select_summary_media">Estimated media: %1$s</string>
+    <string name="archive_import_select_start">Start import</string>
+    <string name="archive_import_select_empty_hint">Select at least one chat to continue.</string>
+    <string name="archive_import_skipped_media">Media volumes skipped by choice: %1$s</string>
+    <plurals name="archive_import_select_summary_chats">
+        <item quantity="one">1 chat selected</item>
+        <item quantity="other">%1$d chats selected</item>
+    </plurals>
 </resources>

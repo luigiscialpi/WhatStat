@@ -775,4 +775,22 @@
     <string name="archive_import_pc_guide_step2">Hubungkan ponsel dengan USB, aktifkan USB debugging, lalu izinkan komputer. Di penerima, pilih folder yang sudah berisi file .chatstat lalu mulai penerima.</string>
     <string name="archive_import_pc_guide_step3">Masukkan port dan kode pairing yang ditampilkan di PC, lalu cari arsip.</string>
     <string name="archive_import_passphrase_disclosure">Frasa sandi hanya digunakan untuk impor ini dan tidak disimpan.</string>
+    <string name="archive_import_choose_selection">Pilih yang akan diimpor...</string>
+    <string name="archive_import_select_title">Pilih yang akan diimpor</string>
+    <string name="archive_import_select_media_title">Jenis media</string>
+    <string name="archive_import_select_media_chip">%1$s (%2$d)</string>
+    <string name="archive_import_select_messages_only">Tidak ada media dipilih: hanya pesan yang akan diimpor.</string>
+    <string name="archive_import_select_chats_title">Chat untuk diimpor</string>
+    <string name="archive_import_select_all">Semua</string>
+    <string name="archive_import_select_none">Tidak ada</string>
+    <string name="archive_import_select_existing_badge">Sudah ada</string>
+    <string name="archive_import_select_choose_action">Pilih tindakan untuk chat ini</string>
+    <string name="archive_import_select_estimate_note">Perkiraan berdasarkan seluruh arsip.</string>
+    <string name="archive_import_select_summary_media">Perkiraan media: %1$s</string>
+    <string name="archive_import_select_start">Mulai impor</string>
+    <string name="archive_import_select_empty_hint">Pilih minimal satu chat untuk melanjutkan.</string>
+    <string name="archive_import_skipped_media">Volume media dilewati sesuai pilihan: %1$s</string>
+    <plurals name="archive_import_select_summary_chats">
+        <item quantity="other">%1$d chat dipilih</item>
+    </plurals>
 </resources>
