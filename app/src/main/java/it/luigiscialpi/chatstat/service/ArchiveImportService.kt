@@ -84,7 +84,10 @@ class ArchiveImportService : Service() {
     ): Int {
         when (intent?.action) {
             ACTION_CANCEL -> {
-                if (ArchiveImportStatus.cancelDecisions() || ArchiveImportStatus.cancelSelection()) {
+                if (ArchiveImportStatus.cancelDecisions() ||
+                    ArchiveImportStatus.cancelSelection() ||
+                    ArchiveImportStatus.cancelOwnerSelection()
+                ) {
                     return START_NOT_STICKY
                 }
                 if (importingFromPhone && importJob?.isActive == true) {
@@ -190,6 +193,10 @@ class ArchiveImportService : Service() {
                                 } else {
                                     null
                                 },
+                            ownerSelectionResolver = { prompt ->
+                                notificationManager.notify(NOTIFICATION_ID, buildWaitingNotification())
+                                ArchiveImportStatus.awaitOwnerSelection(prompt)
+                            },
                             onProgress = { progress -> publishProgress(archiveId, progress) },
                         )
                     ArchiveImportStatus.publish(ArchiveImportJobState.Completed(result))

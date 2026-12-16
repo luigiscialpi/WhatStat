@@ -13,6 +13,7 @@ import it.luigiscialpi.chatstat.data.archive.ArchiveEncryptionUnavailableExcepti
 import it.luigiscialpi.chatstat.data.archive.ArchiveImportChatDecision
 import it.luigiscialpi.chatstat.data.archive.ArchiveImportGroup
 import it.luigiscialpi.chatstat.data.archive.ArchiveImportJobState
+import it.luigiscialpi.chatstat.data.archive.ArchiveImportOwnerSelection
 import it.luigiscialpi.chatstat.data.archive.ArchiveImportProgress
 import it.luigiscialpi.chatstat.data.archive.ArchiveImportSelection
 import it.luigiscialpi.chatstat.data.archive.ArchiveImportStage
@@ -194,6 +195,27 @@ class ArchiveImportViewModel
 
         fun cancelImportSelection() {
             ArchiveImportStatus.cancelSelection()
+        }
+
+        fun submitOwnerSelection(selection: ArchiveImportOwnerSelection) {
+            val awaiting = mutableState.value.jobState as? ArchiveImportJobState.AwaitingOwnerSelection ?: return
+            if (ArchiveImportStatus.submitOwnerSelection(selection)) {
+                ArchiveImportStatus.publish(
+                    ArchiveImportJobState.Running(
+                        archiveId = awaiting.prompt.archiveId,
+                        progress =
+                            ArchiveImportProgress(
+                                percent = null,
+                                stage = ArchiveImportStage.CORE,
+                                fromPhone = lastImportFromPhone,
+                            ),
+                    ),
+                )
+            }
+        }
+
+        fun cancelOwnerSelection() {
+            ArchiveImportStatus.cancelOwnerSelection()
         }
 
         fun cancelImport() {

@@ -777,6 +777,14 @@
     <string name="archive_import_passphrase_disclosure">La phrase secrète sert uniquement à cet import et n’est pas enregistrée.</string>
     <string name="archive_import_choose_selection">Choisir quoi importer...</string>
     <string name="archive_import_select_title">Choisir quoi importer</string>
+    <string name="archive_import_owner_title">Qui etes-vous dans cette archive ?</string>
+    <string name="archive_import_owner_description">Choisissez votre contact. Les messages de cette personne vous seront attribues apres importation. Les discussions sans ce contact restent inchangees.</string>
+    <string name="archive_import_archive_author_default">Auteur de l\'archive</string>
+    <string name="archive_import_archive_author_label">Nom de l\'auteur de l\'archive</string>
+    <string name="archive_import_archive_author_helper">Identifie les messages de l\'auteur de l\'archive.</string>
+    <string name="archive_import_owner_keep">Ne rien modifier</string>
+    <string name="archive_import_owner_keep_description">L\'attribution reste celle de l\'archive source.</string>
+    <string name="archive_import_owner_confirm">Importer</string>
     <string name="archive_import_select_media_title">Types de medias</string>
     <string name="archive_import_select_media_chip">%1$s (%2$d)</string>
     <string name="archive_import_select_messages_only">Aucun media selectionne : seuls les messages seront importes.</string>

@@ -97,7 +97,8 @@ fun ArchiveImportScreen(
     val jobBusy =
         state.jobState is ArchiveImportJobState.Running ||
             state.jobState is ArchiveImportJobState.AwaitingChatDecisions ||
-            state.jobState is ArchiveImportJobState.AwaitingImportSelection
+            state.jobState is ArchiveImportJobState.AwaitingImportSelection ||
+            state.jobState is ArchiveImportJobState.AwaitingOwnerSelection
 
     LaunchedEffect(completedResult) {
         if (completedResult?.liteModeReady == true) {
@@ -485,6 +486,15 @@ fun ArchiveImportScreen(
             prompt = pendingSelection,
             onConfirm = viewModel::submitImportSelection,
             onCancel = viewModel::cancelImportSelection,
+        )
+    }
+
+    val pendingOwnerSelection = (state.jobState as? ArchiveImportJobState.AwaitingOwnerSelection)?.prompt
+    if (pendingOwnerSelection != null) {
+        ArchiveImportOwnerSelectionDialog(
+            prompt = pendingOwnerSelection,
+            onConfirm = viewModel::submitOwnerSelection,
+            onCancel = viewModel::cancelOwnerSelection,
         )
     }
 }

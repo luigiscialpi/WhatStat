@@ -114,6 +114,7 @@ class ArchiveImporter
             passphrase: CharArray? = null,
             resolveChatDecisions: ArchiveChatDecisionResolver? = null,
             selectionResolver: ArchiveImportSelectionResolver? = null,
+            ownerSelectionResolver: ArchiveImportOwnerSelectionResolver? = null,
             onProgress: (ArchiveImportProgress) -> Unit = {},
         ): ArchiveImportResult =
             withContext(Dispatchers.IO) {
@@ -189,6 +190,7 @@ class ArchiveImporter
                                         passphrase = passphrase,
                                         resolver = resolveChatDecisions,
                                         selectionResolver = selectionResolver,
+                                        ownerSelectionResolver = ownerSelectionResolver,
                                         hasMediaVolumes = mediaVolumes.isNotEmpty(),
                                     ) { percent ->
                                         publishVolumeProgress(volume, ArchiveImportStage.CORE, percent)

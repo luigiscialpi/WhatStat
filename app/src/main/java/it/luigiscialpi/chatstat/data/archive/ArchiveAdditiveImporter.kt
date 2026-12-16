@@ -82,6 +82,7 @@ class ArchiveAdditiveImporter
             passphrase: CharArray? = null,
             resolver: ArchiveChatDecisionResolver? = null,
             selectionResolver: ArchiveImportSelectionResolver? = null,
+            ownerSelectionResolver: ArchiveImportOwnerSelectionResolver? = null,
             hasMediaVolumes: Boolean = false,
             onProgress: (Float?) -> Unit = {},
         ): PreparedAdditiveImport {
@@ -89,6 +90,7 @@ class ArchiveAdditiveImporter
             return try {
                 if (selectionResolver == null) {
                     val decisions = resolveDecisions(plan, volume.header.archiveId, resolver)
+                    resolveOwnerSelection(plan, volume.header.archiveId, decisions, ownerSelectionResolver)
                     onProgress(null)
                     PreparedAdditiveImport(plan, decisions)
                 } else {
@@ -115,6 +117,7 @@ class ArchiveAdditiveImporter
                             .filter { it.action != ArchiveChatAction.SKIP }
                             .map { it.incomingChatId }
                             .toSet()
+                    resolveOwnerSelection(plan, volume.header.archiveId, decisions, ownerSelectionResolver)
                     val mediaFilter =
                         withContext(Dispatchers.IO) {
                             ArchiveImportMediaSelector.apply(
@@ -143,6 +146,48 @@ class ArchiveAdditiveImporter
             } catch (e: Exception) {
                 discardAfterFailure(plan, e)
                 throw e
+            }
+        }
+
+        private suspend fun resolveOwnerSelection(
+            plan: ArchiveAdditivePlan,
+            archiveId: UUID,
+            decisions: List<ArchiveChatDecision>,
+            resolver: ArchiveImportOwnerSelectionResolver?,
+        ) {
+            if (resolver == null) return
+            val acceptedChatIds =
+                decisions
+                    .filter { it.action != ArchiveChatAction.SKIP }
+                    .map { it.incomingChatId }
+                    .toSet()
+            val prompt =
+                withContext(Dispatchers.IO) {
+                    openReadWrite(plan.prepared.msgstoreDb).use { database ->
+                        ArchiveImportIdentityMapper.buildPrompt(
+                            database = database,
+                            archiveId = archiveId,
+                            chatIds = acceptedChatIds,
+                            contactNames = readContactNames(plan.prepared.waDb),
+                        )
+                    }
+                } ?: return
+            val selection = resolver(prompt) ?: throw ArchiveImportCancelledException()
+            selection.jid?.let { jid ->
+                withContext(Dispatchers.IO) {
+                    openReadWrite(plan.prepared.msgstoreDb).use { database ->
+                        openReadWrite(plan.prepared.waDb).use { contactsDatabase ->
+                            ArchiveImportIdentityMapper.apply(
+                                database = database,
+                                contactsDatabase = contactsDatabase,
+                                archiveId = archiveId,
+                                chatIds = acceptedChatIds,
+                                identityJid = jid,
+                                archiveAuthorName = selection.archiveAuthorName,
+                            )
+                        }
+                    }
+                }
             }
         }
 

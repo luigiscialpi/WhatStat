@@ -29,12 +29,14 @@ fun resolveChatSenders(
     realJidByLidRowId: Map<Long, String>,
 ): List<SenderStat> {
     val merged = LinkedHashMap<String, SenderStat>()
+    val isGroupChat = chatJid?.endsWith("@g.us") == true
     for ((key, count) in countsByKey) {
         val senderJid =
-            if (key > ChatSenderPassAccumulator.CHAT_KEY && rawJidByRowId.containsKey(key)) {
-                realJidByLidRowId[key] ?: rawJidByRowId[key] ?: chatJid
-            } else {
-                chatJid
+            when {
+                key > ChatSenderPassAccumulator.CHAT_KEY && rawJidByRowId.containsKey(key) ->
+                    realJidByLidRowId[key] ?: rawJidByRowId[key] ?: if (isGroupChat) null else chatJid
+                isGroupChat -> null
+                else -> chatJid
             }
         val jid = if (key == ChatSenderPassAccumulator.ME_KEY) CURRENT_USER_JID else senderJid ?: UNKNOWN_JID
         val name =

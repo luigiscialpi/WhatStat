@@ -114,6 +114,17 @@ class ChatSenderPassTest {
         assertEquals("Sconosciuto", output.senders.last().displayName)
     }
 
+    @Test
+    fun usesUnknownForGroupMessagesWithoutSenderJid() {
+        val output =
+            singlePass(
+                listOf(Row(1, 0, 0L, 1L)),
+                Jids("group@g.us", emptyMap(), emptyMap()),
+            )
+
+        assertEquals(listOf(SenderStat("unknown", "Sconosciuto", 1)), output.senders)
+    }
+
     private fun singlePass(
         rows: List<Row>,
         chatJids: Jids,
@@ -142,7 +153,12 @@ class ChatSenderPassTest {
             val sender = row.sender
             val known = sender != null && sender > 0 && chatJids.raw.containsKey(sender)
             val own = if (known) chatJids.real[sender] ?: chatJids.raw[sender] else null
-            return own ?: chatJids.chat ?: "unknown"
+            return own
+                ?: if (chatJids.chat?.endsWith("@g.us") == true) {
+                    "unknown"
+                } else {
+                    chatJids.chat ?: "unknown"
+                }
         }
 
         fun name(jid: String): String =

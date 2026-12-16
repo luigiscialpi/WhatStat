@@ -121,6 +121,10 @@ sealed interface ArchiveImportJobState {
         val prompt: ArchiveImportSelectionPrompt,
     ) : ArchiveImportJobState
 
+    data class AwaitingOwnerSelection(
+        val prompt: ArchiveImportOwnerSelectionPrompt,
+    ) : ArchiveImportJobState
+
     data class Completed(
         val result: ArchiveImportResult,
     ) : ArchiveImportJobState
@@ -136,6 +140,7 @@ object ArchiveImportStatus {
     private val lock = Any()
     private var pendingDecisions: CompletableDeferred<List<ArchiveImportChatDecision>?>? = null
     private var pendingSelection: CompletableDeferred<ArchiveImportSelection?>? = null
+    private var pendingOwnerSelection: CompletableDeferred<ArchiveImportOwnerSelection?>? = null
 
     fun publish(state: ArchiveImportJobState) {
         mutableState.value = state
@@ -144,6 +149,7 @@ object ArchiveImportStatus {
     fun reset() {
         cancelDecisions()
         cancelSelection()
+        cancelOwnerSelection()
         mutableState.value = ArchiveImportJobState.Idle
     }
 
@@ -174,6 +180,19 @@ object ArchiveImportStatus {
         }
     }
 
+    suspend fun awaitOwnerSelection(prompt: ArchiveImportOwnerSelectionPrompt): ArchiveImportOwnerSelection? {
+        val deferred = CompletableDeferred<ArchiveImportOwnerSelection?>()
+        synchronized(lock) { pendingOwnerSelection = deferred }
+        publish(ArchiveImportJobState.AwaitingOwnerSelection(prompt))
+        try {
+            return deferred.await()
+        } finally {
+            synchronized(lock) {
+                if (pendingOwnerSelection === deferred) pendingOwnerSelection = null
+            }
+        }
+    }
+
     fun submitDecisions(decisions: List<ArchiveImportChatDecision>): Boolean = completePending(decisions)
 
     fun cancelDecisions(): Boolean = completePending(null)
@@ -182,6 +201,10 @@ object ArchiveImportStatus {
 
     fun cancelSelection(): Boolean = completePendingSelection(null)
 
+    fun submitOwnerSelection(selection: ArchiveImportOwnerSelection): Boolean = completePendingOwnerSelection(selection)
+
+    fun cancelOwnerSelection(): Boolean = completePendingOwnerSelection(null)
+
     private fun completePending(decisions: List<ArchiveImportChatDecision>?): Boolean {
         val deferred = synchronized(lock) { pendingDecisions } ?: return false
         return deferred.complete(decisions)
@@ -189,6 +212,11 @@ object ArchiveImportStatus {
 
     private fun completePendingSelection(selection: ArchiveImportSelection?): Boolean {
         val deferred = synchronized(lock) { pendingSelection } ?: return false
+        return deferred.complete(selection)
+    }
+
+    private fun completePendingOwnerSelection(selection: ArchiveImportOwnerSelection?): Boolean {
+        val deferred = synchronized(lock) { pendingOwnerSelection } ?: return false
         return deferred.complete(selection)
     }
 }

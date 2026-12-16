@@ -776,6 +776,14 @@
     <string name="archive_import_passphrase_disclosure">A senha é usada apenas nesta importação e não fica salva.</string>
     <string name="archive_import_choose_selection">Escolher o que importar...</string>
     <string name="archive_import_select_title">Escolher o que importar</string>
+    <string name="archive_import_owner_title">Quem e voce neste arquivo?</string>
+    <string name="archive_import_owner_description">Escolha seu contato. As mensagens dessa pessoa serao suas apos a importacao. Conversas sem esse contato permanecem inalteradas.</string>
+    <string name="archive_import_archive_author_default">Autor do arquivo</string>
+    <string name="archive_import_archive_author_label">Nome do autor do arquivo</string>
+    <string name="archive_import_archive_author_helper">Identifica as mensagens enviadas pelo autor do arquivo.</string>
+    <string name="archive_import_owner_keep">Nao alterar nada</string>
+    <string name="archive_import_owner_keep_description">A atribuicao das mensagens permanece como no arquivo de origem.</string>
+    <string name="archive_import_owner_confirm">Importar</string>
     <string name="archive_import_select_media_title">Tipos de midia</string>
     <string name="archive_import_select_media_chip">%1$s (%2$d)</string>
     <string name="archive_import_select_messages_only">Nenhuma midia selecionada: apenas mensagens serao importadas.</string>

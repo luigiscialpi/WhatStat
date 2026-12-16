@@ -29,9 +29,25 @@ data class ArchiveImportSelection(
     val conflictDecisions: List<ArchiveImportChatDecision>,
 )
 
+data class ArchiveImportIdentityOption(
+    val jid: String,
+    val displayName: String,
+)
+
+data class ArchiveImportOwnerSelectionPrompt(
+    val archiveId: UUID,
+    val identities: List<ArchiveImportIdentityOption>,
+)
+
+data class ArchiveImportOwnerSelection(
+    val jid: String?,
+    val archiveAuthorName: String,
+)
+
 internal data class ArchiveMediaFilter(
     val allowedEntryNames: Set<String>,
     val estimatedBytes: Long,
 )
 
 typealias ArchiveImportSelectionResolver = suspend (ArchiveImportSelectionPrompt) -> ArchiveImportSelection?
+typealias ArchiveImportOwnerSelectionResolver = suspend (ArchiveImportOwnerSelectionPrompt) -> ArchiveImportOwnerSelection?

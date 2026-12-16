@@ -778,6 +778,14 @@
     <string name="archive_import_passphrase_disclosure">Fraza secretă este folosită doar pentru acest import și nu este salvată.</string>
     <string name="archive_import_choose_selection">Alege ce se importa...</string>
     <string name="archive_import_select_title">Alege ce se importa</string>
+    <string name="archive_import_owner_title">Cine esti in aceasta arhiva?</string>
+    <string name="archive_import_owner_description">Alege contactul tau. Mesajele trimise de acea persoana vor fi ale tale dupa import. Conversatiile fara acel contact raman neschimbate.</string>
+    <string name="archive_import_archive_author_default">Autorul arhivei</string>
+    <string name="archive_import_archive_author_label">Numele autorului arhivei</string>
+    <string name="archive_import_archive_author_helper">Identifica mesajele trimise de autorul arhivei.</string>
+    <string name="archive_import_owner_keep">Nu modifica nimic</string>
+    <string name="archive_import_owner_keep_description">Atribuirea mesajelor ramane ca in arhiva sursa.</string>
+    <string name="archive_import_owner_confirm">Importa</string>
     <string name="archive_import_select_media_title">Tipuri media</string>
     <string name="archive_import_select_media_chip">%1$s (%2$d)</string>
     <string name="archive_import_select_messages_only">Fara media selectate: se importa doar mesajele.</string>

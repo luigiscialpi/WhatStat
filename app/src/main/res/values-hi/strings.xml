@@ -776,6 +776,14 @@
     <string name="archive_import_passphrase_disclosure">पासफ़्रेज़ केवल इस इम्पोर्ट के लिए इस्तेमाल होता है और सेव नहीं किया जाता।</string>
     <string name="archive_import_choose_selection">चुनें कि क्या इम्पोर्ट करना है...</string>
     <string name="archive_import_select_title">चुनें कि क्या इम्पोर्ट करना है</string>
+    <string name="archive_import_owner_title">Is archive mein aap kaun hain?</string>
+    <string name="archive_import_owner_description">Apna contact chunein. Us vyakti ke bheje sandesh import ke baad aapke honge. Jis chat mein vah contact nahi hai, vah nahi badlegi.</string>
+    <string name="archive_import_archive_author_default">Archive ke lekhak</string>
+    <string name="archive_import_archive_author_label">Archive ke lekhak ka naam</string>
+    <string name="archive_import_archive_author_helper">Archive lekhak ke sandeshon ko pehchanta hai.</string>
+    <string name="archive_import_owner_keep">Kuch bhi na badlein</string>
+    <string name="archive_import_owner_keep_description">Sandeshon ka attribution source archive jaisa rahega.</string>
+    <string name="archive_import_owner_confirm">Import karein</string>
     <string name="archive_import_select_media_title">मीडिया प्रकार</string>
     <string name="archive_import_select_media_chip">%1$s (%2$d)</string>
     <string name="archive_import_select_messages_only">कोई मीडिया नहीं चुना गया: केवल संदेश इम्पोर्ट होंगे।</string>
