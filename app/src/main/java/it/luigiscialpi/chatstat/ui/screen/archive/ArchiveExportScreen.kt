@@ -297,9 +297,7 @@ fun ArchiveExportScreen(
                     enabled =
                         !isBusy &&
                             (state.destination == ArchiveExportDestination.PC || state.folder != null) &&
-                            state.selectedSource != null &&
-                            state.selectedChatIds.isNotEmpty() &&
-                            state.mediaTypes.isNotEmpty(),
+                            hasRequiredArchiveExportSelection(state.selectedSource, state.selectedChatIds),
                     modifier =
                         Modifier
                             .fillMaxWidth()

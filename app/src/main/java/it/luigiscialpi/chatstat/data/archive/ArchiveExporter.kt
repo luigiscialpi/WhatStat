@@ -110,14 +110,16 @@ class ArchiveExporter
                 }
                 jobStore.updateStatus(job.archiveId, ArchiveExportJobStatus.RUNNING)
 
-                onProgress(
-                    ArchiveExportProgress(
-                        stage = ArchiveExportStage.MEDIA,
-                        percent = null,
-                        volumeIndex = 1,
-                        totalVolumes = plan.volumeCount,
-                    ),
-                )
+                if (plan.volumeCount > 0) {
+                    onProgress(
+                        ArchiveExportProgress(
+                            stage = ArchiveExportStage.MEDIA,
+                            percent = null,
+                            volumeIndex = 1,
+                            totalVolumes = plan.volumeCount,
+                        ),
+                    )
+                }
 
                 (1..plan.volumeCount).forEach { volumeIndex ->
                     currentCoroutineContext().ensureActive()

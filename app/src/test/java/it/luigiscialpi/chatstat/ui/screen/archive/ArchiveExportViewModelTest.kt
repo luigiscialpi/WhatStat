@@ -1,6 +1,9 @@
 package it.luigiscialpi.chatstat.ui.screen.archive
 
+import it.luigiscialpi.chatstat.data.archive.ArchiveSource
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ArchiveExportViewModelTest {
@@ -38,5 +41,16 @@ class ArchiveExportViewModelTest {
                 selectAllWhenUnspecified = true,
             ),
         )
+    }
+
+    @Test
+    fun exportSelectionAllowsCoreOnlyWhenSourceAndChatsAreSelected() {
+        assertTrue(hasRequiredArchiveExportSelection(ArchiveSource.LITE, setOf(42L)))
+    }
+
+    @Test
+    fun exportSelectionStillRequiresSourceAndAtLeastOneChat() {
+        assertFalse(hasRequiredArchiveExportSelection(null, setOf(42L)))
+        assertFalse(hasRequiredArchiveExportSelection(ArchiveSource.LITE, emptySet()))
     }
 }

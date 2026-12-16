@@ -212,10 +212,7 @@ class ArchiveExportViewModel
             try {
                 val current = mutableState.value
                 val source = current.selectedSource
-                if (source == null ||
-                    current.selectedChatIds.isEmpty() ||
-                    current.mediaTypes.isEmpty()
-                ) {
+                if (source == null || !hasRequiredArchiveExportSelection(source, current.selectedChatIds)) {
                     mutableState.update {
                         it.copy(error = ArchiveExportUiError(R.string.archive_export_error_selection))
                     }
@@ -567,3 +564,8 @@ internal fun initialExportChatSelection(
         preselectedChatId == null -> emptySet()
         else -> chatIds.filterTo(mutableSetOf()) { it == preselectedChatId }
     }
+
+internal fun hasRequiredArchiveExportSelection(
+    source: ArchiveSource?,
+    selectedChatIds: Set<Long>,
+): Boolean = source != null && selectedChatIds.isNotEmpty()
